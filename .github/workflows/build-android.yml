@@ -15,10 +15,14 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install npm dependencies & sync Capacitor Android
+      - name: Install dependencies & generate clean Capacitor Android project
         run: |
           npm install --legacy-peer-deps
-          mkdir -p public android/app/src/main/assets
+          mkdir -p public
+          rm -rf android
+          npx cap add android
+          sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n    <application|' android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/assets
           npx cap sync android
 
       - name: Set up JDK 21
