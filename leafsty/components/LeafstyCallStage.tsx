@@ -278,15 +278,16 @@ function LeafstyCallRoomUI({
         <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[180px]">
           {localParticipant && localHasVideo ? (
             <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
-              <ParticipantView
-                participant={localParticipant}
-                trackType={
-                  localParticipant.screenShareStream
-                    ? "screenShareTrack"
-                    : "videoTrack"
-                }
-                muteAudio
-              />
+                        <ParticipantView
+             participant={localParticipant}
+             trackType={
+               localParticipant.screenShareStream
+                 ? "screenShareTrack"
+                 : "videoTrack"
+             }
+             muteAudio
+             ParticipantViewUI={null}
+           />
             </div>
           ) : (
             renderAvatar(
@@ -305,18 +306,19 @@ function LeafstyCallRoomUI({
 
         <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[180px]">
           {remotePeer ? (
-            remoteHasVideo ? (
-              <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
-                <ParticipantView
-                  participant={remotePeer}
-                  trackType={
-                    remotePeer.screenShareStream
-                      ? "screenShareTrack"
-                      : "videoTrack"
-                  }
-                  muteAudio
-                />
-              </div>
+            remoteHasVideo ? (  
+            <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
+                         <ParticipantView
+             participant={remotePeer}
+             trackType={
+               remotePeer.screenShareStream
+                 ? "screenShareTrack"
+                 : "videoTrack"
+             }
+             muteAudio
+             ParticipantViewUI={null}
+           />
+            </div>
             ) : (
               <div className="flex flex-col items-center gap-3">
                 {renderAvatar(
