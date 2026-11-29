@@ -3,6 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 import { Phone, Video, PhoneOff } from "lucide-react";
+import {
+  playSoundFile,
+  startRingtone,
+  stopRingtone,
+} from "../utils/leafstySounds";
 
 export interface IncomingCallAlert {
   channelId: string;
@@ -24,37 +29,7 @@ export default function IncomingCallBanner({
 }) {
   const { client } = useChatContext() as any;
   const [incoming, setIncoming] = useState<IncomingCallAlert | null>(null);
-  const ringIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const seenMsgIdsRef = useRef<Set<string>>(new Set());
-
-  const playRingChime = () => {
-    if (typeof window === "undefined") return;
-    try {
-      const prefs = JSON.parse(
-        localStorage.getItem("leafsty_app_prefs") || "{}"
-      );
-      if (prefs.soundEffects === false) return;
-
-      const AudioCtx =
-        window.AudioContext || (window as any).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const now = ctx.currentTime;
-
-      [523.25, 659.25].forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + i * 0.18);
-        gain.gain.setValueAtTime(0.001, now + i * 0.18);
-        gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.18 + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.18 + 0.45);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + i * 0.18);
-        osc.stop(now + i * 0.18 + 0.48);
-      });
-    } catch {}
-  };
 
   useEffect(() => {
     const triggerAlert = (payload: any) => {
@@ -97,10 +72,8 @@ export default function IncomingCallBanner({
       if (!callAtt) return;
 
       const cidParts = String(event?.cid || msg?.cid || "").split(":");
-      const channelType =
-        event?.channel_type || cidParts.at(0) || "messaging";
-      const channelId =
-        event?.channel_id || cidParts.at(1) || "";
+      const channelType = event?.channel_type || cidParts.at(0) || "messaging";
+      const channelId = event?.channel_id || cidParts.at(1) || "";
 
       triggerAlert({
         channelId,
@@ -119,8 +92,13 @@ export default function IncomingCallBanner({
     try {
       bc = new BroadcastChannel("leafsty-global-calls");
       bc.onmessage = (msg) => {
-        if (msg?.data?.type === "ring") triggerAlert(msg.data);
-        if (msg?.data?.type === "end") setIncoming(null);
+        if (msg?.data?.type === "ring" || msg?.data?.type === "incoming-call") {
+          triggerAlert(msg.data);
+        }
+        if (msg?.data?.type === "end" || msg?.data?.type === "call-ended") {
+          stopRingtone();
+          setIncoming(null);
+        }
       };
     } catch {}
 
@@ -129,19 +107,20 @@ export default function IncomingCallBanner({
       bc?.close();
     };
   }, [client, currentUserId, activeCallChannelId]);
-
   useEffect(() => {
     if (!incoming) {
-      if (ringIntervalRef.current) clearInterval(ringIntervalRef.current);
+      stopRingtone();
       return;
     }
 
-    playRingChime();
-    ringIntervalRef.current = setInterval(playRingChime, 2600);
-    const autoDismiss = setTimeout(() => setIncoming(null), 30000);
+    startRingtone("ringtone.wav", "offtabringtone.wav");
+    const autoDismiss = setTimeout(() => {
+      stopRingtone();
+      setIncoming(null);
+    }, 30000);
 
     return () => {
-      if (ringIntervalRef.current) clearInterval(ringIntervalRef.current);
+      stopRingtone();
       clearTimeout(autoDismiss);
     };
   }, [incoming]);
@@ -169,6 +148,8 @@ export default function IncomingCallBanner({
         <button
           type="button"
           onClick={() => {
+            stopRingtone();
+            playSoundFile("join.wav", { volume: 0.75 });
             const accepted = incoming;
             setIncoming(null);
             onAccept(accepted);
@@ -185,7 +166,11 @@ export default function IncomingCallBanner({
 
         <button
           type="button"
-          onClick={() => setIncoming(null)}
+          onClick={() => {
+            stopRingtone();
+            playSoundFile("leave.wav", { volume: 0.75 });
+            setIncoming(null);
+          }}
           className="px-3.5 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/35 border border-red-500/40 text-red-200 text-xs font-extrabold flex items-center justify-center gap-1 transition cursor-pointer"
         >
           <PhoneOff className="w-4 h-4" />

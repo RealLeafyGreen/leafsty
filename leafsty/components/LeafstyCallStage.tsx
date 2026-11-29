@@ -35,7 +35,8 @@ function useSpeakingDetector(stream: MediaStream | null, enabled = true) {
     let ctx: AudioContext | null = null;
 
     try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as any).webkitAudioContext;
       ctx = new AudioCtx();
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
@@ -82,29 +83,36 @@ export default function LeafstyCallStage({
   const [remotePeerImage, setRemotePeerImage] = useState(peerImage || "");
   const [statusText, setStatusText] = useState("Connecting media devices...");
 
-  const [localStreamState, setLocalStreamState] = useState<MediaStream | null>(null);
-  const [remoteStreamState, setRemoteStreamState] = useState<MediaStream | null>(null);
+  const [localStreamState, setLocalStreamState] = useState<MediaStream | null>(
+    null
+  );
+  const [remoteStreamState, setRemoteStreamState] =
+    useState<MediaStream | null>(null);
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
-  const bcRef = useRef<BroadcastChannel | null>(null);
 
   const localSpeaking = useSpeakingDetector(localStreamState, micOn);
   const remoteSpeaking = useSpeakingDetector(remoteStreamState, peerConnected);
 
   const sendSignal = (payload: Record<string, any>) => {
-    bcRef.current?.postMessage({
-      signalType: "webrtc",
-      senderId: currentUserId,
-      senderImage: currentUserImage || "",
-      ...payload,
-    });
+    channel
+      ?.sendEvent?.({
+        type: "leafsty_webrtc" as any,
+        signalType: "webrtc",
+        senderId: currentUserId,
+        senderImage: currentUserImage || "",
+        ...payload,
+      })
+      .catch(() => {});
   };
 
   const toPlainSdp = (desc: RTCSessionDescription | null) =>
     desc ? { type: desc.type, sdp: desc.sdp } : null;
+
   useEffect(() => {
     if (!channel) return;
     let active = true;
@@ -119,58 +127,80 @@ export default function LeafstyCallStage({
       const offer = await pc.createOffer();
       if (!active || pc.signalingState !== "stable") return;
       await pc.setLocalDescription(offer);
-      sendSignal({ sdp: toPlainSdp(pc.localDescription), tabId, camActive: camOn || sharingScreen });
+      sendSignal({
+        sdp: toPlainSdp(pc.localDescription),
+        tabId,
+        camActive: camOn || sharingScreen,
+      });
     };
 
     const handleSignal = async (event: any) => {
-      if (!active || event?.signalType !== "webrtc" || event.tabId === tabId) return;
+      const data = event?.data || event;
+      if (!active || data?.signalType !== "webrtc" || data.tabId === tabId)
+        return;
       const pc = pcRef.current;
       if (!pc || !pcReady) return;
 
-      if (event.senderId) setRemotePeerName(event.senderId);
-      if (event.senderImage) setRemotePeerImage(event.senderImage);
-      if (typeof event.camActive === "boolean") setPeerCamOn(event.camActive);
+      if (data.senderId) setRemotePeerName(data.senderId);
+      if (data.senderImage) setRemotePeerImage(data.senderImage);
+      if (typeof data.camActive === "boolean") setPeerCamOn(data.camActive);
 
       try {
-        if (event.ready || event.readyAck) {
-          peerTabId = event.tabId;
-          if (tabId > event.tabId) {
+        if (data.ready || data.readyAck) {
+          peerTabId = data.tabId;
+          if (tabId > data.tabId) {
             await createAndSendOffer();
-          } else if (event.ready) {
-            sendSignal({ readyAck: true, tabId, camActive: camOn || sharingScreen });
+          } else if (data.ready) {
+            sendSignal({
+              readyAck: true,
+              tabId,
+              camActive: camOn || sharingScreen,
+            });
           }
           return;
         }
 
-        if (event.sdp) {
-          if (event.sdp.type === "offer") {
-            if ((peerTabId && tabId > peerTabId) || pc.signalingState !== "stable") return;
-            await pc.setRemoteDescription(new RTCSessionDescription(event.sdp));
+        if (data.sdp) {
+          if (data.sdp.type === "offer") {
+            if ((peerTabId && tabId > peerTabId) || pc.signalingState !== "stable")
+              return;
+            await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
             while (pendingCandidates.length > 0) {
               const cand = pendingCandidates.shift();
               if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand));
             }
             const answer = await pc.createAnswer();
-            if (!active || (pc.signalingState as RTCSignalingState) !== "have-remote-offer") return;
+            if (
+              !active ||
+              (pc.signalingState as RTCSignalingState) !== "have-remote-offer"
+            )
+              return;
             const fixedAnswer = {
               type: answer.type,
-              sdp: (answer.sdp || "").replace(/a=setup:actpass/g, "a=setup:active"),
+              sdp: (answer.sdp || "").replace(
+                /a=setup:actpass/g,
+                "a=setup:active"
+              ),
             };
             await pc.setLocalDescription(fixedAnswer);
-            sendSignal({ sdp: fixedAnswer, tabId, camActive: camOn || sharingScreen });
-          } else if (event.sdp.type === "answer") {
+            sendSignal({
+              sdp: fixedAnswer,
+              tabId,
+              camActive: camOn || sharingScreen,
+            });
+          } else if (data.sdp.type === "answer") {
             if (pc.signalingState !== "have-local-offer") return;
-            await pc.setRemoteDescription(new RTCSessionDescription(event.sdp));
+            await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
             while (pendingCandidates.length > 0) {
               const cand = pendingCandidates.shift();
               if (cand) await pc.addIceCandidate(new RTCIceCandidate(cand));
             }
           }
-        } else if (event.candidate) {
+        } else if (data.candidate) {
           if (pc.remoteDescription) {
-            await pc.addIceCandidate(new RTCIceCandidate(event.candidate));
+            await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
           } else {
-            pendingCandidates.push(event.candidate);
+            pendingCandidates.push(data.candidate);
           }
         }
       } catch (err) {
@@ -178,16 +208,25 @@ export default function LeafstyCallStage({
       }
     };
 
-    const bc = new BroadcastChannel(`leafsty-call-${channel.id}`);
-    bcRef.current = bc;
-    bc.onmessage = (msg) => handleSignal(msg.data);
-
+    channel.on?.("leafsty_webrtc", handleSignal);
     const setupCall = async () => {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: startWithVideo,
-        });
+        await channel.watch?.({ state: true }).catch(() => {});
+
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: startWithVideo,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: false,
+          });
+          setCamOn(false);
+        }
+
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -197,15 +236,24 @@ export default function LeafstyCallStage({
         setLocalStreamState(stream);
         if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
-        setStatusText("Waiting for peer to join...");
-        const pc = new RTCPeerConnection({ iceServers: [] });
+        setStatusText("Ringing peer...");
+        const pc = new RTCPeerConnection({
+          iceServers: [
+            { urls: "stun:://google.com" },
+            { urls: "stun:://google.com" },
+            { urls: "stun:://cloudflare.com" },
+          ],
+        });
         pcRef.current = pc;
 
         pc.onconnectionstatechange = () => {
           if (pc.connectionState === "connected") {
             setPeerConnected(true);
             setStatusText("Connected • Peer-to-Peer Encrypted");
-          } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed") {
+          } else if (
+            pc.connectionState === "disconnected" ||
+            pc.connectionState === "failed"
+          ) {
             setPeerConnected(false);
             setStatusText("Peer disconnected • Waiting...");
           }
@@ -226,6 +274,10 @@ export default function LeafstyCallStage({
             remoteVideoRef.current.srcObject = rStream;
             remoteVideoRef.current.play().catch(() => {});
           }
+          if (remoteAudioRef.current) {
+            remoteAudioRef.current.srcObject = rStream;
+            remoteAudioRef.current.play().catch(() => {});
+          }
           if (event.track.kind === "video") {
             event.track.onunmute = () => setPeerCamOn(true);
             event.track.onmute = () => setPeerCamOn(false);
@@ -242,17 +294,6 @@ export default function LeafstyCallStage({
 
         pcReady = true;
         sendSignal({ ready: true, tabId, camActive: startWithVideo });
-
-        const globalBc = new BroadcastChannel("leafsty-global-calls");
-        globalBc.postMessage({
-          type: "incoming-call",
-          channelId: channel.id,
-          callerId: currentUserId,
-          callerName: currentUserId,
-          roomLabel,
-          withVideo: startWithVideo,
-        });
-        globalBc.close();
       } catch (err: any) {
         setStatusText(err?.message || "Mic/Camera permission denied");
       }
@@ -265,18 +306,22 @@ export default function LeafstyCallStage({
     return () => {
       active = false;
       clearTimeout(startTimer);
-      const endBc = new BroadcastChannel("leafsty-global-calls");
-      endBc.postMessage({ type: "call-ended", channelId: channel.id, callerId: currentUserId });
-      endBc.close();
-      bc.close();
+      channel.off?.("leafsty_webrtc", handleSignal);
       pcRef.current?.close();
       localStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, [channel, currentUserId, startWithVideo, roomLabel]);
+  }, [channel, currentUserId, startWithVideo]);
+
   useEffect(() => {
-    if (peerCamOn && remoteVideoRef.current && remoteStreamState) {
-      remoteVideoRef.current.srcObject = remoteStreamState;
-      remoteVideoRef.current.play().catch(() => {});
+    if (remoteStreamState) {
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = remoteStreamState;
+        remoteAudioRef.current.play().catch(() => {});
+      }
+      if (peerCamOn && remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = remoteStreamState;
+        remoteVideoRef.current.play().catch(() => {});
+      }
     }
   }, [peerCamOn, remoteStreamState]);
 
@@ -301,7 +346,9 @@ export default function LeafstyCallStage({
       return;
     }
     try {
-      const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+      const camStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+      });
       const track = camStream.getVideoTracks().at(0);
       if (!track) return;
       stream.addTrack(track);
@@ -325,7 +372,9 @@ export default function LeafstyCallStage({
       return;
     }
     try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+      });
       const screenTrack = displayStream.getVideoTracks().at(0);
       if (!screenTrack) return;
       const videoTx = pc.getTransceivers().at(1);
@@ -342,7 +391,11 @@ export default function LeafstyCallStage({
       };
     } catch {}
   };
-  const mediaBox = (ref: React.RefObject<HTMLVideoElement | null>, visible: boolean, muted: boolean) =>
+  const mediaBox = (
+    ref: React.RefObject<HTMLVideoElement | null>,
+    visible: boolean,
+    muted: boolean
+  ) =>
     React.createElement("video", {
       ref,
       autoPlay: true,
@@ -351,14 +404,28 @@ export default function LeafstyCallStage({
       className: visible ? "w-full h-full object-cover" : "hidden",
     });
 
-  const renderAvatar = (name: string, imgUrl: string | undefined, speaking: boolean) => (
+  const renderAvatar = (
+    name: string,
+    imgUrl: string | undefined,
+    speaking: boolean
+  ) => (
     <div className="relative flex items-center justify-center">
       {speaking && (
         <span className="absolute -inset-3 rounded-full bg-emerald-500/25 animate-ping" />
       )}
-      <div className={`relative w-20 h-20 rounded-full overflow-hidden flex items-center justify-center font-black text-2xl transition-all duration-150 ${speaking ? "ring-4 ring-emerald-400 scale-105 shadow-lg shadow-emerald-500/40" : "ring-2 ring-emerald-500/20"} bg-emerald-600 text-white`}>
+      <div
+        className={`relative w-20 h-20 rounded-full overflow-hidden flex items-center justify-center font-black text-2xl transition-all duration-150 ${
+          speaking
+            ? "ring-4 ring-emerald-400 scale-105 shadow-lg shadow-emerald-500/40"
+            : "ring-2 ring-emerald-500/20"
+        } bg-emerald-600 text-white`}
+      >
         {imgUrl ? (
-          <img src={imgUrl} alt={name} className="w-full h-full object-cover" />
+          <img
+            src={imgUrl}
+            alt={name}
+            className="w-full h-full object-cover"
+          />
         ) : (
           name.charAt(0).toUpperCase()
         )}
@@ -368,6 +435,8 @@ export default function LeafstyCallStage({
 
   return (
     <section className="flex-1 flex flex-col justify-between bg-[#07110d] text-white p-5 overflow-hidden">
+      <audio ref={remoteAudioRef} autoPlay playsInline className="hidden" />
+
       <header className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-extrabold">{roomLabel}</h3>
@@ -381,9 +450,13 @@ export default function LeafstyCallStage({
       <main className="grid grid-cols-1 md:grid-cols-2 gap-4 my-4 flex-1 min-h-0">
         <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center">
           {mediaBox(localVideoRef, camOn || sharingScreen, true)}
-          {!camOn && !sharingScreen && renderAvatar(currentUserId, currentUserImage, localSpeaking)}
+          {!camOn &&
+            !sharingScreen &&
+            renderAvatar(currentUserId, currentUserImage, localSpeaking)}
           <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/60 text-xs font-bold flex items-center gap-1.5">
-            {localSpeaking && <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />}
+            {localSpeaking && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            )}
             You
           </span>
         </article>
@@ -393,27 +466,59 @@ export default function LeafstyCallStage({
           {(!peerConnected || !peerCamOn) && (
             <div className="flex flex-col items-center gap-3">
               {renderAvatar(remotePeerName, remotePeerImage, remoteSpeaking)}
-              {!peerConnected && <span className="text-xs font-semibold text-zinc-400">Waiting for peer...</span>}
+              {!peerConnected && (
+                <span className="text-xs font-semibold text-zinc-400">
+                  Waiting for peer...
+                </span>
+              )}
             </div>
           )}
           <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/60 text-xs font-bold flex items-center gap-1.5">
-            {remoteSpeaking && <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />}
+            {remoteSpeaking && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            )}
             {remotePeerName}
           </span>
         </article>
       </main>
 
       <footer className="flex items-center justify-center gap-3 pb-2">
-        <button type="button" onClick={toggleMic} className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${micOn ? "bg-white/10" : "bg-red-500"}`}>
+        <button
+          type="button"
+          onClick={toggleMic}
+          className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${
+            micOn ? "bg-white/10" : "bg-red-500"
+          }`}
+        >
           {micOn ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
         </button>
-        <button type="button" onClick={toggleCamera} className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${camOn ? "bg-emerald-600" : "bg-white/10"}`}>
-          {camOn ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
+        <button
+          type="button"
+          onClick={toggleCamera}
+          className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${
+            camOn ? "bg-emerald-600" : "bg-white/10"
+          }`}
+        >
+          {camOn ? (
+            <Video className="w-5 h-5" />
+          ) : (
+            <VideoOff className="w-5 h-5" />
+          )}
         </button>
-        <button type="button" onClick={toggleScreenShare} className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${sharingScreen ? "bg-emerald-600" : "bg-white/10"}`}>
+        <button
+          type="button"
+          onClick={toggleScreenShare}
+          className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${
+            sharingScreen ? "bg-emerald-600" : "bg-white/10"
+          }`}
+        >
           <MonitorUp className="w-5 h-5" />
         </button>
-        <button type="button" onClick={onLeave} className="w-14 h-12 rounded-full bg-red-600 flex items-center justify-center cursor-pointer">
+        <button
+          type="button"
+          onClick={onLeave}
+          className="w-14 h-12 rounded-full bg-red-600 flex items-center justify-center cursor-pointer"
+        >
           <PhoneOff className="w-5 h-5" />
         </button>
       </footer>

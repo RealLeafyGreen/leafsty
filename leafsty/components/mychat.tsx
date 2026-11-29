@@ -203,7 +203,7 @@ const [showNews, setShowNews] = useState(false);
     if (!activeChannel) return;
 
     setLocalMessages([...(activeChannel?.state?.messages || [])]);
-    
+
   const markActiveRead = () => {
    if (
      typeof document !== "undefined" &&
@@ -606,15 +606,9 @@ const [showNews, setShowNews] = useState(false);
               </div>
 
               <div className="flex items-center gap-2">
-                <button
+                               <button
                   type="button"
-                  onClick={() =>
-                    setActiveCall((prev) =>
-                      prev && !prev.startWithVideo
-                        ? null
-                        : { startWithVideo: false }
-                    )
-                  }
+                  onClick={() => startOrToggleCall(false)}
                   title="Voice Call"
                   className={`p-2 rounded-lg transition cursor-pointer ${
                     activeCall && !activeCall.startWithVideo
@@ -626,13 +620,7 @@ const [showNews, setShowNews] = useState(false);
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    setActiveCall((prev) =>
-                      prev && prev.startWithVideo
-                        ? null
-                        : { startWithVideo: true }
-                    )
-                  }
+                  onClick={() => startOrToggleCall(true)}
                   title="Video Call"
                   className={`p-2 rounded-lg transition cursor-pointer ${
                     activeCall && activeCall.startWithVideo
