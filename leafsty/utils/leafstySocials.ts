@@ -15,12 +15,12 @@ export const LEAFSTY_SOCIAL_PLATFORMS: SocialPlatformDef[] = [
     badgeStyle: "bg-zinc-800/80 border-zinc-600/50 text-zinc-100",
   },
   {
-    key: "youtube",
-    label: "YouTube",
-    placeholder: "@channel",
-    prefix: "https://youtube.com@",
-    badgeStyle: "bg-red-500/15 border-red-400/35 text-red-200",
-  },
+  key: "youtube",
+  label: "YouTube",
+  placeholder: "@channel",
+  prefix: "https://youtube.com@",
+  badgeStyle: "bg-red-500/15 border-red-400/35 text-red-200",
+},
   {
     key: "discord",
     label: "Discord",
@@ -112,19 +112,27 @@ export function resolveConnectedSocials(rawSocials?: Record<string, any>) {
   return LEAFSTY_SOCIAL_PLATFORMS.map((p) => {
     const raw = String(src[p.key] || "").trim();
     if (!raw) return null;
-    const clean = raw.replace(/^(@|u\/|in\/)/, "");
+    const clean = raw.replace(/^(@|u\/|in\/|\/+)/, "");
+    const normalizedPrefix =
+      p.prefix && !p.prefix.endsWith("/") && !p.prefix.endsWith("@")
+        ? `${p.prefix}/`
+        : p.prefix;
     const href =
       raw.startsWith("http://") || raw.startsWith("https://")
         ? raw
-        : p.prefix
-        ? `${p.prefix}${clean}`
+        : normalizedPrefix
+        ? `${normalizedPrefix}${clean}`
         : "";
+    const displayValue = href
+      ? href.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")
+      : raw;
     return {
       ...p,
-      value: raw.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""),
+      value: displayValue,
       href,
     };
   }).filter(Boolean) as Array<
     SocialPlatformDef & { value: string; href: string }
   >;
 }
+
