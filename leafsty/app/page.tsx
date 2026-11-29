@@ -180,6 +180,19 @@ function ConnectedWorkspace({
     userData,
   });
 
+  useEffect(() => {
+    if (client) {
+      setConnectError(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setConnectError(
+        "Taking longer than usual to reach Leafsty servers. Your network may be blocking real-time chat, or your saved session expired."
+      );
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [client]);
+
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
   );
@@ -230,7 +243,7 @@ function ConnectedWorkspace({
 
   if (!apiKey && !isOffline) {
     return (
-      <LeafstyLoader
+      <LeafstyEyesLoader
         label="Missing API Configuration"
         error="NEXT_PUBLIC_STREAM_API_KEY is not set in environment variables."
         onLogout={onLogout}
@@ -240,7 +253,7 @@ function ConnectedWorkspace({
 
   if (!activeClient) {
     return (
-      <LeafstyLoader
+      <LeafstyEyesLoader
         label={`Waking up Leafsty for ${currentUser.name || currentUser.id}...`}
         error={connectError}
         onLogout={onLogout}

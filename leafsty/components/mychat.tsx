@@ -203,16 +203,23 @@ const [showNews, setShowNews] = useState(false);
     if (!activeChannel) return;
 
     setLocalMessages([...(activeChannel?.state?.messages || [])]);
- const markActiveRead = () => {
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "visible" &&
-        typeof activeChannel?.markRead === "function"
-      ) {
-        activeChannel.markRead().catch(() => {});
-      }
-    };
     
+  const markActiveRead = () => {
+   if (
+     typeof document !== "undefined" &&
+     document.visibilityState === "visible" &&
+     activeChannel
+   ) {
+     activeChannel.markRead?.().catch(() => {});
+     activeChannel
+       .sendEvent?.({
+         type: "leafsty_read" as any,
+         last_read_at: new Date().toISOString(),
+       })
+       .catch(() => {});
+   }
+ };
+
        (async () => {
       try {
         // 1. Always query/watch client channel first so member-based DMs resolve their real channel.id & messages
