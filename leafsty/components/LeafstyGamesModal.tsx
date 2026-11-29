@@ -343,15 +343,16 @@ export default function LeafstyGamesModal({
   const [tttWinCombo, setTttWinCombo] = useState<number[]>([]);
   const [tttStatus, setTttStatus] = useState<string>("YOUR TURN [X]");
 
-  const TTT_WINS: [number, number, number][] = [,
- ,
- ,
- ,
- ,
- ,
- ,
- ,
-  ];
+    const TTT_WINS: [number, number, number][] = Array.of(
+    Array.of(0, 1, 2) as [number, number, number],
+    Array.of(3, 4, 5) as [number, number, number],
+    Array.of(6, 7, 8) as [number, number, number],
+    Array.of(0, 3, 6) as [number, number, number],
+    Array.of(1, 4, 7) as [number, number, number],
+    Array.of(2, 5, 8) as [number, number, number],
+    Array.of(0, 4, 8) as [number, number, number],
+    Array.of(2, 4, 6) as [number, number, number]
+  );
 
   const checkTttCombo = (b: TttCell[], player: "X" | "O") => {
     for (const [a, c, d] of TTT_WINS) {
