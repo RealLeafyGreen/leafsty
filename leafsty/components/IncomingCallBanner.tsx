@@ -113,7 +113,7 @@ export default function IncomingCallBanner({
       return;
     }
 
-    startRingtone("ringtone.wav", "offtabringtone.wav");
+    startRingtone("ringtone.wav", "offTabRingtone.wav");
     const autoDismiss = setTimeout(() => {
       stopRingtone();
       setIncoming(null);

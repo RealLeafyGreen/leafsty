@@ -82,7 +82,7 @@ function isUserOffTab(): boolean {
 
 export function startRingtone(
   onTabFile = "ringtone.wav",
-  offTabFile = "offtabringtone.wav"
+  offTabFile = "offTabRingtone.wav"
 ) {
   stopRingtone();
   if (typeof window === "undefined" || !isSoundEnabled()) return;
