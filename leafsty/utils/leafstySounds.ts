@@ -2,6 +2,10 @@ let activeRingAudio: HTMLAudioElement | null = null;
 let activeRingMode: "ontab" | "offtab" | null = null;
 let ringVisibilityCleanup: (() => void) | null = null;
 
+let preloadedOnTab: HTMLAudioElement | null = null;
+let preloadedOffTab: HTMLAudioElement | null = null;
+let audioUnlocked = false;
+
 export function isSoundEnabled(): boolean {
   if (typeof window === "undefined") return false;
   try {
@@ -10,6 +14,48 @@ export function isSoundEnabled(): boolean {
   } catch {
     return true;
   }
+}
+
+export function initLeafstyAudioUnlock() {
+  if (typeof window === "undefined" || audioUnlocked) return;
+
+  preloadedOnTab = new Audio("/sounds/ringtone.wav");
+  preloadedOnTab.preload = "auto";
+  preloadedOnTab.loop = true;
+
+  preloadedOffTab = new Audio("/sounds/offtabringtone.wav");
+  preloadedOffTab.preload = "auto";
+  preloadedOffTab.loop = true;
+
+  const unlock = () => {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+
+    for (const el of [preloadedOnTab, preloadedOffTab]) {
+      if (!el) continue;
+      const prevVol = el.volume;
+      el.volume = 0;
+      el.play()
+        .then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.volume = prevVol;
+        })
+        .catch(() => {
+          el.volume = prevVol;
+        });
+    }
+
+    window.removeEventListener("pointerdown", unlock);
+    window.removeEventListener("keydown", unlock);
+  };
+
+  window.addEventListener("pointerdown", unlock, { passive: true });
+  window.addEventListener("keydown", unlock, { passive: true });
+}
+
+if (typeof window !== "undefined") {
+  initLeafstyAudioUnlock();
 }
 
 export function playSoundFile(
@@ -40,6 +86,7 @@ export function startRingtone(
 ) {
   stopRingtone();
   if (typeof window === "undefined" || !isSoundEnabled()) return;
+  initLeafstyAudioUnlock();
 
   const syncRingAudio = () => {
     const mode: "ontab" | "offtab" = isUserOffTab() ? "offtab" : "ontab";
@@ -53,8 +100,16 @@ export function startRingtone(
     }
 
     activeRingMode = mode;
-    const fileToPlay = mode === "offtab" ? offTabFile : onTabFile;
-    activeRingAudio = playSoundFile(fileToPlay, { loop: true, volume: 0.85 });
+    const el =
+      mode === "offtab"
+        ? preloadedOffTab || new Audio(`/sounds/${offTabFile}`)
+        : preloadedOnTab || new Audio(`/sounds/${onTabFile}`);
+
+    el.loop = true;
+    el.volume = 0.85;
+    el.currentTime = 0;
+    el.play().catch(() => {});
+    activeRingAudio = el;
   };
 
   syncRingAudio();
