@@ -204,7 +204,7 @@ const [showNews, setShowNews] = useState(false);
 
     setLocalMessages([...(activeChannel?.state?.messages || [])]);
 
-    (async () => {
+       (async () => {
       try {
         // 1. Always query/watch client channel first so member-based DMs resolve their real channel.id & messages
         const clientRes = await activeChannel.query?.({
@@ -218,35 +218,18 @@ const [showNews, setShowNews] = useState(false);
           if (clientHistory.length > 0) {
             mergeMessages(clientHistory);
           }
+          markActiveRead();
         }
       } catch {
         try {
           await activeChannel.watch?.({ messages: { limit: 100 } });
           if (!cancelled) {
             mergeMessages(activeChannel?.state?.messages || []);
+            markActiveRead();
           }
         } catch {}
       }
 
-      // 2. Also fetch from /api/history once activeChannel.id is resolved
-      const resolvedId = String(
-        activeChannel?.id || activeChannel?.cid?.split(":").at(1) || ""
-      );
-      if (!resolvedId || resolvedId === "undefined") return;
-
-      try {
-        const params = new URLSearchParams({
-          channelType: String(activeChannel.type || "messaging"),
-          channelId: resolvedId,
-          limit: "300",
-        });
-        const res = await fetch(`/api/history?${params.toString()}`);
-        const data = await res.json().catch(() => ({}));
-        if (!cancelled && Array.isArray(data?.messages) && data.messages.length > 0) {
-          mergeMessages(data.messages);
-        }
-      } catch {}
-    })();
 
 
     const markActiveRead = () => {
@@ -335,7 +318,7 @@ const [showNews, setShowNews] = useState(false);
       return false;
     };
 
-    const handleClientEvent = (e: any) => {
+        const handleClientEvent = (e: any) => {
       if (!matchesActiveChannel(e)) return;
       if (e?.type === "message.new" || e?.type === "message.updated") {
         syncFromChannel(e);
@@ -345,8 +328,20 @@ const [showNews, setShowNews] = useState(false);
         handleTypingStart(e);
       } else if (e?.type === "typing.stop") {
         handleTypingStop(e);
+      } else if (e?.type === "message.read") {
+        const uid = String(e?.user?.id || "");
+        if (uid && activeChannel?.state) {
+          if (!activeChannel.state.read) activeChannel.state.read = {};
+          activeChannel.state.read[uid] = {
+            user: e.user,
+            last_read: e.created_at || new Date().toISOString(),
+            unread_messages: 0,
+          };
+        }
+        window.dispatchEvent(new Event("leafsty:read-updated"));
       }
     };
+
 
     activeChannel?.watch?.({ state: true }).then(() => {
       if (!cancelled) syncFromChannel();
