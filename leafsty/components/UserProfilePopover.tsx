@@ -5,6 +5,11 @@ import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../types/DiscordContext";
 import { X, Send, Pencil, ShieldCheck, Calendar } from "lucide-react";
 import {
+  ACTIVITY_META,
+  formatElapsed,
+  LeafstyActivity,
+} from "./LeafstyActivityEditor";
+import {
   LeafstyStatusDot,
   PRESENCE_META,
   LeafstyPresence,
@@ -242,6 +247,18 @@ export default function UserProfilePopover({
     savedLocal?.aboutMe ||
     savedLocal?.bio ||
     "";
+
+    const resolvedActivity: LeafstyActivity | null =
+  user?.activity?.title
+    ? user.activity
+    : liveMemberUser?.activity?.title
+    ? liveMemberUser.activity
+    : user?.custom?.activity?.title
+    ? user.custom.activity
+    : savedLocal?.activity?.title
+    ? savedLocal.activity
+    : null;
+
 
   const resolvedSocials: Record<string, string> = {
     ...(user?.custom?.socials || {}),

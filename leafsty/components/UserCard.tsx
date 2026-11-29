@@ -2,6 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { ShieldCheck, X } from "lucide-react";
+import {
+  ACTIVITY_META,
+  formatElapsed,
+  LeafstyActivity,
+} from "./LeafstyActivityEditor";
 
 const BANNERS = [
   "from-[#064e3b] via-[#059669] to-[#10b981]",
@@ -74,6 +79,15 @@ export default function UserCard({
   };
 
   const ringClass = RING_MAP[user?.decoration || "emerald"] || RING_MAP.emerald;
+const [, setTick] = useState(0);
+const activity: LeafstyActivity | null =
+  user?.activity?.title ? user.activity : user?.custom?.activity?.title ? user.custom.activity : null;
+
+useEffect(() => {
+  if (!activity?.startedAt) return;
+  const interval = setInterval(() => setTick((t) => t + 1), 1000);
+  return () => clearInterval(interval);
+}, [activity?.startedAt]);
 
   return (
     <div
@@ -234,6 +248,34 @@ export default function UserCard({
                 />
               </div>
             </>
+                     <>
+           {activity && activity.title && (
+             <div className="rounded-xl bg-[#071410] border border-emerald-400/30 p-3 space-y-1 shadow-inner">
+               <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                 <span>
+                   {ACTIVITY_META[activity.type]?.badge || "✨ Activity"}
+                 </span>
+                 {activity.startedAt && (
+                   <span className="font-mono text-emerald-200/80">
+                     {formatElapsed(activity.startedAt)}
+                   </span>
+                 )}
+               </div>
+               <div className="text-xs font-black text-white truncate">
+                 {activity.title}
+               </div>
+               {activity.details && (
+                 <div className="text-[11px] text-emerald-200/75 truncate">
+                   {activity.details}
+                 </div>
+               )}
+             </div>
+           )}
+
+           <div>
+             <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+               About Me
+             </h3>
           )}
         </div>
       </div>
