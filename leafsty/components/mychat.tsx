@@ -223,13 +223,13 @@ const [showNews, setShowNews] = useState(false);
       } catch {
         try {
           await activeChannel.watch?.({ messages: { limit: 100 } });
-          if (!cancelled) {
+                  if (!cancelled) {
             mergeMessages(activeChannel?.state?.messages || []);
             markActiveRead();
           }
         } catch {}
       }
-
+    })();
 
 
     const markActiveRead = () => {
