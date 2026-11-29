@@ -577,7 +577,6 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
                  ))}
                </div>
              </div>
-             </div>
 
                 <div className="flex justify-end">
                   <button
