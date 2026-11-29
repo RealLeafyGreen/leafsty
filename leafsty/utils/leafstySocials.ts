@@ -112,27 +112,32 @@ export function resolveConnectedSocials(rawSocials?: Record<string, any>) {
   return LEAFSTY_SOCIAL_PLATFORMS.map((p) => {
     const raw = String(src[p.key] || "").trim();
     if (!raw) return null;
+
     const clean = raw.replace(/^(@|u\/|in\/|\/+)/, "");
     const normalizedPrefix =
       p.prefix && !p.prefix.endsWith("/") && !p.prefix.endsWith("@")
         ? `${p.prefix}/`
         : p.prefix;
+
     const href =
       raw.startsWith("http://") || raw.startsWith("https://")
         ? raw
         : normalizedPrefix
         ? `${normalizedPrefix}${clean}`
         : "";
-    const displayValue = href
+
+    const value = href
       ? href.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")
       : raw;
+
     return {
       ...p,
-      value: displayValue,
+      value,
       href,
     };
   }).filter(Boolean) as Array<
     SocialPlatformDef & { value: string; href: string }
   >;
 }
+
 
