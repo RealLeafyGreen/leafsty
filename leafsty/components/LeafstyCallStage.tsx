@@ -98,24 +98,28 @@ export default function LeafstyCallStage({
   const localSpeaking = useSpeakingDetector(localStreamState, micOn);
   const remoteSpeaking = useSpeakingDetector(remoteStreamState, peerConnected);
 
-      const sendSignal = (payload: Record<string, any>) => {
-    if (!channel?.id) return;
-    fetch("/api/call-signal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        channelType: String(channel.type || "messaging"),
-        channelId: String(channel.id),
-        userId: currentUserId,
-        payload: {
+   const sendSignal = (payload: Record<string, any>) => {
+  if (!channel?.id) return;
+  fetch("/api/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      channelType: String(channel.type || "messaging"),
+      channelId: String(channel.id),
+      userId: currentUserId,
+      text: "[webrtc]",
+      attachments: [
+        {
+          type: "leafsty_webrtc",
           signalType: "webrtc",
           senderId: currentUserId,
           senderImage: currentUserImage || "",
           ...payload,
         },
-      }),
-    }).catch(() => {});
-  };
+      ],
+    }),
+  }).catch(() => {});
+};
 
   const toPlainSdp = (desc: RTCSessionDescription | null) =>
     desc ? { type: desc.type, sdp: desc.sdp } : null;
