@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Leafsty</string>
+    <string name="title_activity_main">Leafsty</string>
+    <string name="package_name">com.realleafygreen.leafsty</string>
+    <string name="custom_url_scheme">com.realleafygreen.leafsty</string>
+</resources>

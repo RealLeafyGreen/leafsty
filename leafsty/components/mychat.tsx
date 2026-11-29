@@ -22,6 +22,7 @@ import {
   AtSign,
   Hash,
   Lock,
+  Menu,
   Phone,
   Search,
   Terminal,
@@ -64,6 +65,12 @@ export default function MyChat() {
   const [profileUser, setProfileUser] = useState<LeafstyProfileUser | null>(null);
  const [showSettings, setShowSettings] = useState(false);
 const [showNews, setShowNews] = useState(false);
+const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+useEffect(() => {
+  if (activeChannel?.id) setMobileSidebarOpen(false);
+}, [activeChannel?.id]);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const currentUserId = String(client?.user?.id || client?.userID || "");
@@ -557,10 +564,24 @@ const [showNews, setShowNews] = useState(false);
 
 
   return (
-    <div className="h-screen w-screen flex overflow-hidden bg-[#071410] text-emerald-50">
-      <ServerList />
+    <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
+      {mobileSidebarOpen && (
+        <div
+          onClick={() => setMobileSidebarOpen(false)}
+          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+        />
+      )}
 
-      <CustomChannelList />
+      <div
+        className={`fixed inset-y-0 left-0 z-40 flex h-full transition-transform duration-200 md:static md:translate-x-0 ${
+          mobileSidebarOpen || !activeChannel
+            ? "translate-x-0"
+            : "-translate-x-full"
+        }`}
+      >
+        <ServerList />
+        <CustomChannelList />
+      </div>
 
       <main className="flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
                 {!activeChannel ? (
@@ -590,20 +611,17 @@ const [showNews, setShowNews] = useState(false);
         ) : (
           <>
             <header className="h-14 px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(true)}
+                  title="Channels & DMs"
+                  className="p-2 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
                 <InstallAppButton />
-                {isDm ? (
-                  <AtSign className="w-4 h-4 text-emerald-400 shrink-0" />
-                ) : (
-                  <Hash className="w-4 h-4 text-emerald-400 shrink-0" />
-                )}
-                <h2 className="text-sm font-extrabold text-emerald-50 truncate">
-                  {channelTitle}
-                </h2>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">
-                  <Lock className="w-2.5 h-2.5" /> E2EE
-                </span>
-              </div>
+</div>
 
               <div className="flex items-center gap-2">
                                <button
