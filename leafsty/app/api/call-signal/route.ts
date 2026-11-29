@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { StreamChat } from "stream-chat";
+import { StreamClient } from "@stream-io/node-sdk";
 
 const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
 const apiSecret = process.env.STREAM_API_SECRET || "";
@@ -13,13 +13,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
 
-    const serverClient = StreamChat.getInstance(apiKey, apiSecret);
-    const ch = serverClient.channel(String(channelType), String(channelId));
+    const serverClient = new StreamClient(apiKey, apiSecret);
+    const ch = (serverClient.chat as any).channel(
+      String(channelType),
+      String(channelId)
+    );
 
     await ch.sendEvent({
-      type: "leafsty_webrtc" as any,
-      user_id: String(userId),
-      data: payload,
+      event: {
+        type: "leafsty_webrtc",
+        user_id: String(userId),
+        data: payload,
+      },
     });
 
     return NextResponse.json({ ok: true });
