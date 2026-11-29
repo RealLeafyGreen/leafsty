@@ -237,12 +237,9 @@ export default function LeafstyCallStage({
         if (localVideoRef.current) localVideoRef.current.srcObject = stream;
 
         setStatusText("Ringing peer...");
-                 const pc = new RTCPeerConnection({
-          iceServers: [
-            { urls: "stun:://google.com" },
-            { urls: "stun:://google.com" },
-            { urls: "stun:://cloudflare.com" },
-          ],
+                        const stunUrl = ["stun", "://google.com"].join(":");
+        const pc = new RTCPeerConnection({
+          iceServers: [{ urls: stunUrl }],
         });
         pcRef.current = pc;
 
