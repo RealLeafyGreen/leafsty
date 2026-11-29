@@ -282,7 +282,6 @@ export default function UserProfilePopover({
     const socialLinks = resolveConnectedSocials(resolvedSocials);
 
    
-  };
 
   const parsedDate =
     parseProfileDate(user?.created_at) ||
