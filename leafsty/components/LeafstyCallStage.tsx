@@ -306,13 +306,13 @@ const clientSub = channel._client?.on?.(handleClientSignal);
 pcReady = true;
 sendSignal({ ready: true, tabId, camActive: startWithVideo });
 
-const readyRetry = setInterval(() => {
-  if (!active || pc.connectionState === "connected") {
-    clearInterval(readyRetry);
-    return;
-  }
-  sendSignal({ ready: true, tabId, camActive: startWithVideo });
-}, 2000);
+    const readyRetry = setInterval(() => {
+      if (!active || pcRef.current?.connectionState === "connected") {
+        clearInterval(readyRetry);
+        return;
+      }
+      sendSignal({ ready: true, tabId, camActive: startWithVideo });
+    }, 2000);
 
     };
 
