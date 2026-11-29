@@ -45,7 +45,7 @@ export default function UserCard({
   const [bio, setBio] = useState(
     user?.bio || "Messaging privately with AES-256 E2EE on Leafsty."
   );
-  const [banner, setBanner] = useState(user?.banner || BANNERS[0]!);
+  const [banner, setBanner] = useState(user?.banner || BANNERS!);
   const [note, setNote] = useState("");
   const [, setTick] = useState(0);
 
@@ -59,7 +59,7 @@ export default function UserCard({
     setName(user?.name || userId);
     setStatus(user?.status || "Encrypted • Online");
     setBio(user?.bio || "Messaging privately with AES-256 E2EE on Leafsty.");
-    setBanner(user?.banner || BANNERS[0]!);
+    setBanner(user?.banner || BANNERS!);
     if (typeof window !== "undefined") {
       setNote(localStorage.getItem(`leafsty_note_${userId}`) || "");
     }
@@ -92,7 +92,6 @@ export default function UserCard({
   };
 
   const ringClass = RING_MAP[user?.decoration || "emerald"] || RING_MAP.emerald;
-
   return (
     <div
       onClick={onClose}
@@ -260,34 +259,35 @@ export default function UserCard({
                         key={r}
                         className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/5 border border-emerald-500/25 text-[11px] font-semibold text-emerald-200"
                       >
-{r}
-
-)
-)}
-
-
-
-
-Private Note
-
-<input
-type="text"
-value={note}
-onChange={(e) => {
-setNote(e.target.value);
-localStorage.setItem(
-leafsty_note_${userId},
-e.target.value
-);
-}}
-placeholder="Click to add a private note..."
-className="w-full rounded-xl bg-black/30 border border-emerald-500/20 px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-500 outline-none focus:border-emerald-400"
-/>
-
-</>
-)}
-
-
-
-);
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        {r}
+                      </span>
+                    )
+                  )}
+                </div>
+              </div>
+              <div>
+                <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1">
+                  Private Note
+                </h3>
+                <input
+                  type="text"
+                  value={note}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    localStorage.setItem(
+                      `leafsty_note_${userId}`,
+                      e.target.value
+                    );
+                  }}
+                  placeholder="Click to add a private note..."
+                  className="w-full rounded-xl bg-black/30 border border-emerald-500/20 px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-500 outline-none focus:border-emerald-400"
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }

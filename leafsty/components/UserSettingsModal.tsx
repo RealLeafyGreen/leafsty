@@ -24,6 +24,10 @@ import {
   Volume2,
 } from "lucide-react";
 
+import { LEAFSTY_SOCIAL_PLATFORMS } from "../utils/leafstySocials";
+import { SocialBrandIcon } from "./SocialBrandIcon";
+
+
 export interface UserSettingsModalProps {
   isOpen: boolean;
   user?: any;
@@ -77,22 +81,16 @@ export default function UserSettingsModal({
 
 
    const [form, setForm] = useState({
-    name: sourceUser?.name || userId || "",
-    username: sourceUser?.username || sourceUser?.handle || userId || "",
-    avatarUrl: sourceUser?.image || "",
-    bannerColor: sourceUser?.bannerColor || "#10b981",
-    status: sourceUser?.status || sourceUser?.statusText || "Encrypted • Online",
-    pronouns: sourceUser?.pronouns || "",
-    bio: sourceUser?.bio || sourceUser?.aboutMe || "",
-    github: sourceUser?.socials?.github || "",
-    youtube: sourceUser?.socials?.youtube || "",
-    discord: sourceUser?.socials?.discord || "",
-    twitter: sourceUser?.socials?.twitter || "",
-    instagram: sourceUser?.socials?.instagram || "",
-    tiktok: sourceUser?.socials?.tiktok || "",
-    twitch: sourceUser?.socials?.twitch || "",
-    website: sourceUser?.socials?.website || "",
-  });
+  name: sourceUser?.name || userId || "",
+  username: sourceUser?.username || sourceUser?.handle || userId || "",
+  avatarUrl: sourceUser?.image || "",
+  bannerColor: sourceUser?.bannerColor || "#10b981",
+  status: sourceUser?.status || sourceUser?.statusText || "Encrypted • Online",
+  pronouns: sourceUser?.pronouns || "",
+  bio: sourceUser?.bio || sourceUser?.aboutMe || "",
+  socials: (sourceUser?.socials || sourceUser?.custom?.socials || {}) as Record<string, string>,
+});
+
 
   const [prefs, setPrefs] = useState({
     compactMode: false,
@@ -137,39 +135,36 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
       if (String(raw?.id || "") === userId) savedLocal = raw;
     } catch {}
 
-    setForm({
-   name: savedLocal.name || sourceUser.name || userId || "",
-   username:
-     savedLocal.username ||
-     savedLocal.handle ||
-     sourceUser.username ||
-     sourceUser.handle ||
-     userId ||
-     "",
-   avatarUrl: savedLocal.image || sourceUser.image || "",
-   bannerColor: savedLocal.bannerColor || sourceUser.bannerColor || "#10b981",
-   status:
-     savedLocal.status ||
-     savedLocal.statusText ||
-     sourceUser.status ||
-     sourceUser.statusText ||
-     "Encrypted • Online",
-   pronouns: savedLocal.pronouns || sourceUser.pronouns || "",
-   bio:
-     savedLocal.bio ||
-     savedLocal.aboutMe ||
-     sourceUser.bio ||
-     sourceUser.aboutMe ||
-     "",
-         github: savedLocal.socials?.github || sourceUser.socials?.github || "",
-      youtube: savedLocal.socials?.youtube || sourceUser.socials?.youtube || "",
-      discord: savedLocal.socials?.discord || sourceUser.socials?.discord || "",
-      twitter: savedLocal.socials?.twitter || sourceUser.socials?.twitter || "",
-      instagram: savedLocal.socials?.instagram || sourceUser.socials?.instagram || "",
-      tiktok: savedLocal.socials?.tiktok || sourceUser.socials?.tiktok || "",
-      twitch: savedLocal.socials?.twitch || sourceUser.socials?.twitch || "",
-      website: savedLocal.socials?.website || sourceUser.socials?.website || "",
- });
+     setForm({
+    name: savedLocal.name || sourceUser.name || userId || "",
+    username:
+      savedLocal.username ||
+      savedLocal.handle ||
+      sourceUser.username ||
+      sourceUser.handle ||
+      userId ||
+      "",
+    avatarUrl: savedLocal.image || sourceUser.image || "",
+    bannerColor: savedLocal.bannerColor || sourceUser.bannerColor || "#10b981",
+    status:
+      savedLocal.status ||
+      savedLocal.statusText ||
+      sourceUser.status ||
+      sourceUser.statusText ||
+      "Encrypted • Online",
+    pronouns: savedLocal.pronouns || sourceUser.pronouns || "",
+    bio:
+      savedLocal.bio ||
+      savedLocal.aboutMe ||
+      sourceUser.bio ||
+      sourceUser.aboutMe ||
+      "",
+    socials: {
+      ...(sourceUser?.custom?.socials || {}),
+      ...(sourceUser?.socials || {}),
+      ...(savedLocal?.socials || {}),
+    },
+  });
 
     try {
       const savedTheme = localStorage.getItem("leafsty_theme");
@@ -231,20 +226,22 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
     if (saving) return;
     setSaving(true);
     try {
-         await onSave?.({
-     name: form.name.trim() || userId,
-     username: form.username.trim() || userId,
-     image: form.avatarUrl.trim(),
-     bannerColor: form.bannerColor,
-     status: form.status.trim() || "Encrypted • Online",
-     pronouns: form.pronouns.trim(),
-     bio: form.bio.trim(),
-     socials: {
-       github: form.github.trim(),
-       youtube: form.youtube.trim(),
-       website: form.website.trim(),
-     },
-   });
+               const cleanedSocials: Record<string, string> = {};
+      for (const p of LEAFSTY_SOCIAL_PLATFORMS) {
+        const val = String(form.socials?.[p.key] || "").trim();
+        if (val) cleanedSocials[p.key] = val;
+      }
+
+      await onSave?.({
+        name: form.name.trim() || userId,
+        username: form.username.trim() || userId,
+        image: form.avatarUrl.trim(),
+        bannerColor: form.bannerColor,
+        status: form.status.trim() || "Encrypted • Online",
+        pronouns: form.pronouns.trim(),
+        bio: form.bio.trim(),
+        socials: cleanedSocials,
+      });
       try {
         localStorage.setItem("leafsty_prefs", JSON.stringify(prefs));
       } catch {}
@@ -534,39 +531,52 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400 resize-none"
                   />
                 </div>
-                             <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
-               <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/85">
-                 Social Links (Shown on Your Profile)
+                                     <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
+               <div className="flex items-center justify-between">
+                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/85">
+                   Connected Socials (Shown on Your Profile Card)
+                 </div>
+                 <span className="text-[10px] font-bold text-emerald-300/60">
+                   {Object.values(form.socials || {}).filter((v) => String(v || "").trim()).length} linked
+                 </span>
                </div>
-               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                 <input
-                   type="text"
-                   value={form.github}
-                   onChange={(e) =>
-                     setForm((p) => ({ ...p, github: e.target.value }))
-                   }
-                   placeholder="GitHub username or URL"
-                   className="px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
-                 />
-                 <input
-                   type="text"
-                   value={form.youtube}
-                   onChange={(e) =>
-                     setForm((p) => ({ ...p, youtube: e.target.value }))
-                   }
-                   placeholder="YouTube @handle or URL"
-                   className="px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
-                 />
-                 <input
-                   type="text"
-                   value={form.website}
-                   onChange={(e) =>
-                     setForm((p) => ({ ...p, website: e.target.value }))
-                   }
-                   placeholder="Website / Link"
-                   className="px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
-                 />
+               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                 {LEAFSTY_SOCIAL_PLATFORMS.map((platform) => (
+                   <div
+                     key={platform.key}
+                     className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 focus-within:border-emerald-400"
+                   >
+                     <span
+                       title={platform.label}
+                       className="text-emerald-300 shrink-0"
+                     >
+                       <SocialBrandIcon
+                         platform={platform.key}
+                         className="w-4 h-4"
+                       />
+                     </span>
+                     <span className="text-[11px] font-bold text-emerald-300/75 shrink-0 w-16 truncate">
+                       {platform.label}
+                     </span>
+                     <input
+                       type="text"
+                       value={form.socials?.[platform.key] || ""}
+                       onChange={(e) =>
+                         setForm((p) => ({
+                           ...p,
+                           socials: {
+                             ...(p.socials || {}),
+                             [platform.key]: e.target.value,
+                           },
+                         }))
+                       }
+                       placeholder={platform.placeholder}
+                       className="flex-1 min-w-0 bg-transparent text-xs text-emerald-50 placeholder:text-emerald-300/35 focus:outline-none"
+                     />
+                   </div>
+                 ))}
                </div>
+             </div>
              </div>
 
                 <div className="flex justify-end">
