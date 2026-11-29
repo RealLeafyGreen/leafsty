@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../types/DiscordContext";
+import { resolveConnectedSocials } from "../utils/leafstySocials";
 import { X, Send, Pencil, ShieldCheck, Calendar } from "lucide-react";
 import {
   ACTIVITY_META,
