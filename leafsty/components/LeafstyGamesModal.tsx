@@ -333,50 +333,163 @@ export default function LeafstyGamesModal({
     }
   };
 
-  // ================= 5. TIC-TAC-TOE =================
-  const [board, setBoard] = useState<(string | null)[]>(Array(9).fill(null));
-  const [tttStatus, setTttStatus] = useState<string>("Your turn (🌿)");
+   // ================= 5. TIC-TAC-TOE (NEON MATRIX PORT) =================
+  type TttDiff = "Easy" | "Medium" | "Hard";
+  type TttCell = "" | "X" | "O";
+  const [tttDiff, setTttDiff] = useState<TttDiff>("Medium");
+  const [board, setBoard] = useState<TttCell[]>(Array(9).fill(""));
+  const [tttGameOver, setTttGameOver] = useState(false);
+  const [tttBotThinking, setTttBotThinking] = useState(false);
+  const [tttWinCombo, setTttWinCombo] = useState<number[]>([]);
+  const [tttStatus, setTttStatus] = useState<string>("YOUR TURN [X]");
 
-  const checkWinner = (b: (string | null)[]) => {
-  const lines = Array.of(
-  Array.of(0, 1, 2),
-  Array.of(3, 4, 5),
-  Array.of(6, 7, 8),
-  Array.of(0, 3, 6),
-  Array.of(1, 4, 7),
-  Array.of(2, 5, 8),
-  Array.of(0, 4, 8),
-  Array.of(2, 4, 6)
-);
+  const TTT_WINS: [number, number, number][] = [,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+  ];
 
-
-    for (const [a, c, d] of lines) {
-      if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+  const checkTttCombo = (b: TttCell[], player: "X" | "O") => {
+    for (const [a, c, d] of TTT_WINS) {
+      if (b[a] === player && b[c] === player && b[d] === player) {
+        return [a, c, d];
+      }
     }
-    return b.every(Boolean) ? "draw" : null;
+    return null;
+  };
+
+  const getTttEmpty = (b: TttCell[]) =>
+    b.map((v, i) => (v === "" ? i : -1)).filter((i) => i !== -1);
+
+  const getTttMediumMove = (b: TttCell[]): number | null => {
+    const empty = getTttEmpty(b);
+    if (empty.length === 0) return null;
+    for (const spot of empty) {
+      const copy = [...b];
+      copy[spot] = "O";
+      if (checkTttCombo(copy, "O")) return spot;
+    }
+    for (const spot of empty) {
+      const copy = [...b];
+      copy[spot] = "X";
+      if (checkTttCombo(copy, "X")) return spot;
+    }
+    if (empty.includes(4)) return 4;
+    return empty[Math.floor(Math.random() * empty.length)];
+  };
+
+  const tttMinimax = (b: TttCell[], depth: number, isMax: boolean): number => {
+    if (checkTttCombo(b, "O")) return 10 - depth;
+    if (checkTttCombo(b, "X")) return depth - 10;
+    if (!b.includes("")) return 0;
+
+    if (isMax) {
+      let best = -9999;
+      for (let i = 0; i < 9; i++) {
+        if (b[i] === "") {
+          b[i] = "O";
+          best = Math.max(best, tttMinimax(b, depth + 1, false));
+          b[i] = "";
+        }
+      }
+      return best;
+    } else {
+      let best = 9999;
+      for (let i = 0; i < 9; i++) {
+        if (b[i] === "") {
+          b[i] = "X";
+          best = Math.min(best, tttMinimax(b, depth + 1, true));
+          b[i] = "";
+        }
+      }
+      return best;
+    }
+  };
+
+  const getTttHardMove = (b: TttCell[]): number | null => {
+    const empty = getTttEmpty(b);
+    if (empty.length === 0) return null;
+    if (Math.random() < 0.1 && empty.length > 2) {
+      return getTttMediumMove(b);
+    }
+    let bestScore = -9999;
+    let bestMove: number | null = null;
+    const copy = [...b];
+    for (const spot of empty) {
+      copy[spot] = "O";
+      const score = tttMinimax(copy, 0, false);
+      copy[spot] = "";
+      if (score > bestScore) {
+        bestScore = score;
+        bestMove = spot;
+      }
+    }
+    return bestMove;
+  };
+
+  const resetTtt = (nextDiff?: TttDiff) => {
+    if (nextDiff) setTttDiff(nextDiff);
+    setBoard(Array(9).fill(""));
+    setTttGameOver(false);
+    setTttBotThinking(false);
+    setTttWinCombo([]);
+    setTttStatus("YOUR TURN [X]");
+  };
+
+  const applyTttMove = (
+    curBoard: TttCell[],
+    idx: number,
+    player: "X" | "O",
+    activeDiff: TttDiff
+  ) => {
+    const next = [...curBoard];
+    next[idx] = player;
+    setBoard(next);
+
+    const combo = checkTttCombo(next, player);
+    if (combo) {
+      setTttGameOver(true);
+      setTttWinCombo(combo);
+      setTttStatus(player === "X" ? "YOU WIN!" : "BOT WINS!");
+      return;
+    }
+    if (!next.includes("")) {
+      setTttGameOver(true);
+      setTttStatus("SYSTEM TIE!");
+      return;
+    }
+
+    if (player === "X") {
+      setTttBotThinking(true);
+      setTttStatus("BOT THINKING...");
+      setTimeout(() => {
+        const empty = getTttEmpty(next);
+        const move =
+          activeDiff === "Easy"
+            ? empty.length
+              ? empty[Math.floor(Math.random() * empty.length)]
+              : null
+            : activeDiff === "Medium"
+            ? getTttMediumMove(next)
+            : getTttHardMove(next);
+
+        setTttBotThinking(false);
+        if (move !== null) {
+          applyTttMove(next, move, "O", activeDiff);
+        }
+      }, 300);
+    } else {
+      setTttStatus("YOUR TURN [X]");
+    }
   };
 
   const handleTttClick = (idx: number) => {
-    if (board[idx] || checkWinner(board)) return;
-    const next = [...board];
-    next[idx] = "🌿";
-    const w1 = checkWinner(next);
-    if (w1) {
-      setBoard(next);
-      setTttStatus(w1 === "draw" ? "It's a draw!" : "You won! 🎉");
-      return;
-    }
-    const empty = next
-      .map((v, i) => (v === null ? i : -1))
-      .filter((i) => i !== -1);
-    if (empty.length > 0) {
-      next[empty[Math.floor(Math.random() * empty.length)]] = "🤖";
-    }
-    const w2 = checkWinner(next);
-    setBoard(next);
-    if (w2 === "🤖") setTttStatus("LeafyBot won! 🤖");
-    else if (w2 === "draw") setTttStatus("It's a draw!");
-    else setTttStatus("Your turn (🌿)");
+    if (board[idx] !== "" || tttGameOver || tttBotThinking) return;
+    applyTttMove(board, idx, "X", tttDiff);
   };
 
   // ================= 6. ROCK PAPER SCISSORS =================
@@ -795,33 +908,65 @@ const handleCalcPress = (token: string) => {
           </div>
         )}
 
-        {tab === "ttt" && (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs font-bold text-emerald-200">
-              <span>{tttStatus}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setBoard(Array(9).fill(null));
-                  setTttStatus("Your turn (🌿)");
-                }}
-                className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:underline cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" /> Reset
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-2 w-48 mx-auto">
-              {board.map((cell, i) => (
+               {tab === "ttt" && (
+          <div className="p-3 rounded-xl bg-[#061a0e] border-2 border-[#76ff03] font-mono space-y-2.5 text-center">
+            <div className="flex items-center justify-center gap-1.5">
+              <span className="text-[10px] font-bold text-[#b2ff59]">
+                DIFFICULTY:
+              </span>
+              {(["Easy", "Medium", "Hard"] as TttDiff[]).map((lvl) => (
                 <button
-                  key={i}
+                  key={lvl}
                   type="button"
-                  onClick={() => handleTttClick(i)}
-                  className="h-14 rounded-xl bg-[#0d261e] border border-emerald-500/25 hover:border-emerald-400/60 text-xl flex items-center justify-center transition cursor-pointer"
+                  onClick={() => resetTtt(lvl)}
+                  className={`px-2 py-0.5 text-[10px] font-bold border border-[#76ff03] transition cursor-pointer ${
+                    tttDiff === lvl
+                      ? "bg-[#76ff03] text-[#061a0e]"
+                      : "bg-[#0b2917] text-[#b2ff59] hover:bg-[#123d23]"
+                  }`}
                 >
-                  {cell}
+                  {lvl.toUpperCase()}
                 </button>
               ))}
             </div>
+
+            <div
+              className="text-sm font-extrabold tracking-wide"
+              style={{
+                color: tttBotThinking || tttStatus === "SYSTEM TIE!" ? "#b2ff59" : "#76ff03",
+              }}
+            >
+              {tttStatus}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 w-48 mx-auto">
+              {board.map((cell, i) => {
+                const isWin = tttWinCombo.includes(i);
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => handleTttClick(i)}
+                    style={{ color: cell === "X" ? "#76ff03" : "#00e5ff" }}
+                    className={`h-14 border-2 border-[#76ff03] text-2xl font-extrabold flex items-center justify-center transition cursor-pointer ${
+                      isWin
+                        ? "bg-[#1b5e20]"
+                        : "bg-[#0b2917] hover:bg-[#123d23]"
+                    }`}
+                  >
+                    {cell}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => resetTtt()}
+              className="w-full py-1.5 border-2 border-[#76ff03] bg-[#0b2917] hover:bg-[#76ff03] text-[#76ff03] hover:text-[#061a0e] text-[11px] font-extrabold tracking-wider transition cursor-pointer"
+            >
+              NEW GAME
+            </button>
           </div>
         )}
 
