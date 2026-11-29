@@ -239,9 +239,9 @@ export default function LeafstyCallStage({
         setStatusText("Ringing peer...");
                const pc = new RTCPeerConnection({
           iceServers: [
-            { urls: "stun:://google.com" },
-            { urls: "stun:://google.com" },
-            { urls: "stun:://cloudflare.com" },
+            { urls: "stun://google.com" },
+            { urls: "stun://google.com" },
+            { urls: "stun://cloudflare.com" },
           ],
         });
         pcRef.current = pc;
