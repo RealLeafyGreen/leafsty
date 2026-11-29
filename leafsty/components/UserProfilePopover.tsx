@@ -281,24 +281,8 @@ export default function UserProfilePopover({
 
     const socialLinks = resolveConnectedSocials(resolvedSocials);
 
-    .map((s) => {
-      const raw = String(resolvedSocials[s.key] || "").trim();
-      if (!raw) return null;
-      const clean = raw.replace(/^@/, "");
-      const href =
-        raw.startsWith("http://") || raw.startsWith("https://")
-          ? raw
-          : s.prefix
-          ? `${s.prefix}${clean}`
-          : "";
-      return { ...s, value: raw, href };
-    })
-    .filter(Boolean) as Array<{
-    key: string;
-    label: string;
-    value: string;
-    href: string;
-  }>;
+   
+  };
 
   const parsedDate =
     parseProfileDate(user?.created_at) ||
