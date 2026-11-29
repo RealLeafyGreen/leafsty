@@ -1,6 +1,5 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
 import {
   StreamVideo,
   StreamVideoClient,
@@ -8,6 +7,7 @@ import {
   Call,
   useCallStateHooks,
   ParticipantView,
+  ParticipantsAudio,
 } from "@stream-io/video-react-sdk";
 import "@stream-io/video-react-sdk/dist/css/styles.css";
 import {
@@ -195,7 +195,10 @@ function LeafstyCallRoomUI({
 
   const [playedJoinSound, setPlayedJoinSound] = useState(false);
 
-  const remotePeer = remoteParticipants[0] || null;
+  const remotePeer =
+    Array.isArray(remoteParticipants) && remoteParticipants.length > 0
+      ? remoteParticipants[0]
+      : null;
   const peerConnected = Boolean(remotePeer);
   const micOn = !isMicMuted;
   const camOn = !isCamMuted;
@@ -208,17 +211,20 @@ function LeafstyCallRoomUI({
     }
   }, [peerConnected, playedJoinSound]);
 
-  const localHasVideo =
-    Boolean(localParticipant?.publishedTracks?.includes("videoTrack" as any)) ||
-    Boolean(
-      localParticipant?.publishedTracks?.includes("screenShareTrack" as any)
-    ) ||
-    camOn ||
-    sharingScreen;
+  const localHasVideo = Boolean(
+    localParticipant?.videoStream ||
+      localParticipant?.screenShareStream ||
+      camOn ||
+      sharingScreen
+  );
 
-  const remoteHasVideo =
-    Boolean(remotePeer?.publishedTracks?.includes("videoTrack" as any)) ||
-    Boolean(remotePeer?.publishedTracks?.includes("screenShareTrack" as any));
+  const remoteHasVideo = Boolean(
+    remotePeer?.videoStream ||
+      remotePeer?.screenShareStream ||
+      (Array.isArray(remotePeer?.publishedTracks) &&
+        (remotePeer.publishedTracks.includes(2 as any) ||
+          remotePeer.publishedTracks.includes(3 as any)))
+  );
 
   const renderAvatar = (
     name: string,
@@ -250,6 +256,8 @@ function LeafstyCallRoomUI({
   );
   return (
     <section className="flex-1 flex flex-col justify-between bg-[#07110d] text-white p-5 overflow-hidden">
+      <ParticipantsAudio participants={remoteParticipants} />
+
       <header className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-extrabold">{roomLabel}</h3>
@@ -265,13 +273,17 @@ function LeafstyCallRoomUI({
       </header>
 
       <main className="grid grid-cols-1 md:grid-cols-2 gap-4 my-4 flex-1 min-h-0">
-        <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center">
+        <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[180px]">
           {localParticipant && localHasVideo ? (
-            <div className="w-full h-full">
+            <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
               <ParticipantView
                 participant={localParticipant}
+                trackType={
+                  localParticipant.screenShareStream
+                    ? "screenShareTrack"
+                    : "videoTrack"
+                }
                 muteAudio
-                className="w-full h-full object-cover"
               />
             </div>
           ) : (
@@ -289,13 +301,18 @@ function LeafstyCallRoomUI({
           </span>
         </article>
 
-        <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center">
+        <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[180px]">
           {remotePeer ? (
             remoteHasVideo ? (
-              <div className="w-full h-full">
+              <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
                 <ParticipantView
                   participant={remotePeer}
-                  className="w-full h-full object-cover"
+                  trackType={
+                    remotePeer.screenShareStream
+                      ? "screenShareTrack"
+                      : "videoTrack"
+                  }
+                  muteAudio
                 />
               </div>
             ) : (
