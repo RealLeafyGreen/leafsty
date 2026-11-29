@@ -45,18 +45,31 @@ export default function UserCard({
   const [bio, setBio] = useState(
     user?.bio || "Messaging privately with AES-256 E2EE on Leafsty."
   );
-  const [banner, setBanner] = useState(user?.banner || BANNERS.at(0)!);
+  const [banner, setBanner] = useState(user?.banner || BANNERS[0]!);
   const [note, setNote] = useState("");
+  const [, setTick] = useState(0);
+
+  const activity: LeafstyActivity | null = user?.activity?.title
+    ? user.activity
+    : user?.custom?.activity?.title
+    ? user.custom.activity
+    : null;
 
   useEffect(() => {
     setName(user?.name || userId);
     setStatus(user?.status || "Encrypted • Online");
     setBio(user?.bio || "Messaging privately with AES-256 E2EE on Leafsty.");
-    setBanner(user?.banner || BANNERS.at(0)!);
+    setBanner(user?.banner || BANNERS[0]!);
     if (typeof window !== "undefined") {
       setNote(localStorage.getItem(`leafsty_note_${userId}`) || "");
     }
   }, [user, userId]);
+
+  useEffect(() => {
+    if (!activity?.startedAt) return;
+    const interval = setInterval(() => setTick((t) => t + 1), 1000);
+    return () => clearInterval(interval);
+  }, [activity?.startedAt]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,15 +92,6 @@ export default function UserCard({
   };
 
   const ringClass = RING_MAP[user?.decoration || "emerald"] || RING_MAP.emerald;
-const [, setTick] = useState(0);
-const activity: LeafstyActivity | null =
-  user?.activity?.title ? user.activity : user?.custom?.activity?.title ? user.custom.activity : null;
-
-useEffect(() => {
-  if (!activity?.startedAt) return;
-  const interval = setInterval(() => setTick((t) => t + 1), 1000);
-  return () => clearInterval(interval);
-}, [activity?.startedAt]);
 
   return (
     <div
@@ -128,7 +132,10 @@ useEffect(() => {
 
           <div className="flex items-center gap-1.5 pt-11">
             <div className="flex items-center gap-1.5 rounded-xl bg-white/5 border border-emerald-500/25 px-2.5 py-1 text-xs">
-              <span title="256-Bit AES-GCM E2EE Verified" className="text-emerald-400">
+              <span
+                title="256-Bit AES-GCM E2EE Verified"
+                className="text-emerald-400"
+              >
                 <ShieldCheck className="w-3.5 h-3.5" />
               </span>
               <span title="Leafsty Pioneer">🌿</span>
@@ -193,7 +200,9 @@ useEffect(() => {
                     type="button"
                     onClick={() => setBanner(b)}
                     className={`h-7 rounded-lg bg-gradient-to-r ${b} border-2 cursor-pointer ${
-                      banner === b ? "border-white" : "border-transparent opacity-70"
+                      banner === b
+                        ? "border-white"
+                        : "border-transparent opacity-70"
                     }`}
                   />
                 ))}
@@ -208,77 +217,77 @@ useEffect(() => {
             </form>
           ) : (
             <>
+              {activity && activity.title && (
+                <div className="rounded-xl bg-[#071410] border border-emerald-400/30 p-3 space-y-1 shadow-inner">
+                  <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                    <span>
+                      {ACTIVITY_META[activity.type]?.badge || "✨ Activity"}
+                    </span>
+                    {activity.startedAt && (
+                      <span className="font-mono text-emerald-200/80">
+                        {formatElapsed(activity.startedAt)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs font-black text-white truncate">
+                    {activity.title}
+                  </div>
+                  {activity.details && (
+                    <div className="text-[11px] text-emerald-200/75 truncate">
+                      {activity.details}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
                   About Me
                 </h3>
                 <p className="text-xs text-zinc-200 mt-0.5 leading-relaxed">
-                  {user?.bio || "Messaging privately with AES-256 E2EE on Leafsty."}
+                  {user?.bio ||
+                    "Messaging privately with AES-256 E2EE on Leafsty."}
                 </p>
               </div>
               <div>
                 <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1">
-                  Badges & Roles
+                  Badges &amp; Roles
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
-                  {(user?.roles || ["Leafsty Member", "E2EE Verified"]).map((r: string) => (
-                    <span
-                      key={r}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/5 border border-emerald-500/25 text-[11px] font-semibold text-emerald-200"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      {r}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1">
-                  Private Note
-                </h3>
-                <input
-                  type="text"
-                  value={note}
-                  onChange={(e) => {
-                    setNote(e.target.value);
-                    localStorage.setItem(`leafsty_note_${userId}`, e.target.value);
-                  }}
-                  placeholder="Click to add a private note..."
-                  className="w-full rounded-xl bg-black/30 border border-emerald-500/20 px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-500 outline-none focus:border-emerald-400"
-                />
-              </div>
-            </>
-                     <>
-           {activity && activity.title && (
-             <div className="rounded-xl bg-[#071410] border border-emerald-400/30 p-3 space-y-1 shadow-inner">
-               <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
-                 <span>
-                   {ACTIVITY_META[activity.type]?.badge || "✨ Activity"}
-                 </span>
-                 {activity.startedAt && (
-                   <span className="font-mono text-emerald-200/80">
-                     {formatElapsed(activity.startedAt)}
-                   </span>
-                 )}
-               </div>
-               <div className="text-xs font-black text-white truncate">
-                 {activity.title}
-               </div>
-               {activity.details && (
-                 <div className="text-[11px] text-emerald-200/75 truncate">
-                   {activity.details}
-                 </div>
-               )}
-             </div>
-           )}
+                  {(user?.roles || ["Leafsty Member", "E2EE Verified"]).map(
+                    (r: string) => (
+                      <span
+                        key={r}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/5 border border-emerald-500/25 text-[11px] font-semibold text-emerald-200"
+                      >
+{r}
 
-           <div>
-             <h3 className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
-               About Me
-             </h3>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+)
+)}
+
+
+
+
+Private Note
+
+<input
+type="text"
+value={note}
+onChange={(e) => {
+setNote(e.target.value);
+localStorage.setItem(
+leafsty_note_${userId},
+e.target.value
+);
+}}
+placeholder="Click to add a private note..."
+className="w-full rounded-xl bg-black/30 border border-emerald-500/20 px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-500 outline-none focus:border-emerald-400"
+/>
+
+</>
+)}
+
+
+
+);
 }
