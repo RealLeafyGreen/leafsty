@@ -98,14 +98,16 @@ export default function LeafstyCallStage({
   const localSpeaking = useSpeakingDetector(localStreamState, micOn);
   const remoteSpeaking = useSpeakingDetector(remoteStreamState, peerConnected);
 
-  const sendSignal = (payload: Record<string, any>) => {
+    const sendSignal = (payload: Record<string, any>) => {
     channel
       ?.sendEvent?.({
         type: "leafsty_webrtc" as any,
-        signalType: "webrtc",
-        senderId: currentUserId,
-        senderImage: currentUserImage || "",
-        ...payload,
+        data: {
+          signalType: "webrtc",
+          senderId: currentUserId,
+          senderImage: currentUserImage || "",
+          ...payload,
+        },
       })
       .catch(() => {});
   };
@@ -291,6 +293,27 @@ export default function LeafstyCallStage({
       } catch (err: any) {
         setStatusText(err?.message || "Mic/Camera permission denied");
       }
+
+      const handleClientSignal = (event: any) => {
+  if (event?.type !== "leafsty_webrtc") return;
+  if (event?.cid && channel?.cid && event.cid !== channel.cid) return;
+  handleSignal(event);
+};
+
+channel.on?.("leafsty_webrtc", handleSignal);
+const clientSub = channel._client?.on?.(handleClientSignal);
+
+pcReady = true;
+sendSignal({ ready: true, tabId, camActive: startWithVideo });
+
+const readyRetry = setInterval(() => {
+  if (!active || pc.connectionState === "connected") {
+    clearInterval(readyRetry);
+    return;
+  }
+  sendSignal({ ready: true, tabId, camActive: startWithVideo });
+}, 2000);
+
     };
 
     const startTimer = setTimeout(() => {
