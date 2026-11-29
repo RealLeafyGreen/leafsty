@@ -16,9 +16,6 @@ jobs:
           java-version: "21"
           distribution: "temurin"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Generate Release Keystore & Build leafsty.aab
         working-directory: android
         run: |
