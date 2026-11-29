@@ -203,7 +203,16 @@ const [showNews, setShowNews] = useState(false);
     if (!activeChannel) return;
 
     setLocalMessages([...(activeChannel?.state?.messages || [])]);
-
+ const markActiveRead = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible" &&
+        typeof activeChannel?.markRead === "function"
+      ) {
+        activeChannel.markRead().catch(() => {});
+      }
+    };
+    
        (async () => {
       try {
         // 1. Always query/watch client channel first so member-based DMs resolve their real channel.id & messages
@@ -231,16 +240,6 @@ const [showNews, setShowNews] = useState(false);
       }
     })();
 
-
-    const markActiveRead = () => {
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "visible" &&
-        typeof activeChannel?.markRead === "function"
-      ) {
-        activeChannel.markRead().catch(() => {});
-      }
-    };
 
     const syncFromChannel = (event?: any) => {
       const stateMsgs = Array.isArray(activeChannel?.state?.messages)
