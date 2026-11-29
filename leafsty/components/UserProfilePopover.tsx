@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../types/DiscordContext";
 import { resolveConnectedSocials } from "../utils/leafstySocials";
+import { SocialBrandIcon } from "./SocialBrandIcon";
 import { X, Send, Pencil, ShieldCheck, Calendar } from "lucide-react";
 import {
   ACTIVITY_META,
@@ -278,16 +279,8 @@ export default function UserProfilePopover({
     ? savedLocal.badges
     : [];
 
-  const socialLinks = [
-    { key: "github", label: "GitHub", prefix: "https://github.com" },
-    { key: "youtube", label: "YouTube", prefix: "https://youtube.com@" },
-    { key: "discord", label: "Discord", prefix: "" },
-    { key: "twitter", label: "X", prefix: "https://x.com" },
-    { key: "instagram", label: "Instagram", prefix: "https://instagram.com" },
-    { key: "tiktok", label: "TikTok", prefix: "https://tiktok.com@" },
-    { key: "twitch", label: "Twitch", prefix: "https://twitch.tv" },
-    { key: "website", label: "Website", prefix: "https://" },
-  ]
+    const socialLinks = resolveConnectedSocials(resolvedSocials);
+
     .map((s) => {
       const raw = String(resolvedSocials[s.key] || "").trim();
       if (!raw) return null;
@@ -505,12 +498,35 @@ export default function UserProfilePopover({
             </div>
           )}
 
+                   {resolvedActivity && resolvedActivity.title && (
+            <div className="rounded-xl bg-emerald-950 text-emerald-50 p-2.5 border border-emerald-500/30 space-y-0.5">
+              <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+                <span>
+                  {ACTIVITY_META[resolvedActivity.type]?.badge || "✨ Activity"}
+                </span>
+                {resolvedActivity.startedAt && (
+                  <span className="font-mono text-emerald-200/80">
+                    {formatElapsed(resolvedActivity.startedAt)}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs font-extrabold text-white truncate">
+                {resolvedActivity.title}
+              </div>
+              {resolvedActivity.details && (
+                <div className="text-[11px] text-emerald-200/80 truncate">
+                  {resolvedActivity.details}
+                </div>
+              )}
+            </div>
+          )}
+
           {socialLinks.length > 0 && (
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-1">
-                Socials
+              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-1.5">
+                Connections ({socialLinks.length})
               </p>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {socialLinks.map((s) =>
                   s.href ? (
                     <a
@@ -518,21 +534,27 @@ export default function UserProfilePopover({
                       href={s.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition"
+                      title={`${s.label}: ${s.value}`}
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 truncate transition"
                     >
-                      <span>{s.label}:</span>
-                      <span className="text-emerald-600 truncate max-w-[110px]">
-                        {s.value}
-                      </span>
+                      <SocialBrandIcon
+                        platform={s.key}
+                        className="w-3.5 h-3.5 text-emerald-700 shrink-0"
+                      />
+                      <span className="truncate">{s.value}</span>
                     </a>
                   ) : (
-                    <span
+                    <div
                       key={s.key}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-[11px] font-bold text-emerald-800"
+                      title={`${s.label}: ${s.value}`}
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-emerald-200 text-[11px] font-bold text-emerald-800 truncate"
                     >
-                      <span>{s.label}:</span>
-                      <span className="text-emerald-600">{s.value}</span>
-                    </span>
+                      <SocialBrandIcon
+                        platform={s.key}
+                        className="w-3.5 h-3.5 text-emerald-700 shrink-0"
+                      />
+                      <span className="truncate">{s.value}</span>
+                    </div>
                   )
                 )}
               </div>
