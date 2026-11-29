@@ -1,0 +1,44 @@
+name: Build Leafsty Android AAB
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-aab:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Generate Release Keystore & Build leafsty.aab
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          keytool -genkeypair -v \
+            -keystore leafsty-release.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias leafsty \
+            -storepass leafsty2026 -keypass leafsty2026 \
+            -dname "CN=RealLeafyGreen, OU=Leafsty, O=RealLeafyGreen, L=Melbourne, ST=VIC, C=AU"
+          ./gradlew bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab leafsty.aab
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore leafsty-release.jks -storepass leafsty2026 \
+            leafsty.aab leafsty
+
+      - name: Upload leafsty.aab and Keystore
+        uses: actions/upload-artifact@v4
+        with:
+          name: leafsty-android-release
+          path: |
+            android/leafsty.aab
+            android/leafsty-release.jks
