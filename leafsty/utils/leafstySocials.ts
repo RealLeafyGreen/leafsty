@@ -15,12 +15,12 @@ export const LEAFSTY_SOCIAL_PLATFORMS: SocialPlatformDef[] = [
     badgeStyle: "bg-zinc-800/80 border-zinc-600/50 text-zinc-100",
   },
   {
-  key: "youtube",
-  label: "YouTube",
-  placeholder: "@channel",
-  prefix: "https://youtube.com@",
-  badgeStyle: "bg-red-500/15 border-red-400/35 text-red-200",
-},
+    key: "youtube",
+    label: "YouTube",
+    placeholder: "@channel",
+    prefix: "https://youtube.com@",
+    badgeStyle: "bg-red-500/15 border-red-400/35 text-red-200",
+  },
   {
     key: "discord",
     label: "Discord",
@@ -78,6 +78,55 @@ export const LEAFSTY_SOCIAL_PLATFORMS: SocialPlatformDef[] = [
     badgeStyle: "bg-slate-500/15 border-slate-400/35 text-slate-200",
   },
   {
+    key: "xbox",
+    label: "Xbox",
+    placeholder: "Gamertag",
+    prefix: "https://xbox.com",
+    badgeStyle: "bg-green-600/15 border-green-400/35 text-green-200",
+  },
+  {
+    key: "playstation",
+    label: "PlayStation",
+    placeholder: "PSN Online ID",
+    prefix: "https://psnprofiles.com",
+    badgeStyle: "bg-blue-600/15 border-blue-400/35 text-blue-200",
+  },
+  {
+    key: "nintendo",
+    label: "Nintendo",
+    placeholder: "Nintendo username or SW code",
+    prefix: "https://nintendo.com",
+    badgeStyle: "bg-red-600/15 border-red-400/35 text-red-200",
+  },
+  {
+    key: "epic",
+    label: "Epic Games",
+    placeholder: "Epic display name",
+    prefix: "",
+    badgeStyle: "bg-zinc-700/40 border-zinc-400/35 text-zinc-100",
+  },
+  {
+    key: "riot",
+    label: "Riot Games",
+    placeholder: "Name#TAG",
+    prefix: "",
+    badgeStyle: "bg-rose-600/15 border-rose-400/35 text-rose-200",
+  },
+  {
+    key: "battlenet",
+    label: "Battle.net",
+    placeholder: "Player#1234",
+    prefix: "",
+    badgeStyle: "bg-sky-600/15 border-sky-400/35 text-sky-200",
+  },
+  {
+    key: "crunchyroll",
+    label: "Crunchyroll",
+    placeholder: "username or link",
+    prefix: "https://crunchyroll.com",
+    badgeStyle: "bg-orange-500/15 border-orange-400/35 text-orange-200",
+  },
+  {
     key: "reddit",
     label: "Reddit",
     placeholder: "u/username",
@@ -110,7 +159,10 @@ export const LEAFSTY_SOCIAL_PLATFORMS: SocialPlatformDef[] = [
 export function resolveConnectedSocials(rawSocials?: Record<string, any>) {
   const src = rawSocials || {};
   return LEAFSTY_SOCIAL_PLATFORMS.map((p) => {
-    const raw = String(src[p.key] || "").trim();
+    const raw = String(src[p.key] || "")
+      .trim()
+      .replace(/^https?:\/\/youtube\.com@/i, "https://youtube.com@")
+      .replace(/^https?:\/\/tiktok\.com@/i, "https://tiktok.com@");
     if (!raw) return null;
 
     const clean = raw.replace(/^(@|u\/|in\/|\/+)/, "");
@@ -139,5 +191,3 @@ export function resolveConnectedSocials(rawSocials?: Record<string, any>) {
     SocialPlatformDef & { value: string; href: string }
   >;
 }
-
-
