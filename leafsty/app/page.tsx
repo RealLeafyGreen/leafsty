@@ -175,9 +175,13 @@ function ConnectedWorkspace({
         // 1. Fetch the JWT token string FIRST before touching StreamChat
                const jwtToken = await fetchUserToken();
         if (cancelled || !jwtToken || jwtToken === "offline-token") return;
-
-        chatClient = new StreamChat(apiKey);
-        await chatClient.connectUser(userData, jwtToken);
+        chatClient = StreamChat.getInstance(apiKey);
+        if (chatClient.userID && chatClient.userID !== normalizedUserId) {
+          await chatClient.disconnectUser().catch(() => {});
+        }
+        if (!chatClient.userID) {
+          await chatClient.connectUser(userData, jwtToken);
+        }
 
 
         if (!cancelled) {
@@ -195,13 +199,11 @@ function ConnectedWorkspace({
 
     connect();
 
-    return () => {
+       return () => {
       cancelled = true;
       setClient(null);
-      if (chatClient) {
-        chatClient.disconnectUser().catch(() => {});
-      }
     };
+
     }, [apiKey, normalizedUserId]);
 
   const [isOffline, setIsOffline] = useState(
