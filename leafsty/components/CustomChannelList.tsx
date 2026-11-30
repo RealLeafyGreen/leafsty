@@ -107,12 +107,14 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
   }, [currentUserId]);
 
 
-   useEffect(() => {
-    if (!client || !currentUserId || !isStreamReady) return;
+    useEffect(() => {
+    const hasToken = Boolean((client as any)?.tokenManager?.token);
+    if (!client || !currentUserId || !hasToken) return;
     let cancelled = false;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-        const loadChannels = async (silent = false) => {
+    const loadChannels = async (silent = false) => {
+      if (!(client as any)?.tokenManager?.token) return;
       try {
         if (!silent) setLoading(true);
 
@@ -129,169 +131,20 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
             .then((r) => r.json())
             .catch(() => ({ channels: [] })),
           (client as any)
-            .queryChannels({
-              filter_conditions: {
+            .queryChannels(
+              {
                 type: "messaging",
                 members: { $in: [currentUserId] },
               },
-              sort: [{ field: "last_message_at", direction: -1 }],
-              watch: true,
-              state: true,
-              limit: 40,
-            })
-            .catch(() => ({ channels: [] })),
+              [{ field: "last_message_at", direction: -1 }],
+              { watch: true, state: true, limit: 40 }
+            )
+            .catch(() => []),
           fetch("/api/users")
             .then((r) => (r.ok ? r.json() : { users: [] }))
             .catch(() => ({ users: [] })),
         ]);
 
-        const userDir = new Map<string, any>();
-        for (const u of usersRes?.users || []) {
-          if (u?.id) userDir.set(String(u.id).toLowerCase(), u);
-        }
-
-        const apiMembersByChannel = new Map<string, Record<string, any>>();
-        const rawList = Array.isArray(apiRes?.channels) ? apiRes.channels : [];
-        for (const item of rawList) {
-          const cid = String(item.id || item.channel?.id || "");
-          if (cid && item.members) {
-            apiMembersByChannel.set(cid, item.members);
-          }
-        }
-
-        const hydrateChannelMembers = (ch: any, rawMembers?: any) => {
-          if (!ch) return;
-          if (!ch.state) ch.state = {};
-          const mergedMembers: Record<string, any> = {
-            ...(ch.state.members || {}),
-            ...(apiMembersByChannel.get(String(ch.id)) || {}),
-          };
-
-          if (Array.isArray(rawMembers)) {
-            for (const m of rawMembers) {
-              const uid = String(m?.user_id || m?.user?.id || "");
-              if (uid) mergedMembers[uid] = { user_id: uid, user: m?.user || { id: uid } };
-            }
-          }
-
-          // Also infer peer ID from dm-<id1>-<id2> if members map is still sparse
-          const rawId = String(ch.id || "");
-          if (rawId.startsWith("dm-")) {
-            for (const part of rawId.replace(/^dm-/, "").split("-").filter(Boolean)) {
-              if (!mergedMembers[part]) {
-                mergedMembers[part] = { user_id: part, user: { id: part } };
-              }
-            }
-          }
-
-          for (const [uid, entry] of Object.entries(mergedMembers)) {
-            const dirUser = userDir.get(uid.toLowerCase());
-            const existingUser = (entry as any)?.user || {};
-            mergedMembers[uid] = {
-              user_id: uid,
-              user: {
-                id: uid,
-                ...dirUser,
-                ...existingUser,
-                name:
-                  (existingUser.name && existingUser.name !== uid
-                    ? existingUser.name
-                    : dirUser?.name) || uid,
-                image: existingUser.image || dirUser?.image || "",
-              },
-            };
-          }
-
-          ch.state.members = mergedMembers;
-        };
-
-        const seenIds = new Set<string>();
-        const hydrated: any[] = [];
-
-        const fetchedChannels = Array.isArray(streamChannels)
-          ? streamChannels
-          : Array.isArray(streamChannels?.channels)
-          ? streamChannels.channels
-          : [];
-
-        for (const item of fetchedChannels) {
-          const ch = item?.channel
-            ? client.channel(item.channel.type || "messaging", item.channel.id)
-            : item;
-          if (item?.channel && ch) {
-            ch.data = { ...ch.data, ...item.channel };
-          }
-          if (ch?.id && !seenIds.has(ch.id)) {
-            seenIds.add(ch.id);
-            hydrateChannelMembers(ch, item?.members);
-            hydrated.push(ch);
-          }
-        }
-
-        for (const item of rawList) {
-          const cid = String(item.id || item.channel?.id || "");
-          if (!cid || seenIds.has(cid)) continue;
-          seenIds.add(cid);
-
-          const ctype = item.type || item.channel?.type || "messaging";
-          const ch = client.channel(ctype, cid);
-          if (item.channel) {
-            ch.data = { ...ch.data, ...item.channel };
-          }
-          hydrateChannelMembers(ch, item.members);
-          hydrated.push(ch);
-        }
-
-        if (!cancelled) {
-          setChannels(hydrated);
-        }
-      } catch (err) {
-        console.error("Failed to load channels:", err);
-      } finally {
-        if (!cancelled && !silent) setLoading(false);
-      }
-    };
-
-    loadChannels(false);
-
-    const scheduleSilentRefresh = () => {
-      if (refreshTimer) clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => {
-        if (!cancelled) loadChannels(true);
-      }, 600);
-    };
-
-    const handleManualRefresh = () => loadChannels(true);
-
-    client.on?.("notification.added_to_channel", scheduleSilentRefresh);
-    client.on?.("notification.message_new", scheduleSilentRefresh);
-    client.on?.("channel.visible", scheduleSilentRefresh);
-        const handleUserPresence = () => {
-      setChannels((prev) => [...prev]);
-    };
-    client.on?.("user.updated", handleUserPresence);
-    client.on?.("user.presence.changed", handleUserPresence);
-      client.off?.("user.updated", handleUserPresence);
-      client.off?.("user.presence.changed", handleUserPresence);
-
-    window.addEventListener("leafsty:channels-updated", handleManualRefresh);
-
-    const pollInterval = setInterval(() => {
-      if (!cancelled) loadChannels(true);
-    }, 15000);
-
-    return () => {
-      cancelled = true;
-      if (refreshTimer) clearTimeout(refreshTimer);
-      clearInterval(pollInterval);
-      client.off?.("notification.added_to_channel", scheduleSilentRefresh);
-      client.off?.("notification.message_new", scheduleSilentRefresh);
-            client.off?.("user.updated", handleUserPresence);
-      client.off?.("user.presence.changed", handleUserPresence);
-      client.off?.("channel.visible", scheduleSilentRefresh);
-      window.removeEventListener("leafsty:channels-updated", handleManualRefresh);
-    };
-  }, [client, currentUserId, activeServer?.id, activeServer?.name]);
 
   const handleCreateServerChannel = async () => {
     const srvName = String(activeServer?.name || activeServer?.id || "").trim();
