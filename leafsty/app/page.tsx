@@ -101,9 +101,9 @@ function ConnectedWorkspace({
   const [connectError, setConnectError] = useState<string | null>(null);
   const [banDetails, setBanDetails] = useState<BanDetails | null>(null);
 
-    const normalizedUserId = currentUser.id.trim().toLowerCase();
+  const normalizedUserId = currentUser.id.trim().toLowerCase();
 
-      const [resolvedDisplayName, setResolvedDisplayName] = useState<string>(
+  const [resolvedDisplayName, setResolvedDisplayName] = useState<string>(
     (currentUser.displayName && currentUser.displayName !== normalizedUserId
       ? currentUser.displayName
       : "") ||
@@ -115,25 +115,52 @@ function ConnectedWorkspace({
   );
 
   useEffect(() => {
-    setResolvedDisplayName(
-      (currentUser.displayName && currentUser.displayName !== normalizedUserId
-        ? currentUser.displayName
-        : "") ||
-        (currentUser.name && currentUser.name !== normalizedUserId
-          ? currentUser.name
-          : "") ||
-        currentUser.name ||
-        normalizedUserId
-    );
-  }, [currentUser.displayName, currentUser.name, normalizedUserId]);
+    let active = true;
+    fetch("/api/users")
+      .then((r) => (r.ok ? r.json() : { users: [] }))
+      .then((data) => {
+        if (!active) return;
+        const found = (data?.users || []).find(
+          (u: any) =>
+            String(u?.id || "").trim().toLowerCase() === normalizedUserId
+        );
+        const bestName =
+          (found?.displayName && found.displayName !== normalizedUserId
+            ? found.displayName
+            : "") ||
+          (found?.name && found.name !== normalizedUserId ? found.name : "");
+        if (bestName) {
+          setResolvedDisplayName(bestName);
+          try {
+            const cur = JSON.parse(
+              localStorage.getItem("leafsty_user") || "{}"
+            );
+            localStorage.setItem(
+              "leafsty_user",
+              JSON.stringify({
+                ...cur,
+                ...found,
+                name: bestName,
+                displayName: bestName,
+              })
+            );
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [normalizedUserId]);
 
   const userData = useMemo(
     () => ({
       id: normalizedUserId,
-      name: currentUser.name || normalizedUserId,
+      name: resolvedDisplayName || currentUser.name || normalizedUserId,
       image: currentUser.image,
     }),
-    [normalizedUserId, currentUser.name, currentUser.image]
+    [normalizedUserId, resolvedDisplayName, currentUser.name, currentUser.image]
   );
 
   const fetchUserToken = useCallback(async (): Promise<string> => {
@@ -146,7 +173,7 @@ function ConnectedWorkspace({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         userId: normalizedUserId,
-        name: currentUser.name || normalizedUserId,
+        name: resolvedDisplayName || currentUser.name || normalizedUserId,
       }),
     });
 
@@ -189,8 +216,7 @@ function ConnectedWorkspace({
       throw new Error(cleanMsg || "Could not connect to Leafsty.");
     }
     return String(getData.token);
-  }, [normalizedUserId, currentUser.name]);
-
+  }, [normalizedUserId, resolvedDisplayName, currentUser.name]);
   useEffect(() => {
     if (!apiKey) return;
     let cancelled = false;
@@ -198,9 +224,9 @@ function ConnectedWorkspace({
 
     const connect = async () => {
       try {
-        // 1. Fetch the JWT token string FIRST before touching StreamChat
-               const jwtToken = await fetchUserToken();
+        const jwtToken = await fetchUserToken();
         if (cancelled || !jwtToken || jwtToken === "offline-token") return;
+
         chatClient = StreamChat.getInstance(apiKey);
         if (chatClient.userID && chatClient.userID !== normalizedUserId) {
           await chatClient.disconnectUser().catch(() => {});
@@ -208,15 +234,7 @@ function ConnectedWorkspace({
         if (!chatClient.userID) {
           await chatClient.connectUser(userData, jwtToken);
         }
-                      chatClient = StreamChat.getInstance(apiKey);
-        if (chatClient.userID && chatClient.userID !== normalizedUserId) {
-          await chatClient.disconnectUser().catch(() => {});
-        }
-        if (!chatClient.userID) {
-          await chatClient.connectUser(userData, jwtToken);
-        }
 
-        // Hydrate full saved profile fields (displayName, bio, banner, socials, badges)
         try {
           const uRes = await fetch("/api/users");
           const uData = await uRes.json().catch(() => ({}));
@@ -238,7 +256,6 @@ function ConnectedWorkspace({
           }
         } catch {}
 
-
         if (!cancelled) {
           setConnectError(null);
           setClient(chatClient);
@@ -254,12 +271,11 @@ function ConnectedWorkspace({
 
     connect();
 
-       return () => {
+    return () => {
       cancelled = true;
       setClient(null);
     };
-
-    }, [apiKey, normalizedUserId]);
+  }, [apiKey, normalizedUserId]);
 
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
@@ -322,7 +338,7 @@ function ConnectedWorkspace({
     return stub;
   }, [currentUser.id, userData]);
 
-    const activeClient =
+  const activeClient =
     client && client.userID ? client : isOffline ? offlineClient : null;
 
   if (banDetails) {
@@ -359,8 +375,6 @@ function ConnectedWorkspace({
     </Chat>
   );
 }
-
-
 export default function HomePage() {
   const [currentUser, setCurrentUser] = useState<SavedUser | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -377,7 +391,8 @@ export default function HomePage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
-   useEffect(() => {
+
+  useEffect(() => {
     try {
       const raw = localStorage.getItem("leafsty_user");
       if (raw) {
@@ -395,27 +410,27 @@ export default function HomePage() {
     setHydrated(true);
   }, []);
 
-useEffect(() => {
-  if (!showAuth || currentUser) return;
-  const scriptId = "google-gsi-script";
-  if (!document.getElementById(scriptId)) {
-    const script = document.createElement("script");
-    script.id = scriptId;
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    document.head.appendChild(script);
-  }
-  const timer = setInterval(() => {
-    if ((window as any).google?.accounts?.oauth2) {
-      setGoogleReady(true);
-      clearInterval(timer);
+  useEffect(() => {
+    if (!showAuth || currentUser) return;
+    const scriptId = "google-gsi-script";
+    if (!document.getElementById(scriptId)) {
+      const script = document.createElement("script");
+      script.id = scriptId;
+      script.src = "https://google.com";
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
     }
-  }, 250);
-  return () => clearInterval(timer);
-}, [showAuth, currentUser]);
+    const timer = setInterval(() => {
+      if ((window as any).google?.accounts?.oauth2) {
+        setGoogleReady(true);
+        clearInterval(timer);
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [showAuth, currentUser]);
 
-const handleGoogleLogin = () => {
+  const handleGoogleLogin = () => {
     const clientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
     if (!clientId) {
       setAuthError("Google Client ID is not configured in Vercel.");
@@ -424,7 +439,7 @@ const handleGoogleLogin = () => {
 
     const redirectUri = `${window.location.origin}/google-callback`;
     const authUrl =
-      `https://accounts.google.com/o/oauth2/v2/auth` +
+      `https://google.com` +
       `?client_id=${encodeURIComponent(clientId)}` +
       `&redirect_uri=${encodeURIComponent(redirectUri)}` +
       `&response_type=code` +
@@ -474,7 +489,8 @@ const handleGoogleLogin = () => {
 
         const userObj: SavedUser = {
           id: String(data.user.id),
-          name: String(data.user.name || data.user.id),
+          name: String(data.user.displayName || data.user.name || data.user.id),
+          displayName: String(data.user.displayName || data.user.name || data.user.id),
           image: data.user.image,
         };
         localStorage.setItem("leafsty_user", JSON.stringify(userObj));
@@ -488,10 +504,6 @@ const handleGoogleLogin = () => {
 
     window.addEventListener("message", onMessage);
   };
-
-
-
-
 
   const handleLogout = useCallback(() => {
     try {
@@ -557,7 +569,7 @@ const handleGoogleLogin = () => {
       return;
     }
 
-        try {
+    try {
       setSubmitting(true);
       setAuthError(null);
       setAuthNotice(null);
@@ -569,7 +581,9 @@ const handleGoogleLogin = () => {
           mode,
           action: mode,
           username: cleanId,
-          name: authFields.username.trim() || cleanId,
+          ...(mode === "register"
+            ? { name: authFields.username.trim() || cleanId }
+            : {}),
           password: authFields.password.trim(),
         }),
       });
@@ -615,8 +629,6 @@ const handleGoogleLogin = () => {
     } finally {
       setSubmitting(false);
     }
-
-
   };
   if (!hydrated) {
     return <LeafstyLoader label="Loading Leafsty..." />;
@@ -782,7 +794,8 @@ const handleGoogleLogin = () => {
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
-               <div className="mt-4 pt-4 border-t border-emerald-500/15 flex flex-col items-center gap-2.5">
+
+        <div className="mt-4 pt-4 border-t border-emerald-500/15 flex flex-col items-center gap-2.5">
           <span className="text-[11px] uppercase tracking-wider text-emerald-300/60 font-bold">
             Or continue with
           </span>
