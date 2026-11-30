@@ -562,7 +562,7 @@ const handleGoogleLogin = () => {
       setAuthError(null);
       setAuthNotice(null);
 
-      const res = await fetch("/api/register", {
+         const res = await fetch("/api/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -572,7 +572,14 @@ const handleGoogleLogin = () => {
           name: authFields.username.trim() || cleanId,
           password: authFields.password.trim(),
         }),
-              // Fetch full saved profile so displayName & avatar load immediately on sign-in
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "Authentication failed");
+      }
+
+      // Fetch full saved profile so displayName & avatar load immediately on sign-in
       let fullProfile: any = {};
       try {
         const uRes = await fetch("/api/users");
