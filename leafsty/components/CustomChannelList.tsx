@@ -357,7 +357,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       setDmError("Enter a valid username.");
       return;
     }
-    if (raw === currentUserId) {
+    if (raw === currentUserId.toLowerCase()) {
       setDmError("You cannot start a DM with yourself.");
       return;
     }
@@ -366,13 +366,29 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       setCreatingDm(true);
       setDmError(null);
 
-      const sortedIds = [currentUserId, raw].sort();
+      const me = currentUserId.toLowerCase();
+      const sortedIds = [me, raw].sort();
       const dmId = `dm-${sortedIds.join("-")}`;
 
+      // 1. Create the DM channel on the server FIRST so both members have ReadChannel permission
+      const dmRes = await fetch("/api/dm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentUserId: me,
+          targetUserId: raw,
+        }),
+      });
+      const dmData = await dmRes.json().catch(() => ({}));
+      if (!dmRes.ok) {
+        throw new Error(dmData?.error || "Could not create DM channel");
+      }
+
+      // 2. Watch the DM channel on the client now that membership is registered
       const liveChannel = client.channel("messaging", dmId, {
         members: sortedIds,
         invite_status: "pending",
-        invited_by: currentUserId,
+        invited_by: me,
       } as any);
       await liveChannel.watch({ state: true, presence: true });
 
@@ -385,7 +401,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           channelType: "messaging",
           id: dmId,
           channelId: dmId,
-          userId: currentUserId,
+          userId: me,
           targetUserId: raw,
           members: sortedIds,
         }),
