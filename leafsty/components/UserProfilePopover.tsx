@@ -250,6 +250,24 @@ export default function UserProfilePopover({
     savedLocal?.bio ||
     "";
 
+      const resolvedImage =
+    user?.image ||
+    liveMemberUser?.image ||
+    user?.custom?.image ||
+    savedLocal?.image ||
+    "";
+
+  const resolvedBanner =
+    user?.banner ||
+    user?.bannerColor ||
+    liveMemberUser?.banner ||
+    liveMemberUser?.bannerColor ||
+    user?.custom?.banner ||
+    user?.custom?.bannerColor ||
+    savedLocal?.banner ||
+    savedLocal?.bannerColor ||
+    "";
+
     const resolvedActivity: LeafstyActivity | null =
   user?.activity?.title
     ? user.activity
