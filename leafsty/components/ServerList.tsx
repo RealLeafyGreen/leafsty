@@ -16,7 +16,51 @@ export default function ServerList() {
   const searchParams = useSearchParams();
   const showCreateServer = searchParams.get("createServer") === "true";
 
-   const loadServerList = useCallback(async () => {
+    const loadServerList = useCallback(async () => {
+    const hasToken = Boolean((client as any)?.tokenManager?.token);
+    if (!client || !client.userID || !hasToken) return;
+
+    try {
+      const channels = await client.queryChannels(
+        {
+          type: "messaging",
+          members: { $in: [client.userID] },
+        },
+        { last_message_at: -1 },
+        { watch: false, state: true, limit: 40 }
+      );
+
+      const serversMap = new Map<string, ServerObject>();
+      const inMemoryChannels = Object.values(
+        (client as any).activeChannels || {}
+      );
+
+      const list = Array.isArray(channels)
+        ? channels
+        : (channels as any)?.channels || [];
+      const allItems = [...list, ...inMemoryChannels];
+
+      allItems.forEach((item: any) => {
+        const ch = item.channel || item;
+        const custom = ch.custom || ch.data?.custom || ch.data || {};
+        const serverName = custom.server || ch.data?.server || ch.server;
+
+        if (serverName && !serversMap.has(serverName)) {
+          serversMap.set(serverName, {
+            id: serverName,
+            name: serverName,
+            image: ch.image || ch.data?.image || custom.image || "",
+          } as any);
+        }
+      });
+
+      const uniqueServers = Array.from(serversMap.values());
+      setServerList(uniqueServers);
+    } catch (error) {
+      console.error("Error loading server list:", error);
+    }
+  }, [client]);
+
     const hasToken = Boolean((client as any)?.tokenManager?.token);
     if (!client || !client.userID || !hasToken) return;
 
