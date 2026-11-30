@@ -111,22 +111,6 @@ export default function UnreadFaviconUpdater({
 
     fetchInitialUnreadDms();
 
-    const handleIncoming = (event: any) => {
-      const msg = event?.message;
-      const msgId = String(msg?.id || "");
-      const senderId = String(msg?.user?.id || event?.user?.id || "");
-      const cid = String(event?.cid || event?.channel_id || msg?.cid || "");
-
-      if (!msgId || senderId === me) return;
-      if (seenMsgIdsRef.current.has(msgId)) return;
-      seenMsgIdsRef.current.add(msgId);
-
-      const chObj = (client as any).activeChannels?.[cid] || event?.channel;
-      if (!isDmChannel(cid, chObj)) return;
-
-      setUnreadDmCount((prev) => prev + 1);
-    };
-
     const handleLocalRead = (e: any) => {
       const id = e?.detail?.id;
       if (id) markChannelTimestamp(id);
