@@ -113,7 +113,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     let cancelled = false;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const loadChannels = async (silent = false) => {
+       const loadChannels = async (silent = false) => {
       if (!(client as any)?.tokenManager?.token) return;
       try {
         if (!silent) setLoading(true);
@@ -144,7 +144,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
             .then((r) => (r.ok ? r.json() : { users: [] }))
             .catch(() => ({ users: [] })),
         ]);
-
+   }, [client, currentUserId, activeServer?.id, activeServer?.name]);
 
   const handleCreateServerChannel = async () => {
     const srvName = String(activeServer?.name || activeServer?.id || "").trim();
