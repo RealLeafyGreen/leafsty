@@ -31,18 +31,16 @@ export default function LeafstyUpdateNotifier() {
     nextUrl.searchParams.set("_refresh", Date.now().toString());
     window.location.replace(nextUrl.toString());
   };
-
   useEffect(() => {
     let active = true;
 
-      useEffect(() => {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("_refresh")) {
-      url.searchParams.delete("_refresh");
-      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("_refresh")) {
+        url.searchParams.delete("_refresh");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      }
     }
-  }, []);
 
     const checkVersion = async () => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
