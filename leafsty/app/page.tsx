@@ -86,7 +86,6 @@ function LeafstyEyesLoader({
     </div>
   );
 }
-
 function ConnectedWorkspace({
   currentUser,
   onLogout,
@@ -99,16 +98,16 @@ function ConnectedWorkspace({
   const [banDetails, setBanDetails] = useState<BanDetails | null>(null);
 
   useEffect(() => {
-  const onBanned = (e: any) => {
-    const detail = e?.detail || {};
-    setBanDetails({
-      reason: detail.reason || "Violation of Leafsty community rules",
-      expiresAt: detail.expiresAt || null,
-    });
-  };
-  window.addEventListener("leafsty:banned", onBanned);
-  return () => window.removeEventListener("leafsty:banned", onBanned);
-}, []);
+    const onBanned = (e: any) => {
+      const detail = e?.detail || {};
+      setBanDetails({
+        reason: detail.reason || "Violation of Leafsty community rules",
+        expiresAt: detail.expiresAt || null,
+      });
+    };
+    window.addEventListener("leafsty:banned", onBanned);
+    return () => window.removeEventListener("leafsty:banned", onBanned);
+  }, []);
 
   const userData = useMemo(
     () => ({
@@ -181,7 +180,7 @@ function ConnectedWorkspace({
   });
 
   useEffect(() => {
-    if (client) {
+    if (client?.userID) {
       setConnectError(null);
       return;
     }
@@ -191,7 +190,7 @@ function ConnectedWorkspace({
       );
     }, 10000);
     return () => clearTimeout(timer);
-  }, [client]);
+  }, [client?.userID]);
 
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
@@ -214,28 +213,49 @@ function ConnectedWorkspace({
       id,
       cid: `${type}:${id}`,
       data: { name: id },
-      state: { messages: [], members: {} },
+      state: {
+        messages: [],
+        members: {},
+        read: {},
+        typing: {},
+        watchers: {},
+        threadMessages: {},
+        addMessageSorted: () => {},
+        filterErrorMessages: () => {},
+      },
       watch: async () => ({}),
       query: async () => ({ messages: [] }),
-      on: () => {},
+      on: () => ({ unsubscribe: () => {} }),
       off: () => {},
       markRead: async () => {},
       keystroke: async () => {},
       stopTyping: async () => {},
       countUnread: () => 0,
+      getClient: () => stub,
     });
-    return {
+    const stub: any = {
       userID: currentUser.id,
       user: userData,
+      tokenManager: {
+        token: "offline-token",
+        getToken: () => "offline-token",
+        tokenReady: () => Promise.resolve(true),
+      },
+      wsConnection: { isConnecting: false, isHealthy: false },
       on: () => ({ unsubscribe: () => {} }),
       off: () => {},
       queryChannels: async () => [],
+      queryUsers: async () => ({ users: [] }),
       channel: stubChannel,
       activeChannels: {},
-    } as any;
+      getUserAgent: () => "leafsty-offline",
+    };
+    return stub;
   }, [currentUser.id, userData]);
 
-  const activeClient = client || (isOffline ? offlineClient : null);
+  // Only treat the real Stream client as ready once userID is actually set
+  const connectedClient = client?.userID ? client : null;
+  const activeClient = connectedClient || (isOffline ? offlineClient : null);
 
   if (banDetails) {
     return <BannedOverlay ban={banDetails} onLogout={onLogout} />;
