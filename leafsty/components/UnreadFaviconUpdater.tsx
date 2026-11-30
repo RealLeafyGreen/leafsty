@@ -100,7 +100,7 @@ export default function UnreadFaviconUpdater({
           const unread =
             typeof ch.countUnread === "function"
               ? ch.countUnread()
-              : Number(item?.read?.?.unread_messages || 0);
+              : Number(item?.read?.unread_messages || 0);
           sum += unread || 0;
         }
         setUnreadDmCount(sum);
