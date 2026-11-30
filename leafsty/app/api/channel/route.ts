@@ -39,12 +39,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    if (action === "create") {
+       if (action === "create") {
       const cType = String(body?.channelType || body?.type || "messaging");
       const cId = String(body?.channelId || body?.id || "");
-      const creatorId = String(body?.userId || "");
-      const members = Array.isArray(body?.members) ? body.members : [];
-      const srv = body?.serverId || body?.server || "";
+      const creatorId = String(body?.userId || "").trim().toLowerCase();
+      const rawMembers: string[] = Array.isArray(body?.members)
+        ? body.members.map((m: any) => String(m).trim().toLowerCase()).filter(Boolean)
+        : [];
+      if (creatorId && !rawMembers.includes(creatorId)) {
+        rawMembers.push(creatorId);
+      }
+      const srv = String(body?.serverId || body?.server || "").trim();
+      const srvImage = String(body?.image || body?.serverImage || "").trim();
 
       if (!cId || !creatorId) {
         return NextResponse.json(
@@ -53,17 +59,30 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const ch = (serverClient as any).chat.channel(cType, cId, {
-        created_by_id: creatorId,
-        members,
+      // Ensure creator exists on Stream
+      await serverClient.upsertUsers([
+        { id: creatorId, name: creatorId, role: "user" },
+      ]);
+
+      const customData: Record<string, any> = {
         ...(body?.name ? { name: body.name } : {}),
         ...(srv ? { serverId: srv, server: srv } : {}),
+        ...(srvImage ? { image: srvImage } : {}),
         ...(cType === "messaging" && !srv
           ? { invite_status: "pending", invited_by: creatorId }
           : {}),
+      };
+
+      const ch = (serverClient as any).chat.channel(cType, cId);
+      await ch.getOrCreate({
+        data: {
+          created_by_id: creatorId,
+          members: rawMembers.map((user_id) => ({ user_id })),
+          ...customData,
+          custom: customData,
+        },
       });
 
-      await ch.getOrCreate();
       return NextResponse.json({ ok: true, id: cId });
     }
 
