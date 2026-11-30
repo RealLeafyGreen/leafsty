@@ -6,6 +6,10 @@ import { useDiscordContext } from "../../../types/DiscordContext";
 import * as e2ee from "../../../lib/e2ee";
 import VoiceNotePlayer from "../VoiceNotePlayer";
 import PollCard from "../PollCard";
+import YouTubeEmbedCard, {
+  extractYouTubeId,
+  extractYouTubeUrl,
+} from "../YouTubeEmbedCard";
 import {
   CornerUpLeft,
   Lock,
@@ -25,7 +29,6 @@ export interface ReplyTarget {
   text: string;
   userName?: string;
 }
-
 
 export interface CustomMessageProps {
   message?: any;
@@ -90,7 +93,7 @@ function formatMessageDateTime(rawDate: any): string {
     year: "numeric",
   });
   return `${dateStr} ${timeStr}`;
-}      
+}
 
 function ChunkedVideoPlayer({
   chunkUrls,
@@ -149,7 +152,6 @@ function ChunkedVideoPlayer({
       </div>
     );
   }
-
   return (
     <div className="max-w-xs sm:max-w-md rounded-2xl overflow-hidden border border-emerald-500/25 bg-[#04120e] shadow-lg">
       <video
@@ -187,10 +189,10 @@ export default function CustomMessage({
   const [editDraft, setEditDraft] = useState("");
   const [showReactBar, setShowReactBar] = useState(false);
   const [previewMedia, setPreviewMedia] = useState<{
-  kind: "image" | "video" | "pdf";
-  url: string;
-  title: string;
-} | null>(null);
+    kind: "image" | "video" | "pdf";
+    url: string;
+    title: string;
+  } | null>(null);
   const [localReactions, setLocalReactions] = useState<Record<string, number>>(
     {}
   );
@@ -257,7 +259,10 @@ export default function CustomMessage({
     const counts: Record<string, number> = {};
     const mine: Record<string, boolean> = {};
 
-    if (message?.reaction_counts && typeof message.reaction_counts === "object") {
+    if (
+      message?.reaction_counts &&
+      typeof message.reaction_counts === "object"
+    ) {
       for (const [k, v] of Object.entries(message.reaction_counts)) {
         if (k.startsWith("poll_vote_")) continue;
         if (typeof v === "number" && v > 0) counts[k] = v;
@@ -275,15 +280,14 @@ export default function CustomMessage({
   }, [message?.id, message?.reaction_counts, message?.own_reactions]);
 
   if (!message) return null;
-const formattedDateTime = formatMessageDateTime(
-  message.created_at ??
-    message.createdAt ??
-    message.updated_at ??
-    message.updatedAt ??
-    message.timestamp
-);
 
-
+  const formattedDateTime = formatMessageDateTime(
+    message.created_at ??
+      message.createdAt ??
+      message.updated_at ??
+      message.updatedAt ??
+      message.timestamp
+  );
   const seenByUsers = (() => {
     if (!isOwn || !activeChannel?.state?.read || !message.created_at) return [];
     const msgTime = new Date(message.created_at).getTime();
@@ -339,6 +343,9 @@ const formattedDateTime = formatMessageDateTime(
   );
 
   const displayBody = (decryptedText || rawText).trim();
+  const youtubeVideoId = extractYouTubeId(displayBody);
+  const youtubeOriginalUrl = extractYouTubeUrl(displayBody);
+
   const shouldShowText =
     Boolean(displayBody) &&
     !hasPollAttachment &&
@@ -390,6 +397,7 @@ const formattedDateTime = formatMessageDateTime(
       });
     } catch {}
   };
+
   const renderFormattedText = (text: string) => {
     const tokenRegex =
       /(https?:\/\/[^\s]+|@[a-zA-Z0-9_.-]+|\*\*\*[^*\n]+?\*\*\*|\*\*[^*\n]+?\*\*|\*[^*\n]+?\*|~~[^~\n]+?~~|`[^`\n]+?`|\|\|[^|\n]+?\|\|)/g;
@@ -482,8 +490,14 @@ const formattedDateTime = formatMessageDateTime(
           <span
             key={i}
             onClick={(e) => {
-              e.currentTarget.classList.remove("bg-emerald-950", "text-transparent");
-              e.currentTarget.classList.add("bg-emerald-500/20", "text-emerald-100");
+              e.currentTarget.classList.remove(
+                "bg-emerald-950",
+                "text-transparent"
+              );
+              e.currentTarget.classList.add(
+                "bg-emerald-500/20",
+                "text-emerald-100"
+              );
             }}
             title="Click to reveal spoiler"
             className="px-1.5 py-0.5 rounded-md bg-emerald-950 text-transparent select-none cursor-pointer transition"
@@ -496,7 +510,6 @@ const formattedDateTime = formatMessageDateTime(
       return <React.Fragment key={i}>{part}</React.Fragment>;
     });
   };
-
   return (
     <div
       id={`msg-${message.id}`}
@@ -694,9 +707,24 @@ const formattedDateTime = formatMessageDateTime(
             </p>
           )
         )}
+
+        {!isEditing && youtubeVideoId && (
+          <YouTubeEmbedCard
+            videoId={youtubeVideoId}
+            originalUrl={youtubeOriginalUrl || undefined}
+          />
+        )}
         {attachments.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-2">
             {attachments.map((att: any, idx: number) => {
+              if (
+                youtubeVideoId &&
+                (att?.og_scrape_url || att?.title_link) &&
+                extractYouTubeId(String(att.og_scrape_url || att.title_link))
+              ) {
+                return null;
+              }
+
               if (att?.type === "leafsty_poll" && Array.isArray(att?.options)) {
                 return (
                   <PollCard
@@ -733,6 +761,7 @@ const formattedDateTime = formatMessageDateTime(
                   </div>
                 );
               }
+
               const imgSrc = att?.image_url || att?.thumb_url;
               const fileHref = att?.asset_url || imgSrc;
               if (!fileHref) return null;
@@ -752,6 +781,7 @@ const formattedDateTime = formatMessageDateTime(
 
               const isPdf =
                 mime === "application/pdf" || /\.pdf(\?|$)/i.test(titleLower);
+
               const chunkMarker = "#leafsty_chunks=";
               const chunkIdx = String(fileHref).indexOf(chunkMarker);
               if (chunkIdx !== -1) {
@@ -782,7 +812,6 @@ const formattedDateTime = formatMessageDateTime(
                   );
                 }
               }
-
               if (isVideo) {
                 return (
                   <div
@@ -891,133 +920,3 @@ const formattedDateTime = formatMessageDateTime(
                   </div>
                 );
               }
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() =>
-                    setPreviewMedia({
-                      kind: "image",
-                      url: imgSrc,
-                      title: att?.title || "Image",
-                    })
-                  }
-                  className="block rounded-2xl overflow-hidden border border-emerald-500/20 hover:border-emerald-400/60 transition bg-[#061410] cursor-zoom-in"
-                >
-                  <img
-                    src={imgSrc}
-                    alt={att?.title || "Attachment"}
-                    loading="lazy"
-                    className="max-w-xs sm:max-w-sm max-h-72 object-contain"
-                  />
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {Object.keys(localReactions).length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {Object.entries(localReactions).map(([emoji, count]) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => handleToggleReaction(emoji)}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                  myReactions[emoji]
-                    ? "bg-emerald-500/25 border-emerald-400/50 text-emerald-100"
-                    : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80 hover:border-emerald-400/40"
-                }`}
-              >
-                <span>{emoji}</span>
-                <span className="text-[11px]">{count}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {isOwn && seenByUsers.length > 0 && (
-          <div className="mt-1 flex items-center justify-end gap-1">
-            {seenByUsers.map((reader) => (
-              <div
-                key={reader.id}
-                title={`Seen by ${reader.name}`}
-                className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[8px] font-extrabold flex items-center justify-center overflow-hidden ring-1 ring-[#0a1d17]"
-              >
-                {reader.image ? (
-                  <img
-                    src={reader.image}
-                    alt={reader.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  reader.name.charAt(0).toUpperCase()
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      {previewMedia && (
-        <div
-          onClick={() => setPreviewMedia(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative max-w-4xl w-full max-h-[90vh] rounded-2xl bg-[#081914] border border-emerald-500/30 p-3 flex flex-col gap-2.5 shadow-2xl"
-          >
-            <div className="flex items-center justify-between px-2">
-              <span className="text-xs font-extrabold text-emerald-100 truncate">
-                {previewMedia.title}
-              </span>
-              <div className="flex items-center gap-2">
-                <a
-                  href={previewMedia.url}
-                  download={previewMedia.title}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Save</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMedia(null)}
-                  className="p-1.5 rounded-lg bg-[#0d261e] text-emerald-200 hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 min-h-0 flex items-center justify-center overflow-auto rounded-xl bg-black/60">
-              {previewMedia.kind === "image" && (
-                <img
-                  src={previewMedia.url}
-                  alt={previewMedia.title}
-                  className="max-h-[78vh] max-w-full object-contain"
-                />
-              )}
-              {previewMedia.kind === "video" && (
-                <video
-                  src={previewMedia.url}
-                  controls
-                  autoPlay
-                  className="max-h-[78vh] max-w-full"
-                />
-              )}
-              {previewMedia.kind === "pdf" && (
-                <iframe
-                  src={previewMedia.url}
-                  title={previewMedia.title}
-                  className="w-full h-[78vh] rounded-xl bg-white"
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
