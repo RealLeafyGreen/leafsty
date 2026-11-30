@@ -68,28 +68,50 @@ export async function POST(req: NextRequest) {
         ? String(updates.name)
         : undefined;
 
+    const rawImage =
+      updates.image !== undefined ? String(updates.image) : undefined;
+    const safeStreamImage =
+      rawImage !== undefined && rawImage.length <= 1800 ? rawImage : undefined;
+
+    const rawBanner =
+      updates.banner !== undefined ? String(updates.banner) : undefined;
+    const safeStreamBanner =
+      rawBanner !== undefined && rawBanner.length <= 1800 ? rawBanner : undefined;
+
     const customSet: Record<string, any> = {
       ...(cleanUsername !== undefined
         ? { username: cleanUsername, handle: cleanUsername }
         : {}),
       ...(updates.pronouns !== undefined
-        ? { pronouns: String(updates.pronouns) }
+        ? { pronouns: String(updates.pronouns).slice(0, 60) }
         : {}),
       ...(updates.bio !== undefined
-        ? { bio: String(updates.bio), aboutMe: String(updates.bio) }
+        ? {
+            bio: String(updates.bio).slice(0, 500),
+            aboutMe: String(updates.bio).slice(0, 500),
+          }
         : {}),
       ...(updates.status !== undefined
-        ? { status: String(updates.status), statusText: String(updates.status) }
+        ? {
+            status: String(updates.status).slice(0, 120),
+            statusText: String(updates.status).slice(0, 120),
+          }
         : {}),
       ...(resolvedName !== undefined
-        ? { name: resolvedName, displayName: resolvedName }
+        ? {
+            name: resolvedName.slice(0, 60),
+            displayName: resolvedName.slice(0, 60),
+          }
         : {}),
-      ...(updates.image !== undefined ? { image: String(updates.image) } : {}),
-      ...(updates.banner !== undefined
-        ? { banner: String(updates.banner) }
-        : {}),
-      ...(updates.bannerColor !== undefined
-        ? { bannerColor: String(updates.bannerColor) }
+      ...(safeStreamImage !== undefined ? { image: safeStreamImage } : {}),
+      ...(safeStreamBanner !== undefined
+        ? { banner: safeStreamBanner, bannerColor: safeStreamBanner }
+        : updates.bannerColor !== undefined &&
+          String(updates.bannerColor).length <= 300
+        ? {
+            banner: String(updates.bannerColor),
+            bannerColor: String(updates.bannerColor),
+          }
         : {}),
       ...(updates.socials !== undefined ? { socials: updates.socials } : {}),
       ...(Array.isArray(updates.badges) ? { badges: updates.badges } : {}),
@@ -99,14 +121,19 @@ export async function POST(req: NextRequest) {
       users: [
         {
           id: userId,
-          set: {
-            ...customSet,
-          },
+          set: customSet,
         },
       ],
     });
 
-    return NextResponse.json({ ok: true, updates: customSet });
+    return NextResponse.json({
+      ok: true,
+      updates: {
+        ...customSet,
+        ...(rawImage ? { image: rawImage } : {}),
+        ...(rawBanner ? { banner: rawBanner, bannerColor: rawBanner } : {}),
+      },
+    });
   } catch (err: any) {
     console.error("POST /api/profile error:", err);
     return NextResponse.json(

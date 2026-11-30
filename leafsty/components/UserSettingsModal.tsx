@@ -111,7 +111,18 @@ export default function UserSettingsModal({
   onLogout,
 }: UserSettingsModalProps) {
   const sourceUser = profile || user || {};
-  const userId = String(sourceUser?.id || "").trim().toLowerCase();
+    const userId = (() => {
+    const direct = String(sourceUser?.id || "").trim().toLowerCase();
+    if (direct) return direct;
+    if (typeof window !== "undefined") {
+      try {
+        const raw = JSON.parse(localStorage.getItem("leafsty_user") || "{}");
+        return String(raw?.id || "").trim().toLowerCase();
+      } catch {}
+    }
+    return "";
+  })();
+
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
   const [theme, setTheme] = useState<string>("dark");
