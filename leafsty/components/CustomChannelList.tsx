@@ -130,19 +130,18 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           })
             .then((r) => r.json())
             .catch(() => ({ channels: [] })),
-          (client as any)
-            .queryChannels(
-              {
+                    (client as any)
+            .queryChannels({
+              filter_conditions: {
                 type: "messaging",
                 members: { $in: [currentUserId] },
               },
-              [{ field: "last_message_at", direction: -1 }],
-              { watch: true, state: true, limit: 40 }
-            )
-            .catch(() => []),
-          fetch("/api/users")
-            .then((r) => (r.ok ? r.json() : { users: [] }))
-            .catch(() => ({ users: [] })),
+              sort: [{ field: "last_message_at", direction: -1 }],
+              watch: true,
+              state: true,
+              limit: 40,
+            })
+            .catch(() => ({ channels: [] })),
         ]);
 
         const userDir = new Map<string, any>();
