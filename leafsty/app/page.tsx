@@ -95,6 +95,7 @@ function ConnectedWorkspace({
   onLogout: () => void;
 }) {
   const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
+  const [client, setClient] = useState<StreamChat | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [banDetails, setBanDetails] = useState<BanDetails | null>(null);
 
@@ -174,24 +175,39 @@ function ConnectedWorkspace({
     return getData.token;
   }, [currentUser.id, currentUser.name]);
 
-  const client = useCreateChatClient({
-    apiKey,
-    tokenOrProvider: tokenProvider,
-    userData,
-  });
-
   useEffect(() => {
-    if (client?.userID) {
-      setConnectError(null);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setConnectError(
-        "Taking longer than usual to reach Leafsty servers. Your network may be blocking real-time chat, or your saved session expired."
-      );
-    }, 10000);
-    return () => clearTimeout(timer);
-  }, [client?.userID]);
+    if (!apiKey) return;
+    let cancelled = false;
+    const chatClient = StreamChat.getInstance(apiKey);
+
+    const connect = async () => {
+      try {
+        // If already connected as a different user, disconnect first
+        if (chatClient.userID && chatClient.userID !== currentUser.id) {
+          await chatClient.disconnectUser();
+        }
+        // Only call connectUser if not already connected with a valid token
+        if (!chatClient.userID || !chatClient.tokenManager?.token) {
+          await chatClient.connectUser(userData, tokenProvider);
+        }
+        if (!cancelled) {
+          setConnectError(null);
+          setClient(chatClient);
+        }
+      } catch (err: any) {
+        if (!cancelled && err?.message !== "BANNED") {
+          setConnectError(err?.message || "Could not connect to Leafsty.");
+        }
+      }
+    };
+
+    connect();
+
+    return () => {
+      cancelled = true;
+      setClient(null);
+    };
+  }, [apiKey, currentUser.id, userData, tokenProvider]);
 
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
@@ -254,10 +270,12 @@ function ConnectedWorkspace({
     return stub;
   }, [currentUser.id, userData]);
 
-  // Only treat the real Stream client as ready once userID is actually set
-  const connectedClient =
-  client?.userID && client?.tokenManager?.token ? client : null;
-  const activeClient = connectedClient || (isOffline ? offlineClient : null);
+  const activeClient =
+    client?.userID && client?.tokenManager?.token
+      ? client
+      : isOffline
+      ? offlineClient
+      : null;
 
   if (banDetails) {
     return <BannedOverlay ban={banDetails} onLogout={onLogout} />;
@@ -292,6 +310,7 @@ function ConnectedWorkspace({
     </Chat>
   );
 }
+
 
 export default function HomePage() {
   const [currentUser, setCurrentUser] = useState<SavedUser | null>(null);
