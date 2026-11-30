@@ -20,6 +20,11 @@ export function extractYouTubeUrl(text?: string): string | null {
   return match?.at(0) || null;
 }
 
+export function isYouTubeShort(text?: string): boolean {
+  if (!text) return false;
+  return /(?:youtube\.com\/shorts\/)/i.test(text);
+}
+
 export default function YouTubeEmbedCard({
   videoId,
   originalUrl,
@@ -37,6 +42,7 @@ export default function YouTubeEmbedCard({
   const ytHost = ["www", "youtube", "com"].join(".");
   const imgHost = ["i", "ytimg", "com"].join(".");
   const noembedHost = ["noembed", "com"].join(".");
+  const isShort = Boolean(originalUrl && /youtube\.com\/shorts\//i.test(originalUrl));
 
   const defaultThumb =
     "https://" + imgHost + "/vi/" + videoId + "/hqdefault.jpg";
@@ -145,11 +151,21 @@ export default function YouTubeEmbedCard({
     return mins + ":" + (rem < 10 ? "0" : "") + rem;
   };
 
+
+
   return (
-    <div className="mt-2 max-w-[420px] w-full rounded-2xl overflow-hidden bg-[#061410] border border-emerald-500/25 border-l-4 border-l-emerald-500 shadow-lg">
+    <div
+      className={
+        "mt-2 w-full rounded-2xl overflow-hidden bg-[#061410] border border-emerald-500/25 border-l-4 border-l-emerald-500 shadow-lg " +
+        (isShort ? "max-w-[270px]" : "max-w-[420px]")
+      }
+    >
       <div className="px-3.5 pt-2.5 pb-2">
         <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-400/80 mb-0.5">
-          <span>{meta.author || "YouTube"}</span>
+          <span>
+            {meta.author || "YouTube"}
+            {isShort ? " • Short" : ""}
+          </span>
           <a
             href={watchUrl}
             target="_blank"
@@ -170,7 +186,12 @@ export default function YouTubeEmbedCard({
         </a>
       </div>
 
-      <div className="relative aspect-video w-full bg-black overflow-hidden">
+      <div
+        className={
+          "relative w-full bg-black overflow-hidden " +
+          (isShort ? "aspect-[9/16]" : "aspect-video")
+        }
+      >
         {!playing ? (
           <button
             type="button"
@@ -199,12 +220,17 @@ export default function YouTubeEmbedCard({
                 ["www", "youtube-nocookie", "com"].join(".") +
                 "/embed/" +
                 videoId +
-                "?autoplay=1&controls=0&rel=0&iv_load_policy=3&playsinline=1&disablekb=1&enablejsapi=1"
+                "?autoplay=1&controls=0&rel=0&iv_load_policy=3&playsinline=1&disablekb=1&enablejsapi=1" +
+                (isShort ? "&loop=1&playlist=" + videoId : "")
               }
               title={meta.title || "Video player"}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
-              className="absolute left-0 -top-[60px] w-full h-[calc(100%+120px)] border-0 pointer-events-none"
+              className={
+                isShort
+                  ? "absolute left-0 -top-[90px] w-full h-[calc(100%+180px)] border-0 pointer-events-none"
+                  : "absolute left-0 -top-[60px] w-full h-[calc(100%+120px)] border-0 pointer-events-none"
+              }
             />
             <div
               onClick={togglePlay}
@@ -242,3 +268,4 @@ export default function YouTubeEmbedCard({
     </div>
   );
 }
+
