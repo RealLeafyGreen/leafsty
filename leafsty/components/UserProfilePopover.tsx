@@ -28,7 +28,10 @@ export interface UserProfilePopoverProps {
 export interface LeafstyProfileUser {
   id: string;
   name?: string;
+  displayName?: string;
   image?: string;
+  banner?: string;
+  bannerColor?: string;
   pronouns?: string;
   bio?: string;
   aboutMe?: string;
@@ -103,6 +106,8 @@ export default function UserProfilePopover({
   const [friendStatus, setFriendStatus] = useState<
     "loading" | "none" | "friends" | "outgoing" | "incoming"
   >("loading");
+  const [fetchedProfile, setFetchedProfile] = useState<any>(null);
+
   const discordCtx = useDiscordContext() as any;
   const activeChannel = discordCtx?.activeChannel || null;
 
@@ -115,6 +120,43 @@ export default function UserProfilePopover({
   const targetProfileId = String(user?.id || "").trim().toLowerCase();
   const isViewingSelf = Boolean(myUserId) && myUserId === targetProfileId;
 
+  useEffect(() => {
+    let active = true;
+    if (!targetProfileId) {
+      setFetchedProfile(null);
+      return;
+    }
+
+    (async () => {
+      try {
+        const res = await fetch("/api/users");
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        const found = (data?.users || []).find(
+          (u: any) =>
+            String(u?.id || "").trim().toLowerCase() === targetProfileId
+        );
+        if (found) {
+          setFetchedProfile(found);
+          if (isViewingSelf && typeof window !== "undefined") {
+            try {
+              const prev = JSON.parse(
+                localStorage.getItem("leafsty_user") || "{}"
+              );
+              localStorage.setItem(
+                "leafsty_user",
+                JSON.stringify({ ...prev, ...found })
+              );
+            } catch {}
+          }
+        }
+      } catch {}
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [targetProfileId, isViewingSelf]);
   useEffect(() => {
     let active = true;
     setFriendReqState("idle");
@@ -164,39 +206,52 @@ export default function UserProfilePopover({
 
   const liveMemberUser =
     activeChannel?.state?.members?.[String(user.id)]?.user ||
-    (String(client?.user?.id || "") === String(user.id) ? client?.user : null);
+    (String(client?.user?.id || "").toLowerCase() === targetProfileId
+      ? client?.user
+      : null);
 
   const savedLocal = (() => {
     if (typeof window === "undefined") return {};
     try {
       const raw = JSON.parse(localStorage.getItem("leafsty_user") || "{}");
-      return String(raw?.id || "") === String(user?.id || "") ? raw : {};
+      return String(raw?.id || "").toLowerCase() === targetProfileId ? raw : {};
     } catch {
       return {};
     }
   })();
 
-    const resolvedDisplayName =
-    (user?.displayName && user.displayName !== user?.id ? user.displayName : "") ||
-    (user?.name && user.name !== user?.id ? user.name : "") ||
-    (liveMemberUser?.displayName && liveMemberUser.displayName !== user?.id
-      ? liveMemberUser.displayName
+  const fullUser = {
+    ...(savedLocal || {}),
+    ...(liveMemberUser || {}),
+    ...(user || {}),
+    ...(fetchedProfile || {}),
+    custom: {
+      ...(savedLocal?.custom || {}),
+      ...(liveMemberUser?.custom || {}),
+      ...(user?.custom || {}),
+      ...(fetchedProfile?.custom || {}),
+    },
+  };
+
+  const displayName =
+    (fullUser.displayName && fullUser.displayName !== fullUser.id
+      ? fullUser.displayName
       : "") ||
-    (liveMemberUser?.name && liveMemberUser.name !== user?.id
-      ? liveMemberUser.name
-      : "") ||
-    (user?.custom?.displayName || user?.custom?.name || "") ||
-    (savedLocal?.displayName && savedLocal.displayName !== user?.id
-      ? savedLocal.displayName
-      : "") ||
-    (savedLocal?.name && savedLocal.name !== user?.id ? savedLocal.name : "") ||
-    user?.name ||
-    user?.id ||
+    (fullUser.name && fullUser.name !== fullUser.id ? fullUser.name : "") ||
+    fullUser.custom?.displayName ||
+    fullUser.custom?.name ||
+    fullUser.name ||
+    fullUser.id ||
     "Leafsty User";
 
-  const displayName = resolvedDisplayName;
   const initial = String(displayName).charAt(0).toUpperCase();
-
+  const resolvedImage = fullUser.image || fullUser.custom?.image || "";
+  const resolvedBanner =
+    fullUser.banner ||
+    fullUser.bannerColor ||
+    fullUser.custom?.banner ||
+    fullUser.custom?.bannerColor ||
+    "";
   const handleAddFriendFromProfile = async () => {
     if (!myUserId || !targetProfileId || isViewingSelf) return;
     if (friendStatus === "friends" || friendStatus === "outgoing") return;
@@ -236,96 +291,33 @@ export default function UserProfilePopover({
   };
 
   const resolvedHandle =
-    user?.username ||
-    user?.handle ||
-    liveMemberUser?.username ||
-    liveMemberUser?.handle ||
-    user?.custom?.username ||
-    savedLocal?.username ||
-    savedLocal?.handle ||
-    user.id;
-
-  const resolvedPronouns =
-    user?.pronouns ||
-    liveMemberUser?.pronouns ||
-    user?.custom?.pronouns ||
-    savedLocal?.pronouns ||
-    "";
+    fullUser.username ||
+    fullUser.handle ||
+    fullUser.custom?.username ||
+    fullUser.id;
+  const resolvedPronouns = fullUser.pronouns || fullUser.custom?.pronouns || "";
   const resolvedStatus =
-    user?.statusText ||
-    user?.status ||
-    liveMemberUser?.status ||
-    user?.custom?.status ||
-    savedLocal?.statusText ||
-    savedLocal?.status ||
-    "";
+    fullUser.statusText || fullUser.status || fullUser.custom?.status || "";
   const resolvedBio =
-    user?.aboutMe ||
-    user?.bio ||
-    liveMemberUser?.bio ||
-    user?.custom?.bio ||
-    savedLocal?.aboutMe ||
-    savedLocal?.bio ||
-    "";
-
-      const resolvedImage =
-    user?.image ||
-    liveMemberUser?.image ||
-    user?.custom?.image ||
-    savedLocal?.image ||
-    "";
-
-  const resolvedBanner =
-    user?.banner ||
-    user?.bannerColor ||
-    liveMemberUser?.banner ||
-    liveMemberUser?.bannerColor ||
-    user?.custom?.banner ||
-    user?.custom?.bannerColor ||
-    savedLocal?.banner ||
-    savedLocal?.bannerColor ||
-    "";
-
-    const resolvedActivity: LeafstyActivity | null =
-  user?.activity?.title
-    ? user.activity
-    : liveMemberUser?.activity?.title
-    ? liveMemberUser.activity
-    : user?.custom?.activity?.title
-    ? user.custom.activity
-    : savedLocal?.activity?.title
-    ? savedLocal.activity
+    fullUser.aboutMe || fullUser.bio || fullUser.custom?.bio || "";
+  const resolvedActivity: LeafstyActivity | null = fullUser.activity?.title
+    ? fullUser.activity
+    : fullUser.custom?.activity?.title
+    ? fullUser.custom.activity
     : null;
-
-
   const resolvedSocials: Record<string, string> = {
-    ...(user?.custom?.socials || {}),
-    ...(liveMemberUser?.socials || {}),
-    ...(user?.socials || {}),
-    ...(savedLocal?.socials || {}),
+    ...(fullUser.custom?.socials || {}),
+    ...(fullUser.socials || {}),
   };
-
-  const resolvedBadges: string[] = Array.isArray(user?.badges)
-    ? user.badges
-    : Array.isArray(liveMemberUser?.badges)
-    ? liveMemberUser.badges
-    : Array.isArray(user?.custom?.badges)
-    ? user.custom.badges
-    : Array.isArray(savedLocal?.badges)
-    ? savedLocal.badges
+  const resolvedBadges: string[] = Array.isArray(fullUser.badges)
+    ? fullUser.badges
+    : Array.isArray(fullUser.custom?.badges)
+    ? fullUser.custom.badges
     : [];
-
-    const socialLinks = resolveConnectedSocials(resolvedSocials);
-
-   
-
+  const socialLinks = resolveConnectedSocials(resolvedSocials);
   const parsedDate =
-    parseProfileDate(user?.created_at) ||
-    parseProfileDate(user?.createdAt) ||
-    parseProfileDate(liveMemberUser?.created_at) ||
-    parseProfileDate(liveMemberUser?.createdAt) ||
-    parseProfileDate(savedLocal?.created_at);
-
+    parseProfileDate(fullUser.created_at) ||
+    parseProfileDate(fullUser.createdAt);
   const memberSince = parsedDate
     ? parsedDate.toLocaleDateString(undefined, {
         month: "short",
@@ -333,19 +325,14 @@ export default function UserProfilePopover({
         year: "numeric",
       })
     : "Recently joined";
-
   const rawPresence: LeafstyPresence = isViewingSelf
     ? getStoredPresence()
-    : liveMemberUser?.invisible || user?.invisible
+    : fullUser.invisible
     ? "offline"
-    : ((liveMemberUser?.presence_status ||
-        user?.presence_status ||
-        (liveMemberUser?.online || user?.online
-          ? "online"
-          : "offline")) as LeafstyPresence);
-
-  const roles = user.roles?.length
-    ? user.roles
+    : ((fullUser.presence_status ||
+        (fullUser.online ? "online" : "offline")) as LeafstyPresence);
+  const roles = fullUser.roles?.length
+    ? fullUser.roles
     : ["Leafsty Member", "E2EE Verified"];
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
@@ -359,9 +346,9 @@ export default function UserProfilePopover({
       setSending(false);
     }
   };
+
   return (
     <div className="w-80 rounded-2xl bg-white text-zinc-800 shadow-xl border border-emerald-100 overflow-hidden select-none">
-           {/* Botanical Leafsty Header Banner */}
       <div
         className="relative h-20 bg-gradient-to-r from-emerald-500 via-teal-500 to-green-400 overflow-hidden"
         style={
@@ -390,11 +377,10 @@ export default function UserProfilePopover({
         )}
       </div>
 
-
       <div className="px-4 pb-4">
         <div className="-mt-10 mb-3 flex items-end justify-between">
           <div className="relative">
-                        {resolvedImage ? (
+            {resolvedImage ? (
               <img
                 src={resolvedImage}
                 alt={displayName}
@@ -418,18 +404,11 @@ export default function UserProfilePopover({
           </div>
 
           <div className="flex items-center gap-1.5 bg-emerald-50/90 border border-emerald-200/80 px-2.5 py-1 rounded-full">
-            <span title="End-to-End Encrypted" className="text-xs cursor-help">
-              🔒
-            </span>
-            <span title="Early Leafsty Sprout" className="text-xs cursor-help">
-              🌿
-            </span>
-            <span title="Verified Account" className="text-xs cursor-help">
-              ✨
-            </span>
+            <span title="End-to-End Encrypted" className="text-xs cursor-help">🔒</span>
+            <span title="Early Leafsty Sprout" className="text-xs cursor-help">🌿</span>
+            <span title="Verified Account" className="text-xs cursor-help">✨</span>
           </div>
         </div>
-
         <div className="mb-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-bold text-zinc-900 leading-tight truncate">
@@ -511,6 +490,7 @@ export default function UserProfilePopover({
               ))}
             </div>
           </div>
+
           {resolvedBadges.length > 0 && (
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-1">
@@ -533,7 +513,7 @@ export default function UserProfilePopover({
             </div>
           )}
 
-                   {resolvedActivity && resolvedActivity.title && (
+          {resolvedActivity && resolvedActivity.title && (
             <div className="rounded-xl bg-emerald-950 text-emerald-50 p-2.5 border border-emerald-500/30 space-y-0.5">
               <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
                 <span>
@@ -639,7 +619,7 @@ export default function UserProfilePopover({
               type="text"
               value={quickMessage}
               onChange={(e) => setQuickMessage(e.target.value)}
-              placeholder={`Message @${resolvedHandle}...`}
+              placeholder={`Message ${displayName}...`}
               className="flex-1 px-3 py-1.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500"
             />
             <button
