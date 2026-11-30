@@ -118,7 +118,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       try {
         if (!silent) setLoading(true);
 
-        const [apiRes, streamChannels, usersRes] = await Promise.all([
+               const [apiRes, streamChannels, usersRes] = await Promise.all([
           fetch("/api/channel", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -130,7 +130,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           })
             .then((r) => r.json())
             .catch(() => ({ channels: [] })),
-                    (client as any)
+          (client as any)
             .queryChannels({
               filter_conditions: {
                 type: "messaging",
@@ -142,7 +142,11 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
               limit: 40,
             })
             .catch(() => ({ channels: [] })),
+          fetch("/api/users")
+            .then((r) => (r.ok ? r.json() : { users: [] }))
+            .catch(() => ({ users: [] })),
         ]);
+
 
         const userDir = new Map<string, any>();
         for (const u of usersRes?.users || []) {
