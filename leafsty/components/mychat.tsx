@@ -572,11 +572,11 @@ useEffect(() => {
         />
       )}
 
-           <div
-        className={`fixed inset-y-0 left-0 z-40 flex h-full transition-transform duration-200 md:static md:transform-none ${
+                <div
+        className={`flex h-full max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:transition-transform max-md:duration-200 ${
           mobileSidebarOpen || !activeChannel
-            ? "translate-x-0"
-            : "-translate-x-full"
+            ? "max-md:translate-x-0"
+            : "max-md:-translate-x-full"
         }`}
       >
         <ServerList />
