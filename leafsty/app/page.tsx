@@ -610,11 +610,6 @@ const handleGoogleLogin = () => {
       setCurrentUser(userObj);
       };
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || "Authentication failed");
-      }
-
       const userObj: SavedUser = {
         id: String(data?.user?.id || cleanId),
         name: String(data?.user?.name || authFields.username.trim() || cleanId),
