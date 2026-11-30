@@ -140,9 +140,6 @@ export default function UnreadFaviconUpdater({
       recalculateFromActive();
     };
 
-    const subNew = client.on("message.new", handleIncoming);
-    const subNotif = client.on("notification.message_new", handleIncoming);
-    const subMarkRead = client.on("notification.mark_read", handleRead);
     window.addEventListener("leafsty:channel-read", handleLocalRead);
 
     return () => {
