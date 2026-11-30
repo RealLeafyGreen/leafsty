@@ -109,7 +109,7 @@ export default function YouTubeEmbedCard({
           </button>
         ) : (
           <iframe
-            src={`https://youtube.com${videoId}?autoplay=1&rel=0`}
+            src={`https://youtube.com/watch${videoId}?autoplay=1&rel=0`}
             title={meta.title || "Video player"}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
