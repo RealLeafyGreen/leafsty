@@ -57,6 +57,9 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
   const currentUserName =
     (client?.user as any)?.name || currentUserId || "LeafyUser";
   const currentUserImage = (client?.user as any)?.image || "";
+    const isStreamReady = Boolean(
+    client?.userID && (client as any)?.tokenManager?.token
+  );
 
   useEffect(() => {
     try {
@@ -104,8 +107,8 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
   }, [currentUserId]);
 
 
-  useEffect(() => {
-    if (!client || !currentUserId) return;
+   useEffect(() => {
+    if (!client || !currentUserId || !isStreamReady) return;
     let cancelled = false;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -460,8 +463,8 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     setChannels((prev) => prev.filter((c) => c.id !== ch.id));
   };
 
-  const handleSelectChannel = async (ch: any) => {
-    if (!client || !ch) return;
+   const handleSelectChannel = async (ch: any) => {
+    if (!client || !ch || !isStreamReady) return;
     try {
       const liveChannel = client.channel(ch.type || "messaging", ch.id);
       await liveChannel.watch({ state: true, presence: true });
