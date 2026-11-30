@@ -110,18 +110,28 @@ function ConnectedWorkspace({
     [normalizedUserId, currentUser.name, currentUser.image]
   );
 
+    const normalizedUserId = currentUser.id.trim().toLowerCase();
 
-  const tokenProvider = useCallback(async () => {
+  const userData = useMemo(
+    () => ({
+      id: normalizedUserId,
+      name: currentUser.name || normalizedUserId,
+      image: currentUser.image,
+    }),
+    [normalizedUserId, currentUser.name, currentUser.image]
+  );
+
+  const fetchUserToken = useCallback(async (): Promise<string> => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       return "offline-token";
     }
-    const uid = encodeURIComponent(currentUser.id);
+    const uid = encodeURIComponent(normalizedUserId);
     const postRes = await fetch("/api/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        userId: currentUser.id,
-        name: currentUser.name || currentUser.id,
+        userId: normalizedUserId,
+        name: currentUser.name || normalizedUserId,
       }),
     });
 
@@ -139,7 +149,7 @@ function ConnectedWorkspace({
     }
 
     if (postRes.ok && postData?.token) {
-      return postData.token;
+      return String(postData.token);
     }
 
     const getRes = await fetch(`/api/token?userId=${uid}`);
@@ -163,17 +173,24 @@ function ConnectedWorkspace({
       setConnectError(cleanMsg || "Could not connect to Leafsty.");
       throw new Error(cleanMsg || "Could not connect to Leafsty.");
     }
-    return getData.token;
-  }, [currentUser.id, currentUser.name]);
+    return String(getData.token);
+  }, [normalizedUserId, currentUser.name]);
 
   useEffect(() => {
     if (!apiKey) return;
     let cancelled = false;
-    const chatClient = new StreamChat(apiKey);
+    let chatClient: StreamChat | null = null;
 
     const connect = async () => {
       try {
-        await chatClient.connectUser(userData, tokenProvider);
+        // 1. Fetch the JWT token string FIRST before touching StreamChat
+        const jwtToken = await fetchUserToken();
+        if (cancelled || !jwtToken || jwtToken === "offline-token") return;
+
+        // 2. Create client and pass the resolved string token directly
+        chatClient = new StreamChat(apiKey);
+        await chatClient.connectUser(userData, jwtToken);
+
         if (!cancelled) {
           setConnectError(null);
           setClient(chatClient);
@@ -192,9 +209,11 @@ function ConnectedWorkspace({
     return () => {
       cancelled = true;
       setClient(null);
-      chatClient.disconnectUser().catch(() => {});
+      if (chatClient) {
+        chatClient.disconnectUser().catch(() => {});
+      }
     };
-  }, [apiKey, normalizedUserId, userData, tokenProvider]);
+  }, [apiKey, normalizedUserId, userData, fetchUserToken]);
 
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
