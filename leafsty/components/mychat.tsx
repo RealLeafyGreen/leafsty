@@ -19,6 +19,10 @@ import LeafstyCallStage from "./LeafstyCallStage";
 import LeafstyTerminal from "./LeafstyTerminal";
 import IncomingCallBanner, { IncomingCallAlert } from "./IncomingCallBanner";
 import { useDiscordContext } from "../types/DiscordContext";
+import YouTubeEmbedCard, {
+  extractYouTubeId,
+  extractYouTubeUrl,
+} from "./YouTubeEmbedCard";
 import {
   AtSign,
   Hash,
@@ -68,6 +72,8 @@ export default function MyChat() {
 const [showNews, setShowNews] = useState(false);
 const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 const [showCreateServerModal, setShowCreateServerModal] = useState(false);
+const ytId = extractYouTubeId(displayText);
+const ytUrl = extractYouTubeUrl(displayText) || undefined;
 
   useEffect(() => {
     if (!activeChannel || !client?.userID) return;
@@ -825,6 +831,15 @@ useEffect(() => {
                           />
                         </div>
                       ))}
+
+                      {displayText && (
+  <div className="whitespace-pre-wrap break-words text-sm text-emerald-50">
+    {displayText}
+  </div>
+)}
+
+{ytId && <YouTubeEmbedCard videoId={ytId} originalUrl={ytUrl} />}
+
                       <div ref={bottomRef} />
                     </div>
 
