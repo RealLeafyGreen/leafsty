@@ -389,13 +389,20 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
         throw new Error(dmData?.error || "Could not create DM channel");
       }
 
-      // 2. Watch the DM channel on the client now that membership is registered
+      // 2. Watch the DM channel on the client if connected; otherwise use the channel stub
       const liveChannel = client.channel("messaging", dmId, {
         members: sortedIds,
         invite_status: "pending",
         invited_by: me,
       } as any);
-      await liveChannel.watch({ state: true, presence: true });
+
+      if (client.userID && (client as any)?.wsConnection?.isHealthy !== false) {
+        try {
+          await liveChannel.watch({ state: true, presence: true });
+        } catch (watchErr) {
+          console.warn("DM created on server, client watch deferred:", watchErr);
+        }
+      }
 
       await fetch("/api/channel", {
         method: "POST",
@@ -423,6 +430,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       );
       setActiveChannel?.(liveChannel);
       window.dispatchEvent(new Event("leafsty:channels-updated"));
+
     } catch (err: any) {
       setDmError(err?.message || "User not found or could not send DM invite");
     } finally {
