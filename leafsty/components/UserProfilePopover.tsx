@@ -179,6 +179,27 @@ export default function UserProfilePopover({
     }
   })();
 
+    const resolvedDisplayName =
+    (user?.displayName && user.displayName !== user?.id ? user.displayName : "") ||
+    (user?.name && user.name !== user?.id ? user.name : "") ||
+    (liveMemberUser?.displayName && liveMemberUser.displayName !== user?.id
+      ? liveMemberUser.displayName
+      : "") ||
+    (liveMemberUser?.name && liveMemberUser.name !== user?.id
+      ? liveMemberUser.name
+      : "") ||
+    (user?.custom?.displayName || user?.custom?.name || "") ||
+    (savedLocal?.displayName && savedLocal.displayName !== user?.id
+      ? savedLocal.displayName
+      : "") ||
+    (savedLocal?.name && savedLocal.name !== user?.id ? savedLocal.name : "") ||
+    user?.name ||
+    user?.id ||
+    "Leafsty User";
+
+  const displayName = resolvedDisplayName;
+  const initial = String(displayName).charAt(0).toUpperCase();
+
   const handleAddFriendFromProfile = async () => {
     if (!myUserId || !targetProfileId || isViewingSelf) return;
     if (friendStatus === "friends" || friendStatus === "outgoing") return;

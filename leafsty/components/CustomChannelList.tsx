@@ -162,7 +162,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           }
         }
 
-        const hydrateChannelMembers = (ch: any, rawMembers?: any) => {
+                const hydrateChannelMembers = (ch: any, rawMembers?: any) => {
           if (!ch) return;
           if (!ch.state) ch.state = {};
           const mergedMembers: Record<string, any> = {
@@ -173,13 +173,21 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           if (Array.isArray(rawMembers)) {
             for (const m of rawMembers) {
               const uid = String(m?.user_id || m?.user?.id || "");
-              if (uid) mergedMembers[uid] = { user_id: uid, user: m?.user || { id: uid } };
+              if (uid) {
+                mergedMembers[uid] = {
+                  user_id: uid,
+                  user: m?.user || { id: uid },
+                };
+              }
             }
           }
 
           const rawId = String(ch.id || "");
           if (rawId.startsWith("dm-")) {
-            for (const part of rawId.replace(/^dm-/, "").split("-").filter(Boolean)) {
+            for (const part of rawId
+              .replace(/^dm-/, "")
+              .split("-")
+              .filter(Boolean)) {
               if (!mergedMembers[part]) {
                 mergedMembers[part] = { user_id: part, user: { id: part } };
               }
@@ -187,19 +195,43 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           }
 
           for (const [uid, entry] of Object.entries(mergedMembers)) {
-            const dirUser = userDir.get(uid.toLowerCase());
+            const dirUser = userDir.get(uid.toLowerCase()) || {};
             const existingUser = (entry as any)?.user || {};
+
+            const candidateNames = [
+              existingUser.displayName,
+              existingUser.custom?.displayName,
+              existingUser.custom?.name,
+              existingUser.name,
+              dirUser.displayName,
+              dirUser.custom?.displayName,
+              dirUser.custom?.name,
+              dirUser.name,
+            ]
+              .map((n) => String(n || "").trim())
+              .filter(Boolean);
+
+            const resolvedDisplayName =
+              candidateNames.find((n) => n.toLowerCase() !== uid.toLowerCase()) ||
+              candidateNames[0] ||
+              uid;
+
             mergedMembers[uid] = {
               user_id: uid,
               user: {
                 id: uid,
                 ...dirUser,
                 ...existingUser,
-                name:
-                  (existingUser.name && existingUser.name !== uid
-                    ? existingUser.name
-                    : dirUser?.name) || uid,
-                image: existingUser.image || dirUser?.image || "",
+                name: resolvedDisplayName,
+                displayName: resolvedDisplayName,
+                username:
+                  existingUser.username || dirUser.username || uid,
+                image:
+                  existingUser.image ||
+                  existingUser.custom?.image ||
+                  dirUser.image ||
+                  dirUser.custom?.image ||
+                  "",
               },
             };
           }
