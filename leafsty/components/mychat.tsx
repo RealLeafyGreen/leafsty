@@ -69,6 +69,27 @@ const [showNews, setShowNews] = useState(false);
 const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 const [showCreateServerModal, setShowCreateServerModal] = useState(false);
 
+  useEffect(() => {
+    if (!activeChannel || !client?.userID) return;
+
+    const markCurrentRead = () => {
+      if (typeof activeChannel.markRead === "function") {
+        activeChannel.markRead().catch(() => {});
+      }
+    };
+
+    // Mark read immediately upon opening the channel
+    markCurrentRead();
+
+    // Also mark read if a new message arrives while viewing this channel
+    const sub = activeChannel.on?.("message.new", markCurrentRead);
+
+    return () => {
+      sub?.unsubscribe?.();
+    };
+  }, [activeChannel, client?.userID]);
+
+
 useEffect(() => {
   const openModal = () => setShowCreateServerModal(true);
   const closeModal = () => setShowCreateServerModal(false);
