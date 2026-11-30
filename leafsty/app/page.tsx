@@ -16,6 +16,7 @@ import UnreadFaviconUpdater from "../components/UnreadFaviconUpdater";
 interface SavedUser {
   id: string;
   name: string;
+  displayName?: string;
   image?: string;
 }
 
@@ -102,6 +103,30 @@ function ConnectedWorkspace({
 
     const normalizedUserId = currentUser.id.trim().toLowerCase();
 
+      const [resolvedDisplayName, setResolvedDisplayName] = useState<string>(
+    (currentUser.displayName && currentUser.displayName !== normalizedUserId
+      ? currentUser.displayName
+      : "") ||
+      (currentUser.name && currentUser.name !== normalizedUserId
+        ? currentUser.name
+        : "") ||
+      currentUser.name ||
+      normalizedUserId
+  );
+
+  useEffect(() => {
+    setResolvedDisplayName(
+      (currentUser.displayName && currentUser.displayName !== normalizedUserId
+        ? currentUser.displayName
+        : "") ||
+        (currentUser.name && currentUser.name !== normalizedUserId
+          ? currentUser.name
+          : "") ||
+        currentUser.name ||
+        normalizedUserId
+    );
+  }, [currentUser.displayName, currentUser.name, normalizedUserId]);
+
   const userData = useMemo(
     () => ({
       id: normalizedUserId,
@@ -183,7 +208,7 @@ function ConnectedWorkspace({
         if (!chatClient.userID) {
           await chatClient.connectUser(userData, jwtToken);
         }
-                chatClient = StreamChat.getInstance(apiKey);
+                      chatClient = StreamChat.getInstance(apiKey);
         if (chatClient.userID && chatClient.userID !== normalizedUserId) {
           await chatClient.disconnectUser().catch(() => {});
         }
@@ -200,6 +225,9 @@ function ConnectedWorkspace({
           );
           if (fullMe && chatClient.user) {
             Object.assign(chatClient.user, fullMe);
+            const nextDisplay =
+              fullMe.displayName || fullMe.name || normalizedUserId;
+            if (!cancelled) setResolvedDisplayName(nextDisplay);
             const existingLocal = JSON.parse(
               localStorage.getItem("leafsty_user") || "{}"
             );
@@ -314,7 +342,7 @@ function ConnectedWorkspace({
   if (!activeClient) {
     return (
       <LeafstyEyesLoader
-        label={`Waking up Leafsty for ${currentUser.name || currentUser.id}...`}
+        label={`Waking up Leafsty for ${resolvedDisplayName}...`}
         error={connectError}
         onLogout={onLogout}
       />
@@ -349,7 +377,7 @@ export default function HomePage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
-  useEffect(() => {
+   useEffect(() => {
     try {
       const raw = localStorage.getItem("leafsty_user");
       if (raw) {
@@ -357,7 +385,8 @@ export default function HomePage() {
         if (parsed?.id) {
           setCurrentUser({
             id: String(parsed.id),
-            name: String(parsed.name || parsed.id),
+            name: String(parsed.displayName || parsed.name || parsed.id),
+            displayName: String(parsed.displayName || parsed.name || parsed.id),
             image: parsed.image,
           });
         }
@@ -543,6 +572,35 @@ const handleGoogleLogin = () => {
           name: authFields.username.trim() || cleanId,
           password: authFields.password.trim(),
         }),
+              // Fetch full saved profile so displayName & avatar load immediately on sign-in
+      let fullProfile: any = {};
+      try {
+        const uRes = await fetch("/api/users");
+        const uData = await uRes.json().catch(() => ({}));
+        fullProfile =
+          (uData?.users || []).find(
+            (u: any) => String(u?.id || "").trim().toLowerCase() === cleanId
+          ) || {};
+      } catch {}
+
+      const resolvedName = String(
+        fullProfile?.displayName ||
+          fullProfile?.name ||
+          data?.user?.displayName ||
+          data?.user?.name ||
+          cleanId
+      );
+
+      const userObj: SavedUser = {
+        ...fullProfile,
+        id: String(data?.user?.id || cleanId),
+        name: resolvedName,
+        displayName: resolvedName,
+        image: fullProfile?.image || data?.user?.image,
+      };
+
+      localStorage.setItem("leafsty_user", JSON.stringify(userObj));
+      setCurrentUser(userObj);
       });
 
       const data = await res.json().catch(() => ({}));
