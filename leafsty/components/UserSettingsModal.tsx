@@ -1243,7 +1243,7 @@ export default function UserSettingsModal({
       .replace(/^["']|["']$/g, "")
       .trim();
     if (!cleanClientId) {
-      setAuthError("Google Client ID is not configured.");
+      setSaveError("Google Client ID is not configured.");
       return;
     }
 
