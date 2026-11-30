@@ -99,17 +99,6 @@ function ConnectedWorkspace({
   const [connectError, setConnectError] = useState<string | null>(null);
   const [banDetails, setBanDetails] = useState<BanDetails | null>(null);
 
-  const normalizedUserId = currentUser.id.trim().toLowerCase();
-
-  const userData = useMemo(
-    () => ({
-      id: normalizedUserId,
-      name: currentUser.name || normalizedUserId,
-      image: currentUser.image,
-    }),
-    [normalizedUserId, currentUser.name, currentUser.image]
-  );
-
     const normalizedUserId = currentUser.id.trim().toLowerCase();
 
   const userData = useMemo(
