@@ -11,6 +11,7 @@ import LeafstyLoader from "../components/LeafstyLoader"
 import LeafstyContextMenu from "../components/LeafstyContextMenu";
 import LeafstySoundManager from "../components/LeafstySoundManager";
 import BannedOverlay, { BanDetails } from "../components/BannedOverlay";
+import UnreadFaviconUpdater from "../components/UnreadFaviconUpdater";
 
 interface SavedUser {
   id: string;
