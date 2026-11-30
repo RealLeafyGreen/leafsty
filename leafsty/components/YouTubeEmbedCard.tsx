@@ -9,7 +9,7 @@ const YT_REGEX =
 export function extractYouTubeId(text?: string): string | null {
   if (!text) return null;
   const match = text.match(YT_REGEX);
-  return match?.[1] || null;
+  return match?.at(1) || null;
 }
 
 export function extractYouTubeUrl(text?: string): string | null {
@@ -17,7 +17,7 @@ export function extractYouTubeUrl(text?: string): string | null {
   const match = text.match(
     /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|v\/)|youtu\.be\/)[a-zA-Z0-9_-]{11}[^\s)"]*/i
   );
-  return match?.[0] || null;
+  return match?.at(0) || null;
 }
 
 export default function YouTubeEmbedCard({
@@ -30,7 +30,7 @@ export default function YouTubeEmbedCard({
   const [playing, setPlaying] = useState(false);
   const [meta, setMeta] = useState<{ title?: string; author?: string }>({});
   const [thumbUrl, setThumbUrl] = useState(
-    `https://ytimg.com{videoId}/maxresdefault.jpg`
+    `https://ytimg.com{videoId}/hqdefault.jpg`
   );
 
   const watchUrl =
@@ -38,18 +38,14 @@ export default function YouTubeEmbedCard({
 
   useEffect(() => {
     setPlaying(false);
-    setThumbUrl(`https://ytimg.com{videoId}/maxresdefault.jpg`);
+    setThumbUrl(`https://ytimg.com{videoId}/hqdefault.jpg`);
 
     let active = true;
     const targetUrl = `https://youtube.com{videoId}`;
-    fetch(
-      `https://youtube.com{encodeURIComponent(
-        targetUrl
-      )}&format=json`
-    )
+    fetch(`https://noembed.com{encodeURIComponent(targetUrl)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (!active || !data) return;
+        if (!active || !data || data.error) return;
         setMeta({
           title: data.title,
           author: data.author_name,
@@ -67,7 +63,7 @@ export default function YouTubeEmbedCard({
       {/* Header Metadata */}
       <div className="px-3.5 pt-2.5 pb-2">
         <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-400/80 mb-0.5">
-          <span>{meta.author || "Video Preview"}</span>
+          <span>{meta.author || "YouTube"}</span>
           <a
             href={watchUrl}
             target="_blank"
@@ -100,11 +96,6 @@ export default function YouTubeEmbedCard({
             <img
               src={thumbUrl}
               alt={meta.title || "Video thumbnail"}
-              onError={() => {
-                if (!thumbUrl.endsWith("/hqdefault.jpg")) {
-                  setThumbUrl(`https://ytimg.com{videoId}/hqdefault.jpg`);
-                }
-              }}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent group-hover:bg-black/30 transition" />
@@ -118,7 +109,7 @@ export default function YouTubeEmbedCard({
           </button>
         ) : (
           <iframe
-            src={`https://youtube-nocookie.com{videoId}?autoplay=1&rel=0&modestbranding=1`}
+            src={`https://youtube.com{videoId}?autoplay=1&rel=0`}
             title={meta.title || "Video player"}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
