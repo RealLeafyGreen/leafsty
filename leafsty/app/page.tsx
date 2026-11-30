@@ -296,6 +296,7 @@ function ConnectedWorkspace({
 
   return (
     <Chat client={activeClient} theme="str-chat__theme-dark">
+      <UnreadFaviconUpdater />
       <LeafstySoundManager />
       <DiscordContextProvider>
         <MyChat />

@@ -1,71 +1,106 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 
 export default function UnreadFaviconUpdater({
-  baseIconSrc = "/logo-hover.png",
+  baseIconSrc = "/logo.png",
   baseTitle = "Leafsty",
 }: {
   baseIconSrc?: string;
   baseTitle?: string;
 }) {
   const { client } = useChatContext();
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadDmCount, setUnreadDmCount] = useState(0);
+  const seenMsgIdsRef = useRef<Set<string>>(new Set());
 
-  // Sync unread count from Stream Chat client events
   useEffect(() => {
     if (!client) return;
+    const me = String(client.userID || (client.user as any)?.id || "");
 
-    const syncUnread = () => {
-      const userUnread = (client.user as any)?.total_unread_count;
-      if (typeof userUnread === "number") {
-        setUnreadCount(userUnread);
-        return;
-      }
-
-      const active = Object.values((client as any).activeChannels || {}) as any[];
-      const sum = active.reduce((acc, ch) => {
-        const count =
-          typeof ch.countUnread === "function" ? ch.countUnread() : 0;
-        return acc + (count || 0);
-      }, 0);
-      setUnreadCount(sum);
+    const isDmChannel = (cidOrId: string, ch?: any) => {
+      const id = String(cidOrId || ch?.id || "");
+      const hasServer = Boolean(
+        ch?.data?.server ||
+          ch?.data?.serverId ||
+          ch?.data?.custom?.server ||
+          ch?.custom?.server
+      );
+      return !hasServer && (id.startsWith("dm-") || id.includes("messaging:dm-"));
     };
 
-    syncUnread();
-
-    const subNew = client.on("message.new", (event: any) => {
-      if (typeof event?.total_unread_count === "number") {
-        setUnreadCount(event.total_unread_count);
-      } else {
-        syncUnread();
+    const recalculateFromActive = () => {
+      const active = Object.values((client as any).activeChannels || {}) as any[];
+      let sum = 0;
+      for (const ch of active) {
+        if (!isDmChannel(ch?.id || ch?.cid, ch)) continue;
+        const count =
+          typeof ch.countUnread === "function" ? ch.countUnread() : 0;
+        sum += count || 0;
       }
-    });
+      setUnreadDmCount(sum);
+    };
 
-    const subNotif = client.on("notification.message_new", (event: any) => {
-      if (typeof event?.total_unread_count === "number") {
-        setUnreadCount(event.total_unread_count);
-      } else {
-        syncUnread();
+    // Initial query for unread DMs on load
+    const fetchInitialUnreadDms = async () => {
+      try {
+        const res = await (client as any).queryChannels({
+          filter_conditions: {
+            type: "messaging",
+            members: { $in: [me] },
+          },
+          watch: true,
+          state: true,
+          limit: 40,
+        });
+        const list = Array.isArray(res) ? res : res?.channels || [];
+        let sum = 0;
+        for (const item of list) {
+          const ch = item?.channel || item;
+          if (!isDmChannel(ch?.id || ch?.cid, ch)) continue;
+          const unread =
+            typeof ch.countUnread === "function"
+              ? ch.countUnread()
+              : Number(item?.read?.[0]?.unread_messages || 0);
+          sum += unread || 0;
+        }
+        setUnreadDmCount(sum);
+      } catch {
+        recalculateFromActive();
       }
-    });
+    };
 
-    const subRead = client.on("message.read", (event: any) => {
-      if (typeof event?.total_unread_count === "number") {
-        setUnreadCount(event.total_unread_count);
-      } else {
-        syncUnread();
-      }
-    });
+    fetchInitialUnreadDms();
 
-    const subMarkRead = client.on("notification.mark_read", (event: any) => {
-      if (typeof event?.total_unread_count === "number") {
-        setUnreadCount(event.total_unread_count);
-      } else {
-        syncUnread();
-      }
-    });
+    const handleIncoming = (event: any) => {
+      const msg = event?.message;
+      const msgId = String(msg?.id || "");
+      const senderId = String(msg?.user?.id || event?.user?.id || "");
+      const cid = String(event?.cid || event?.channel_id || msg?.cid || "");
+
+      // Ignore own messages or duplicate event deliveries
+      if (!msgId || senderId === me) return;
+      if (seenMsgIdsRef.current.has(msgId)) return;
+      seenMsgIdsRef.current.add(msgId);
+
+      // Only count Direct Messages (not server channels)
+      const chObj = (client as any).activeChannels?.[cid] || event?.channel;
+      if (!isDmChannel(cid, chObj)) return;
+
+      // Increment unread DM count immediately so favicon updates right away
+      setUnreadDmCount((prev) => prev + 1);
+    };
+
+    const handleRead = (event: any) => {
+      const readerId = String(event?.user?.id || "");
+      if (readerId && readerId !== me) return;
+      recalculateFromActive();
+    };
+
+    const subNew = client.on("message.new", handleIncoming);
+    const subNotif = client.on("notification.message_new", handleIncoming);
+    const subRead = client.on("message.read", handleRead);
+    const subMarkRead = client.on("notification.mark_read", handleRead);
 
     return () => {
       subNew.unsubscribe();
@@ -75,72 +110,91 @@ export default function UnreadFaviconUpdater({
     };
   }, [client]);
 
-  // Draw dynamic badge onto favicon & update document.title
+  // Draw dynamic badge onto ALL favicon <link> tags & update document.title
   useEffect(() => {
     if (typeof document === "undefined") return;
 
     document.title =
-      unreadCount > 0 ? `(${unreadCount}) ${baseTitle}` : baseTitle;
+      unreadDmCount > 0 ? `(${unreadDmCount}) ${baseTitle}` : baseTitle;
 
-    let link = document.querySelector(
-      "link[rel*='icon']"
-    ) as HTMLLinkElement | null;
-
-    if (!link) {
-      link = document.createElement("link");
-      link.rel = "icon";
-      document.head.appendChild(link);
-    }
-
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = baseIconSrc;
-
-    img.onload = () => {
-      const size = 32;
+    const renderFavicon = (img: HTMLImageElement | null) => {
+      const size = 64;
       const canvas = document.createElement("canvas");
       canvas.width = size;
       canvas.height = size;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
-      // Draw base Leafsty logo
       ctx.clearRect(0, 0, size, size);
-      ctx.drawImage(img, 0, 0, size, size);
 
-      // Draw red unread badge pill if unreadCount > 0
-      if (unreadCount > 0) {
-        const label = unreadCount > 9 ? "9+" : String(unreadCount);
-        const radius = 9;
+      if (img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, 0, 0, size, size);
+      } else {
+        // Clean Leafsty emerald fallback icon if image fails to load
+        ctx.fillStyle = "#059669";
+        ctx.beginPath();
+        ctx.roundRect(0, 0, size, size, 16);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 38px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("L", size / 2, size / 2 + 2);
+      }
+
+      if (unreadDmCount > 0) {
+        const label = unreadDmCount > 9 ? "9+" : String(unreadDmCount);
+        const radius = 18;
         const cx = size - radius;
         const cy = size - radius;
 
-        // White outer ring for contrast
+        // Dark outer ring for crisp contrast
         ctx.beginPath();
-        ctx.arc(cx, cy, radius + 1.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#ffffff";
+        ctx.arc(cx, cy, radius + 3, 0, Math.PI * 2);
+        ctx.fillStyle = "#071410";
         ctx.fill();
 
-        // Red notification circle
+        // Bright red unread badge
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
         ctx.fillStyle = "#ef4444";
         ctx.fill();
 
-        // Bold white unread count text
+        // Bold white count
         ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 11px sans-serif";
+        ctx.font = "bold 21px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(label, cx, cy + 0.5);
+        ctx.fillText(label, cx, cy + 1);
       }
 
-      if (link) {
+      const dataUrl = canvas.toDataURL("image/png");
+
+      // Update EVERY icon link in <head> so Chrome/Edge/Firefox always swap it
+      const existingLinks = Array.from(
+        document.querySelectorAll("link[rel*='icon']")
+      ) as HTMLLinkElement[];
+
+      if (existingLinks.length === 0) {
+        const link = document.createElement("link");
+        link.rel = "icon";
         link.type = "image/png";
-        link.href = canvas.toDataURL("image/png");
+        link.href = dataUrl;
+        document.head.appendChild(link);
+      } else {
+        existingLinks.forEach((link) => {
+          link.type = "image/png";
+          link.href = dataUrl;
+        });
       }
     };
-  }, [unreadCount, baseIconSrc, baseTitle]);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => renderFavicon(img);
+    img.onerror = () => renderFavicon(null);
+    img.src = baseIconSrc;
+  }, [unreadDmCount, baseIconSrc, baseTitle]);
 
   return null;
 }
