@@ -30,20 +30,20 @@ export default function YouTubeEmbedCard({
   const [playing, setPlaying] = useState(false);
   const [meta, setMeta] = useState<{ title?: string; author?: string }>({});
   const [thumbUrl, setThumbUrl] = useState(
-    `https://ytimg.com{videoId}/maxresdefault.jpg`
+    `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`
   );
 
   const watchUrl =
-    originalUrl || `https://youtube.com{videoId}`;
+    originalUrl || `https://www.youtube.com/watch?v=${videoId}`;
 
   useEffect(() => {
     setPlaying(false);
-    setThumbUrl(`https://ytimg.com{videoId}/maxresdefault.jpg`);
+    setThumbUrl(`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`);
 
     let active = true;
     fetch(
-      `https://youtube.com{encodeURIComponent(
-        `https://youtube.com{videoId}`
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(
+        `https://www.youtube.com/watch?v=${videoId}`
       )}&format=json`
     )
       .then((r) => (r.ok ? r.json() : null))
@@ -101,7 +101,7 @@ export default function YouTubeEmbedCard({
               alt={meta.title || "Video thumbnail"}
               onError={() => {
                 if (!thumbUrl.endsWith("/hqdefault.jpg")) {
-                  setThumbUrl(`https://ytimg.com{videoId}/hqdefault.jpg`);
+                  setThumbUrl(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`);
                 }
               }}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -117,7 +117,7 @@ export default function YouTubeEmbedCard({
           </button>
         ) : (
           <iframe
-            src={`https://youtube-nocookie.com{videoId}?autoplay=1&rel=0&modestbranding=1`}
+            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1`}
             title={meta.title || "Video player"}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
