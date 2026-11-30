@@ -66,6 +66,19 @@ export default function MyChat() {
  const [showSettings, setShowSettings] = useState(false);
 const [showNews, setShowNews] = useState(false);
 const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+const [showCreateServerModal, setShowCreateServerModal] = useState(false);
+
+useEffect(() => {
+  const openModal = () => setShowCreateServerModal(true);
+  const closeModal = () => setShowCreateServerModal(false);
+  window.addEventListener("leafsty:open-create-server", openModal);
+  window.addEventListener("leafsty:close-create-server", closeModal);
+  return () => {
+    window.removeEventListener("leafsty:open-create-server", openModal);
+    window.removeEventListener("leafsty:close-create-server", closeModal);
+  };
+}, []);
+
 
 useEffect(() => {
   if (activeChannel?.id) setMobileSidebarOpen(false);
@@ -915,6 +928,10 @@ useEffect(() => {
     setActiveCall({ startWithVideo: alert.withVideo });
   }}
 />
+{showCreateServerModal && (
+  <CreateServerForm onClose={() => setShowCreateServerModal(false)} />
+)}
+
 
             <UserContextMenu
               user={targetUserMenu?.user || null}
