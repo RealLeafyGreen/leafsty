@@ -343,8 +343,23 @@ export default function UserProfilePopover({
   };
   return (
     <div className="w-80 rounded-2xl bg-white text-zinc-800 shadow-xl border border-emerald-100 overflow-hidden select-none">
-      {/* Botanical Leafsty Header Banner */}
-      <div className="relative h-20 bg-gradient-to-r from-emerald-500 via-teal-500 to-green-400">
+           {/* Botanical Leafsty Header Banner */}
+      <div
+        className="relative h-20 bg-gradient-to-r from-emerald-500 via-teal-500 to-green-400 overflow-hidden"
+        style={
+          resolvedBanner
+            ? resolvedBanner.startsWith("http") ||
+              resolvedBanner.startsWith("data:") ||
+              resolvedBanner.startsWith("/")
+              ? {
+                  backgroundImage: `url(${resolvedBanner})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }
+              : { background: resolvedBanner }
+            : undefined
+        }
+      >
         {onClose && (
           <button
             type="button"
@@ -357,12 +372,13 @@ export default function UserProfilePopover({
         )}
       </div>
 
+
       <div className="px-4 pb-4">
         <div className="-mt-10 mb-3 flex items-end justify-between">
           <div className="relative">
-            {user.image ? (
+                        {resolvedImage ? (
               <img
-                src={user.image}
+                src={resolvedImage}
                 alt={displayName}
                 className="w-18 h-18 rounded-2xl border-4 border-white object-cover bg-emerald-600 shadow-md"
               />
