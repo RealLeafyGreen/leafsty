@@ -108,13 +108,15 @@ export default function YouTubeEmbedCard({
             </div>
           </button>
         ) : (
-          <iframe
-            src={`https://youtube.com/embed/${videoId}?autoplay=1&rel=0`}
-            title={meta.title || "Video player"}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-            allowFullScreen
-            className="w-full h-full border-0"
-          />
+          <div className="relative aspect-video w-full bg-black overflow-hidden">
+  <iframe
+    src={"https://youtube-nocookie.com" + videoId + "?autoplay=1&controls=0&rel=0&iv_load_policy=3&playsinline=1&disablekb=1"}
+    title={meta.title || "Video player"}
+    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+    allowFullScreen
+    className="absolute inset-0 w-full h-[calc(100%+120px)] -top-[60px] border-0 pointer-events-auto"
+  />
+</div>
         )}
       </div>
     </div>
