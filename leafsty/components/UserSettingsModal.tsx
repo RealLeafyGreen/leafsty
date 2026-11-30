@@ -18,15 +18,14 @@ import {
   LogOut,
   Check,
   Plus,
-  Sun,
-  Moon,
   Lock,
   Volume2,
+  Video,
+  Image as ImageIcon,
 } from "lucide-react";
 
 import { LEAFSTY_SOCIAL_PLATFORMS } from "../utils/leafstySocials";
 import { SocialBrandIcon } from "./SocialBrandIcon";
-
 
 export interface UserSettingsModalProps {
   isOpen: boolean;
@@ -45,8 +44,53 @@ const BANNER_COLORS = [
   "#6366f1",
   "#a855f7",
   "#ec4899",
+  "#f43f5e",
   "#f59e0b",
+  "#84cc16",
+  "linear-gradient(135deg, #10b981 0%, #06b6d4 100%)",
+  "linear-gradient(135deg, #6366f1 0%, #ec4899 100%)",
+  "linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)",
+  "linear-gradient(135deg, #0f172a 0%, #059669 100%)",
 ];
+
+const LEAFSTY_THEMES = [
+  {
+    id: "dark",
+    name: "Midnight Forest",
+    desc: "Classic deep emerald dark mode",
+    swatch: "from-[#061410] via-[#0d261e] to-emerald-500",
+  },
+  {
+    id: "light",
+    name: "Botanical Daylight",
+    desc: "Crisp sunlit sage & white",
+    swatch: "from-emerald-100 via-teal-50 to-emerald-500",
+  },
+  {
+    id: "abyss",
+    name: "Bioluminescent Abyss",
+    desc: "Deep ocean midnight & cyan glow",
+    swatch: "from-[#030712] via-[#0c192c] to-cyan-400",
+  },
+  {
+    id: "sakura",
+    name: "Twilight Blossom",
+    desc: "Velvet plum & soft rose accents",
+    swatch: "from-[#160b18] via-[#27132a] to-pink-400",
+  },
+  {
+    id: "amber",
+    name: "Autumn Canopy",
+    desc: "Warm espresso & golden amber",
+    swatch: "from-[#171008] via-[#291c0e] to-amber-400",
+  },
+  {
+    id: "amoled",
+    name: "Pitch OLED",
+    desc: "True zero-nit black with neon mint",
+    swatch: "from-black via-zinc-950 to-emerald-400",
+  },
+] as const;
 
 type SettingsTab =
   | "account"
@@ -65,37 +109,43 @@ export default function UserSettingsModal({
   onClose,
   onSave,
   onLogout,
-
 }: UserSettingsModalProps) {
   const sourceUser = profile || user || {};
-  const userId = String(sourceUser?.id || "");
+  const userId = String(sourceUser?.id || "").trim().toLowerCase();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<string>("dark");
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [adminNotice, setAdminNotice] = useState<{
-  type: "success" | "error";
-  text: string;
-} | null>(null);
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
-
-   const [form, setForm] = useState({
-  name: sourceUser?.name || userId || "",
-  username: sourceUser?.username || sourceUser?.handle || userId || "",
-  avatarUrl: sourceUser?.image || "",
-  bannerColor: sourceUser?.bannerColor || "#10b981",
-  status: sourceUser?.status || sourceUser?.statusText || "Encrypted • Online",
-  pronouns: sourceUser?.pronouns || "",
-  bio: sourceUser?.bio || sourceUser?.aboutMe || "",
-  socials: (sourceUser?.socials || sourceUser?.custom?.socials || {}) as Record<string, string>,
-});
-
+  const [form, setForm] = useState({
+    name: sourceUser?.displayName || sourceUser?.name || userId || "",
+    username: sourceUser?.username || sourceUser?.handle || userId || "",
+    avatarUrl: sourceUser?.image || "",
+    bannerColor: sourceUser?.banner || sourceUser?.bannerColor || "#10b981",
+    status:
+      sourceUser?.status || sourceUser?.statusText || "Encrypted • Online",
+    pronouns: sourceUser?.pronouns || "",
+    bio: sourceUser?.bio || sourceUser?.aboutMe || "",
+    socials: (sourceUser?.socials ||
+      sourceUser?.custom?.socials ||
+      {}) as Record<string, string>,
+  });
 
   const [prefs, setPrefs] = useState({
     compactMode: false,
     soundEffects: true,
     desktopNotifications: true,
+    dmNotifications: true,
+    serverNotifications: true,
+    mentionOnlyServers: false,
+    showMessagePreview: true,
+    dndMuteAll: true,
     readReceipts: true,
     typingIndicators: true,
     noiseSuppression: true,
@@ -114,61 +164,99 @@ export default function UserSettingsModal({
   }>({ loading: false, error: null, success: false });
 
   const [testingMic, setTestingMic] = useState(false);
+  const [micBars, setMicBars] = useState<number[]>(Array(24).fill(8));
+  const [micError, setMicError] = useState<string | null>(null);
+  const [testingVideo, setTestingVideo] = useState(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
+
   const [sleepCurfew, setSleepCurfew] = useState(() => getSleepCurfewConfig());
 
-const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number; endHour: number }>) => {
-  setSleepCurfew((prev) => {
-    const next = { ...prev, ...patch };
-    try {
-      localStorage.setItem(SLEEP_CURFEW_KEY, JSON.stringify(next));
-      window.dispatchEvent(new Event("leafsty:curfew-updated"));
-    } catch {}
-    return next;
-  });
-};
-  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const updateSleepCurfew = (
+    patch: Partial<{ enabled: boolean; startHour: number; endHour: number }>
+  ) => {
+    setSleepCurfew((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(SLEEP_CURFEW_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event("leafsty:curfew-updated"));
+      } catch {}
+      return next;
+    });
+  };
 
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
+    if (!isOpen) {
+      setTestingMic(false);
+      setTestingVideo(false);
+      return;
+    }
+
+    let cancelled = false;
     let savedLocal: any = {};
     try {
       const raw = JSON.parse(localStorage.getItem("leafsty_user") || "{}");
-      if (String(raw?.id || "") === userId) savedLocal = raw;
+      if (String(raw?.id || "").toLowerCase() === userId) savedLocal = raw;
     } catch {}
 
-     setForm({
-    name: savedLocal.name || sourceUser.name || userId || "",
-    username:
-      savedLocal.username ||
-      savedLocal.handle ||
-      sourceUser.username ||
-      sourceUser.handle ||
-      userId ||
-      "",
-    avatarUrl: savedLocal.image || sourceUser.image || "",
-    bannerColor: savedLocal.bannerColor || sourceUser.bannerColor || "#10b981",
-    status:
-      savedLocal.status ||
-      savedLocal.statusText ||
-      sourceUser.status ||
-      sourceUser.statusText ||
-      "Encrypted • Online",
-    pronouns: savedLocal.pronouns || sourceUser.pronouns || "",
-    bio:
-      savedLocal.bio ||
-      savedLocal.aboutMe ||
-      sourceUser.bio ||
-      sourceUser.aboutMe ||
-      "",
-    socials: {
-      ...(sourceUser?.custom?.socials || {}),
-      ...(sourceUser?.socials || {}),
-      ...(savedLocal?.socials || {}),
-    },
-  });
+    const applyUserToForm = (u: any) => {
+      const merged = { ...sourceUser, ...savedLocal, ...(u || {}) };
+      const resolvedDisplay =
+        (merged.displayName && merged.displayName !== userId
+          ? merged.displayName
+          : "") ||
+        (merged.name && merged.name !== userId ? merged.name : "") ||
+        merged.name ||
+        userId ||
+        "";
+
+      setForm({
+        name: resolvedDisplay,
+        username: merged.username || merged.handle || userId || "",
+        avatarUrl: merged.image || "",
+        bannerColor: merged.banner || merged.bannerColor || "#10b981",
+        status:
+          merged.status || merged.statusText || "Encrypted • Online",
+        pronouns: merged.pronouns || "",
+        bio: merged.bio || merged.aboutMe || "",
+        socials: {
+          ...(sourceUser?.custom?.socials || {}),
+          ...(sourceUser?.socials || {}),
+          ...(savedLocal?.socials || {}),
+          ...(u?.custom?.socials || {}),
+          ...(u?.socials || {}),
+        },
+      });
+    };
+
+    applyUserToForm(null);
+
+    if (userId) {
+      fetch("/api/users")
+        .then((r) => (r.ok ? r.json() : { users: [] }))
+        .then((data) => {
+          if (cancelled) return;
+          const found = (data?.users || []).find(
+            (u: any) => String(u?.id || "").trim().toLowerCase() === userId
+          );
+          if (found) {
+            applyUserToForm(found);
+            try {
+              localStorage.setItem(
+                "leafsty_user",
+                JSON.stringify({ ...savedLocal, ...found })
+              );
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    }
 
     try {
       const savedTheme = localStorage.getItem("leafsty_theme");
-      if (savedTheme === "light" || savedTheme === "dark") {
+      if (savedTheme) {
         setTheme(savedTheme);
         document.documentElement.setAttribute("data-theme", savedTheme);
       }
@@ -181,24 +269,120 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
     setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
     setPwStatus({ loading: false, error: null, success: false });
     setSavedBanner(false);
-    setTestingMic(false);
-  }, [
-    isOpen,
-    sourceUser.name,
-    sourceUser.image,
-    sourceUser.bannerColor,
-    sourceUser.status,
-    sourceUser.statusText,
-    sourceUser.pronouns,
-    sourceUser.bio,
-    sourceUser.aboutMe,
-    userId,
-  ]);
+    setSaveError(null);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, userId]);
+
+  useEffect(() => {
+    if (!testingMic) {
+      setMicBars(Array(24).fill(8));
+      setMicError(null);
+      return;
+    }
+
+    let active = true;
+    let stream: MediaStream | null = null;
+    let audioCtx: AudioContext | null = null;
+    let rafId = 0;
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        audioCtx = new AudioContext();
+        const source = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 64;
+        source.connect(analyser);
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+        const tick = () => {
+          if (!active) return;
+          analyser.getByteFrequencyData(dataArray);
+          const bars = Array.from({ length: 24 }, (_, i) => {
+            const val = dataArray[i % dataArray.length] || 0;
+            return Math.max(8, Math.min(100, Math.round((val / 255) * 100)));
+          });
+          setMicBars(bars);
+          rafId = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch (err: any) {
+        if (active) {
+          setMicError(err?.message || "Microphone access denied");
+          setTestingMic(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(rafId);
+      stream?.getTracks().forEach((t) => t.stop());
+      audioCtx?.close().catch(() => {});
+    };
+  }, [testingMic]);
+
+  useEffect(() => {
+    if (!testingVideo) {
+      setVideoError(null);
+      return;
+    }
+
+    let active = true;
+    let stream: MediaStream | null = null;
+
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 360 },
+          audio: false,
+        });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        if (videoPreviewRef.current) {
+          videoPreviewRef.current.srcObject = stream;
+          await videoPreviewRef.current.play().catch(() => {});
+        }
+      } catch (err: any) {
+        if (active) {
+          setVideoError(err?.message || "Camera access denied");
+          setTestingVideo(false);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+      stream?.getTracks().forEach((t) => t.stop());
+      if (videoPreviewRef.current) {
+        videoPreviewRef.current.srcObject = null;
+      }
+    };
+  }, [testingVideo]);
+
   const handleAvatarFilePick = (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
+    if (file.type === "image/gif") {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setForm((prev) => ({ ...prev, avatarUrl: reader.result as string }));
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
-
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
       const size = 256;
@@ -207,16 +391,46 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
       canvas.height = size;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-
       const minSide = Math.min(img.width, img.height);
       const sx = (img.width - minSide) / 2;
       const sy = (img.height - minSide) / 2;
       ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-
-      const dataUrl = canvas.toDataURL("image/webp", 0.85);
-      setForm((prev) => ({ ...prev, avatarUrl: dataUrl }));
+      setForm((prev) => ({
+        ...prev,
+        avatarUrl: canvas.toDataURL("image/webp", 0.85),
+      }));
     };
+    img.onerror = () => URL.revokeObjectURL(objectUrl);
+    img.src = objectUrl;
+  };
 
+  const handleBannerFilePick = (file?: File) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    if (file.type === "image/gif") {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setForm((prev) => ({ ...prev, bannerColor: reader.result as string }));
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 200;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, 640, 200);
+      setForm((prev) => ({
+        ...prev,
+        bannerColor: canvas.toDataURL("image/webp", 0.85),
+      }));
+    };
     img.onerror = () => URL.revokeObjectURL(objectUrl);
     img.src = objectUrl;
   };
@@ -225,38 +439,64 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
     e?.preventDefault();
     if (saving) return;
     setSaving(true);
+    setSaveError(null);
     try {
-               const cleanedSocials: Record<string, string> = {};
+      const cleanedSocials: Record<string, string> = {};
       for (const p of LEAFSTY_SOCIAL_PLATFORMS) {
         const val = String(form.socials?.[p.key] || "").trim();
         if (val) cleanedSocials[p.key] = val;
       }
 
-      await onSave?.({
+      const payload = {
         name: form.name.trim() || userId,
+        displayName: form.name.trim() || userId,
         username: form.username.trim() || userId,
         image: form.avatarUrl.trim(),
+        banner: form.bannerColor,
         bannerColor: form.bannerColor,
         status: form.status.trim() || "Encrypted • Online",
         pronouns: form.pronouns.trim(),
         bio: form.bio.trim(),
         socials: cleanedSocials,
+      };
+
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId, updates: payload }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to save profile");
+      }
+
       try {
+        const cur = JSON.parse(localStorage.getItem("leafsty_user") || "{}");
+        localStorage.setItem(
+          "leafsty_user",
+          JSON.stringify({ ...cur, ...payload, ...(data?.updates || {}) })
+        );
         localStorage.setItem("leafsty_prefs", JSON.stringify(prefs));
       } catch {}
+
+      await onSave?.(payload);
+      window.dispatchEvent(new Event("leafsty:channels-updated"));
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 2500);
+    } catch (err: any) {
+      setSaveError(err?.message || "Could not save profile");
     } finally {
       setSaving(false);
     }
   };
-
-  const handleThemeChange = (nextTheme: "dark" | "light") => {
+  const handleThemeChange = (nextTheme: string) => {
     setTheme(nextTheme);
     try {
       localStorage.setItem("leafsty_theme", nextTheme);
       document.documentElement.setAttribute("data-theme", nextTheme);
+      window.dispatchEvent(
+        new CustomEvent("leafsty:theme-changed", { detail: nextTheme })
+      );
     } catch {}
   };
 
@@ -315,6 +555,11 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
     { id: "developer", label: "Developer & Data", icon: <Terminal className="w-4 h-4" /> },
   ];
 
+  const isBannerImage =
+    form.bannerColor.startsWith("http") ||
+    form.bannerColor.startsWith("data:") ||
+    form.bannerColor.startsWith("/");
+
   return (
     <div
       onClick={onClose}
@@ -348,25 +593,22 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
             </nav>
           </div>
 
-                  <button
+          <button
             type="button"
             onClick={() => {
               try {
                 localStorage.removeItem("leafsty_user");
               } catch {}
-              if (onLogout) {
-                onLogout();
-              } else {
-                window.location.reload();
-              }
+              if (onLogout) onLogout();
+              else window.location.reload();
             }}
             className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold text-red-400 hover:bg-red-500/15 transition cursor-pointer"
           >
             <span>Log Out</span>
             <LogOut className="w-4 h-4" />
           </button>
-
         </div>
+
         <div className="flex-1 flex flex-col min-w-0">
           <div className="px-7 py-5 border-b border-emerald-500/15 flex items-center justify-between">
             <div>
@@ -395,62 +637,98 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
               </div>
             )}
 
+            {saveError && (
+              <div className="px-4 py-2.5 rounded-xl bg-red-500/20 border border-red-400/40 text-xs font-bold text-red-200">
+                {saveError}
+              </div>
+            )}
+
             {activeTab === "profile" && (
               <form onSubmit={handleSave} className="space-y-5">
-                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-               <div>
-                 <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                   Username (@handle)
-                 </label>
-                 <div className="relative">
-                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-extrabold text-emerald-400">
-                     @
-                   </span>
-                   <input
-                     type="text"
-                     value={form.username}
-                     onChange={(e) =>
-                       setForm((p) => ({
-                         ...p,
-                         username: e.target.value
-                           .toLowerCase()
-                           .replace(/[^a-z0-9_.-]/g, ""),
-                       }))
-                     }
-                     maxLength={24}
-                     className="w-full pl-8 pr-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
-                   />
-                 </div>
-               </div>
+                <div className="rounded-2xl overflow-hidden border border-emerald-500/25 bg-[#061410]">
+                  <div
+                    className="h-24 w-full transition-all"
+                    style={
+                      isBannerImage
+                        ? {
+                            backgroundImage: `url(${form.bannerColor})`,
+                            backgroundSize: "cover",
+                            backgroundPosition: "center",
+                          }
+                        : { background: form.bannerColor }
+                    }
+                  />
+                  <div className="px-4 pb-3 -mt-8 flex items-end justify-between">
+                    <div className="flex items-end gap-3">
+                      {form.avatarUrl ? (
+                        <img
+                          src={form.avatarUrl}
+                          alt="Preview"
+                          className="w-16 h-16 rounded-2xl border-4 border-[#061410] object-cover bg-emerald-600"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 rounded-2xl border-4 border-[#061410] bg-emerald-600 flex items-center justify-center text-xl font-black text-white">
+                          {(form.name || userId || "L").charAt(0).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="pb-0.5">
+                        <div className="text-sm font-extrabold text-white">
+                          {form.name || userId}
+                        </div>
+                        <div className="text-xs text-emerald-300/75">
+                          @{form.username || userId}
+                          {form.pronouns ? ` • ${form.pronouns}` : ""}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                      Username (@handle)
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-extrabold text-emerald-400">
+                        @
+                      </span>
+                      <input
+                        type="text"
+                        value={form.username}
+                        onChange={(e) =>
+                          setForm((p) => ({
+                            ...p,
+                            username: e.target.value
+                              .toLowerCase()
+                              .replace(/[^a-z0-9_.-]/g, ""),
+                          }))
+                        }
+                        maxLength={24}
+                        className="w-full pl-8 pr-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      />
+                    </div>
+                  </div>
 
-               <div>
-                 <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                   Display Name
-                 </label>
-                 <input
-                   type="text"
-                   value={form.name}
-                   onChange={(e) =>
-                     setForm((p) => ({ ...p, name: e.target.value }))
-                   }
-                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
-                 />
-               </div>
-             </div>
-
+                  <div>
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                      Display Name
+                    </label>
+                    <input
+                      type="text"
+                      value={form.name}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, name: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                </div>
 
                 <div>
                   <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                    Avatar Image URL
+                    Avatar Image URL or Animated GIF Upload
                   </label>
                   <div className="flex items-center gap-2.5">
-                    {form.avatarUrl && (
-                      <img
-                        src={form.avatarUrl}
-                        alt="Avatar Preview"
-                        className="w-10 h-10 rounded-xl object-cover border border-emerald-400/40 shrink-0"
-                      />
-                    )}
                     <input
                       ref={avatarFileInputRef}
                       type="file"
@@ -467,54 +745,105 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
                       onChange={(e) =>
                         setForm((p) => ({ ...p, avatarUrl: e.target.value }))
                       }
-                      placeholder="https://..."
+                      placeholder="https://... or click + to upload PNG/GIF"
                       className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
                     />
                     <button
                       type="button"
                       onClick={() => avatarFileInputRef.current?.click()}
-                      title="Upload Avatar Image from Device"
+                      title="Upload Avatar Image or Animated GIF"
                       className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 transition cursor-pointer shadow-md"
                     >
                       <Plus className="w-5 h-5" />
                     </button>
                   </div>
                 </div>
+
                 <div>
                   <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-2">
-                    Profile Banner Color
+                    Profile Banner Colour, Gradient, or Animated GIF
                   </label>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    {BANNER_COLORS.map((hex) => (
+                    {BANNER_COLORS.map((swatch) => (
                       <button
-                        key={hex}
+                        key={swatch}
                         type="button"
                         onClick={() =>
-                          setForm((p) => ({ ...p, bannerColor: hex }))
+                          setForm((p) => ({ ...p, bannerColor: swatch }))
                         }
-                        style={{ backgroundColor: hex }}
+                        style={{ background: swatch }}
                         className={`w-8 h-8 rounded-full transition cursor-pointer ${
-                          form.bannerColor === hex
+                          form.bannerColor === swatch
                             ? "ring-2 ring-white scale-110"
                             : "opacity-80 hover:opacity-100"
                         }`}
                       />
                     ))}
+                    <label
+                      title="Pick Custom Hex Color"
+                      className="w-8 h-8 rounded-full border border-emerald-400/50 bg-[#0d261e] flex items-center justify-center cursor-pointer overflow-hidden"
+                    >
+                      <input
+                        type="color"
+                        value={
+                          form.bannerColor.startsWith("#")
+                            ? form.bannerColor
+                            : "#10b981"
+                        }
+                        onChange={(e) =>
+                          setForm((p) => ({ ...p, bannerColor: e.target.value }))
+                        }
+                        className="w-10 h-10 cursor-pointer border-0 bg-transparent"
+                      />
+                    </label>
+                    <input
+                      ref={bannerFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        handleBannerFilePick(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => bannerFileInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-xl bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-bold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Upload Banner / GIF</span>
+                    </button>
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                    Custom Status
-                  </label>
-                  <input
-                    type="text"
-                    value={form.status}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, status: e.target.value }))
-                    }
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                      Pronouns
+                    </label>
+                    <input
+                      type="text"
+                      value={form.pronouns}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, pronouns: e.target.value }))
+                      }
+                      placeholder="e.g. they/them, she/her, he/him"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                      Custom Status
+                    </label>
+                    <input
+                      type="text"
+                      value={form.status}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, status: e.target.value }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -531,52 +860,58 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400 resize-none"
                   />
                 </div>
-                                     <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
-               <div className="flex items-center justify-between">
-                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/85">
-                   Connected Socials (Shown on Your Profile Card)
-                 </div>
-                 <span className="text-[10px] font-bold text-emerald-300/60">
-                   {Object.values(form.socials || {}).filter((v) => String(v || "").trim()).length} linked
-                 </span>
-               </div>
-               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                 {LEAFSTY_SOCIAL_PLATFORMS.map((platform) => (
-                   <div
-                     key={platform.key}
-                     className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 focus-within:border-emerald-400"
-                   >
-                     <span
-                       title={platform.label}
-                       className="text-emerald-300 shrink-0"
-                     >
-                       <SocialBrandIcon
-                         platform={platform.key}
-                         className="w-4 h-4"
-                       />
-                     </span>
-                     <span className="text-[11px] font-bold text-emerald-300/75 shrink-0 w-16 truncate">
-                       {platform.label}
-                     </span>
-                     <input
-                       type="text"
-                       value={form.socials?.[platform.key] || ""}
-                       onChange={(e) =>
-                         setForm((p) => ({
-                           ...p,
-                           socials: {
-                             ...(p.socials || {}),
-                             [platform.key]: e.target.value,
-                           },
-                         }))
-                       }
-                       placeholder={platform.placeholder}
-                       className="flex-1 min-w-0 bg-transparent text-xs text-emerald-50 placeholder:text-emerald-300/35 focus:outline-none"
-                     />
-                   </div>
-                 ))}
-               </div>
-             </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/85">
+                      Connected Socials (Shown on Your Profile Card)
+                    </div>
+                    <span className="text-[10px] font-bold text-emerald-300/60">
+                      {
+                        Object.values(form.socials || {}).filter((v) =>
+                          String(v || "").trim()
+                        ).length
+                      }{" "}
+                      linked
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {LEAFSTY_SOCIAL_PLATFORMS.map((platform) => (
+                      <div
+                        key={platform.key}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 focus-within:border-emerald-400"
+                      >
+                        <span
+                          title={platform.label}
+                          className="text-emerald-300 shrink-0"
+                        >
+                          <SocialBrandIcon
+                            platform={platform.key}
+                            className="w-4 h-4"
+                          />
+                        </span>
+                        <span className="text-[11px] font-bold text-emerald-300/75 shrink-0 w-16 truncate">
+                          {platform.label}
+                        </span>
+                        <input
+                          type="text"
+                          value={form.socials?.[platform.key] || ""}
+                          onChange={(e) =>
+                            setForm((p) => ({
+                              ...p,
+                              socials: {
+                                ...(p.socials || {}),
+                                [platform.key]: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={platform.placeholder}
+                          className="flex-1 min-w-0 bg-transparent text-xs text-emerald-50 placeholder:text-emerald-300/35 focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
                 <div className="flex justify-end">
                   <button
@@ -594,127 +929,223 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
               <div className="space-y-5">
                 <div>
                   <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-2">
-                    Workspace Theme
+                    Workspace Themes ({LEAFSTY_THEMES.length} Available)
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleThemeChange("dark")}
-                      className={`p-4 rounded-2xl border text-left transition cursor-pointer flex items-center gap-3 ${
-                        theme === "dark"
-                          ? "bg-emerald-500/20 border-emerald-400 text-white"
-                          : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80"
-                      }`}
-                    >
-                      <Moon className="w-5 h-5 text-emerald-400" />
-                      <div>
-                        <div className="text-sm font-extrabold">
-                          Midnight Forest
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {LEAFSTY_THEMES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handleThemeChange(t.id)}
+                        className={`p-3.5 rounded-2xl border text-left transition cursor-pointer flex items-center gap-3 ${
+                          theme === t.id
+                            ? "bg-emerald-500/20 border-emerald-400 text-white shadow-md"
+                            : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80 hover:border-emerald-400/40"
+                        }`}
+                      >
+                        <div
+                          className={`w-10 h-10 rounded-xl bg-gradient-to-br ${t.swatch} border border-white/15 shrink-0`}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold truncate">
+                            {t.name}
+                          </div>
+                          <div className="text-xs opacity-75 truncate">
+                            {t.desc}
+                          </div>
                         </div>
-                        <div className="text-xs opacity-75">Dark Mode</div>
-                      </div>
-                    </button>
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="text-sm font-extrabold text-white">
+                        Sleep Mode Curfew (10:00 PM – 4:00 AM)
+                      </div>
+                      <div className="text-xs text-emerald-300/70">
+                        Local UTC zone:{" "}
+                        <span className="font-mono text-emerald-200">
+                          {getLocalUtcLabel()}
+                        </span>
+                      </div>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => handleThemeChange("light")}
-                      className={`p-4 rounded-2xl border text-left transition cursor-pointer flex items-center gap-3 ${
-                        theme === "light"
-                          ? "bg-emerald-500/20 border-emerald-400 text-white"
-                          : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80"
+                      onClick={() =>
+                        updateSleepCurfew({ enabled: !sleepCurfew.enabled })
+                      }
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 ${
+                        sleepCurfew.enabled
+                          ? "bg-emerald-600 text-white"
+                          : "bg-[#061410] border border-emerald-500/25 text-emerald-300/75"
                       }`}
                     >
-                      <Sun className="w-5 h-5 text-amber-400" />
-                      <div>
-                        <div className="text-sm font-extrabold">
-                          Botanical Daylight
-                        </div>
-                        <div className="text-xs opacity-75">Light Mode</div>
-                      </div>
+                      {sleepCurfew.enabled ? "Enabled" : "Off"}
                     </button>
                   </div>
                 </div>
-                           <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
-               <div className="flex items-center justify-between gap-3">
-                 <div>
-                   <div className="text-sm font-extrabold text-white">
-                     Sleep Mode Curfew (10:00 PM – 4:00 AM)
-                   </div>
-                   <div className="text-xs text-emerald-300/70">
-                     Automatically locks Leafsty during bedtime in your local UTC zone:{" "}
-                     <span className="font-mono text-emerald-200">
-                       {getLocalUtcLabel()}
-                     </span>
-                   </div>
-                 </div>
-                 <button
-                   type="button"
-                   onClick={() =>
-                     updateSleepCurfew({ enabled: !sleepCurfew.enabled })
-                   }
-                   className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 ${
-                     sleepCurfew.enabled
-                       ? "bg-emerald-600 text-white"
-                       : "bg-[#061410] border border-emerald-500/25 text-emerald-300/75"
-                   }`}
-                 >
-                   {sleepCurfew.enabled ? "Enabled" : "Off"}
-                 </button>
-               </div>
-
-               {sleepCurfew.enabled && (
-                 <div className="grid grid-cols-2 gap-3 pt-1">
-                   <div>
-                     <label className="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1">
-                       Bedtime Start
-                     </label>
-                     <select
-                       value={sleepCurfew.startHour}
-                       onChange={(e) =>
-                         updateSleepCurfew({
-                           startHour: Number(e.target.value),
-                         })
-                       }
-                       className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-emerald-50"
-                     >
-                       {[20, 21, 22, 23, 0].map((h) => (
-                         <option key={h} value={h}>
-                           {h === 0
-                             ? "12:00 AM"
-                             : h > 12
-                             ? `${h - 12}:00 PM`
-                             : `${h}:00 AM`}
-                         </option>
-                       ))}
-                     </select>
-                   </div>
-
-                   <div>
-                     <label className="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1">
-                       Wake-Up Unlock
-                     </label>
-                     <select
-                       value={sleepCurfew.endHour}
-                       onChange={(e) =>
-                         updateSleepCurfew({
-                           endHour: Number(e.target.value),
-                         })
-                       }
-                       className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-emerald-50"
-                     >
-                       {[3, 4, 5, 6, 7, 8].map((h) => (
-                         <option key={h} value={h}>
-                           {`${h}:00 AM`}
-                         </option>
-                       ))}
-                     </select>
-                   </div>
-                 </div>
-               )}
-             </div>
-             </div>
+              </div>
             )}
-                       {activeTab === "account" && (
+            {activeTab === "voice" && (
+              <div className="space-y-5">
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm font-extrabold text-white">
+                        Microphone & Live Sound Waves
+                      </div>
+                      <div className="text-xs text-emerald-300/70">
+                        Speak to verify your input sensitivity in real time
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTestingMic((v) => !v)}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span>{testingMic ? "Stop Mic Test" : "Test Audio"}</span>
+                    </button>
+                  </div>
+
+                  <div className="h-16 px-4 rounded-xl bg-[#061410] border border-emerald-500/20 flex items-center justify-center gap-1.5">
+                    {micBars.map((height, idx) => (
+                      <div
+                        key={idx}
+                        style={{ height: `${height}%` }}
+                        className={`flex-1 rounded-full transition-all duration-75 ${
+                          testingMic ? "bg-emerald-400" : "bg-emerald-900/50"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  {micError && (
+                    <div className="text-xs text-red-400">{micError}</div>
+                  )}
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm font-extrabold text-white">
+                        Camera Video Test
+                      </div>
+                      <div className="text-xs text-emerald-300/70">
+                        Preview your webcam before joining a call
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTestingVideo((v) => !v)}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Video className="w-4 h-4" />
+                      <span>
+                        {testingVideo ? "Stop Camera" : "Test Video"}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="relative aspect-video w-full rounded-xl bg-[#061410] border border-emerald-500/20 overflow-hidden flex items-center justify-center">
+                    <video
+                      ref={videoPreviewRef}
+                      muted
+                      playsInline
+                      className={`w-full h-full object-cover scale-x-[-1] ${
+                        testingVideo ? "block" : "hidden"
+                      }`}
+                    />
+                    {!testingVideo && (
+                      <div className="flex flex-col items-center gap-1.5 text-xs text-emerald-300/60">
+                        <Video className="w-6 h-6 text-emerald-400/50" />
+                        <span>Click &ldquo;Test Video&rdquo; to preview camera</span>
+                      </div>
+                    )}
+                  </div>
+                  {videoError && (
+                    <div className="text-xs text-red-400">{videoError}</div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === "notifications" && (
+              <div className="space-y-3">
+                {[
+                  {
+                    key: "dndMuteAll",
+                    title: "Mute All Sounds & Popups in Do Not Disturb",
+                    desc: "Silence incoming DM chimes and desktop banners when your status is Do Not Disturb",
+                  },
+                  {
+                    key: "soundEffects",
+                    title: "Notification Sound Effects",
+                    desc: "Play Leafsty chime when receiving new DMs or mentions",
+                  },
+                  {
+                    key: "desktopNotifications",
+                    title: "Desktop Push Notifications",
+                    desc: "Show browser notifications with sender display name & avatar when tabbed out",
+                  },
+                  {
+                    key: "showMessagePreview",
+                    title: "Show Message Content in Notifications",
+                    desc: "Include message text preview inside notifications instead of only sender name",
+                  },
+                  {
+                    key: "dmNotifications",
+                    title: "Direct Message Alerts",
+                    desc: "Notify for all incoming private direct messages",
+                  },
+                  {
+                    key: "serverNotifications",
+                    title: "Server Channel Alerts",
+                    desc: "Notify for new messages in your joined servers",
+                  },
+                ].map((item) => {
+                  const enabled = Boolean((prefs as any)[item.key]);
+                  return (
+                    <div
+                      key={item.key}
+                      className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-4"
+                    >
+                      <div>
+                        <div className="text-sm font-extrabold text-white">
+                          {item.title}
+                        </div>
+                        <div className="text-xs text-emerald-300/70">
+                          {item.desc}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = { ...prefs, [item.key]: !enabled };
+                          setPrefs(next);
+                          try {
+                            localStorage.setItem(
+                              "leafsty_prefs",
+                              JSON.stringify(next)
+                            );
+                          } catch {}
+                        }}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 ${
+                          enabled
+                            ? "bg-emerald-600 text-white"
+                            : "bg-[#061410] border border-emerald-500/25 text-emerald-300/75"
+                        }`}
+                      >
+                        {enabled ? "On" : "Off"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {activeTab === "account" && (
               <div className="space-y-5">
                 <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between">
                   <div>
@@ -769,189 +1200,10 @@ const updateSleepCurfew = (patch: Partial<{ enabled: boolean; startHour: number;
                     {pwStatus.loading ? "Updating..." : "Update Password"}
                   </button>
                 </form>
-
-                {(userId === "leafygreen" || userId === "jomkos") && (
-                  <>
-                    {adminNotice && (
-                      <div
-                        className={`px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                          adminNotice.type === "success"
-                            ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
-                            : "bg-red-500/20 border-red-400/40 text-red-200"
-                        }`}
-                      >
-                        {adminNotice.type === "success" && (
-                          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                        )}
-                        <span>{adminNotice.text}</span>
-                      </div>
-                    )}
-
-                    <div className="p-4 rounded-2xl bg-red-950/30 border border-red-500/30 space-y-2.5">
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-red-300">
-                        Admin: Delete Duplicate / Old User Account
-                      </div>
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const input = e.currentTarget.elements.namedItem(
-                            "delUser"
-                          ) as HTMLInputElement;
-                          const target = input?.value?.trim();
-                          if (!target) return;
-                          const res = await fetch("/api/admin/delete-user", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              requesterId: userId,
-                              targetUserId: target,
-                            }),
-                          });
-                          const data = await res.json().catch(() => ({}));
-                          setAdminNotice({
-                            type: res.ok ? "success" : "error",
-                            text: res.ok
-                              ? `Deleted @${data.deleted} from Leafsty.`
-                              : data?.error || "Could not delete user.",
-                          });
-                          if (res.ok && input) input.value = "";
-                          setTimeout(() => setAdminNotice(null), 3500);
-                        }}
-                        className="flex gap-2"
-                      >
-                        <input
-                          name="delUser"
-                          type="text"
-                          placeholder="Enter user ID to delete (e.g. gabykj13gmailcom)"
-                          className="flex-1 px-3 py-2 rounded-xl bg-[#061410] border border-red-500/30 text-xs text-red-100 placeholder:text-red-300/40 focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer"
-                        >
-                          Delete User
-                        </button>
-                      </form>
-                    </div>
-                    <div className="p-4 rounded-2xl bg-emerald-950/35 border border-emerald-500/30 space-y-3">
-                      <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
-                        Admin: Assign Profile Badges
-                      </div>
-                      <form
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const formEl = e.currentTarget;
-                          const target = (
-                            formEl.elements.namedItem(
-                              "badgeUser"
-                            ) as HTMLInputElement
-                          )?.value
-                            ?.trim()
-                            .toLowerCase()
-                            .replace(/^@/, "");
-                          if (!target) return;
-
-                          const checked = Array.from(
-                            formEl.querySelectorAll<HTMLInputElement>(
-                              'input[name="badgePick"]:checked'
-                            )
-                          ).map((el) => el.value);
-
-                          const res = await fetch("/api/profile", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              userId: target,
-                              updates: { badges: checked },
-                            }),
-                          });
-                          const data = await res.json().catch(() => ({}));
-
-                          if (res.ok) {
-                            setAdminNotice({
-                              type: "success",
-                              text: `Saved! Badges updated for @${target}.`,
-                            });
-                            if (target === userId) {
-                              try {
-                                const cur = JSON.parse(
-                                  localStorage.getItem("leafsty_user") || "{}"
-                                );
-                                localStorage.setItem(
-                                  "leafsty_user",
-                                  JSON.stringify({ ...cur, badges: checked })
-                                );
-                              } catch {}
-                            }
-                          } else {
-                            setAdminNotice({
-                              type: "error",
-                              text: data?.error || "Failed to update badges.",
-                            });
-                          }
-                          setTimeout(() => setAdminNotice(null), 3500);
-                        }}
-                        className="space-y-2.5"
-                      >
-                        <input
-                          name="badgeUser"
-                          type="text"
-                          defaultValue={userId}
-                          placeholder="Target user ID (e.g. leafygreen, jomkos)"
-                          className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/30 text-xs text-emerald-50 focus:outline-none"
-                        />
-                        <div className="flex flex-wrap gap-2">
-                          {[
-                            { id: "founder", label: "🌿 Founder" },
-                            { id: "staff", label: "🛡️ Leafsty Staff" },
-                            { id: "vip", label: "👑 VIP" },
-                            { id: "og", label: "⚡ Early Supporter" },
-                            { id: "bug_hunter", label: "🐛 Bug Hunter" },
-                            { id: "verified", label: "✅ Verified" },
-                            { id: "dev", label: "💻 Developer" },
-                          ].map((b) => (
-                            <label
-                              key={b.id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#061410] border border-emerald-500/25 text-[11px] font-bold text-emerald-100 cursor-pointer"
-                            >
-                              <input
-                                type="checkbox"
-                                name="badgePick"
-                                value={b.id}
-                                className="accent-emerald-500"
-                              />
-                              <span>{b.label}</span>
-                            </label>
-                          ))}
-                        </div>
-                        <button
-                          type="submit"
-                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
-                        >
-                          Save Badges
-                        </button>
-                      </form>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            {activeTab === "voice" && (
-              <div className="space-y-4">
-                <button
-                  type="button"
-                  onClick={() => setTestingMic((v) => !v)}
-                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Volume2 className="w-4 h-4" />
-                  <span>{testingMic ? "Stop Mic Test" : "Test Microphone"}</span>
-                </button>
               </div>
             )}
 
             {(activeTab === "privacy" ||
-              activeTab === "notifications" ||
               activeTab === "keybinds" ||
               activeTab === "developer") && (
               <div className="space-y-3 text-xs text-emerald-200/80">
