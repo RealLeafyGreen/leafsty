@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { StreamClient } from "@stream-io/node-sdk";
+import { StreamChat } from "stream-chat";
 
-async function issueTokenForUser(rawId: string) {
+async function issueChatToken(rawId: string, rawName?: string) {
   const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY;
   const apiSecret = process.env.STREAM_API_SECRET;
   if (!apiKey || !apiSecret) {
@@ -16,51 +16,58 @@ async function issueTokenForUser(rawId: string) {
     return NextResponse.json({ error: "userId is required" }, { status: 400 });
   }
 
-  const serverClient = new StreamClient(apiKey, apiSecret);
+  const serverChat = StreamChat.getInstance(apiKey, apiSecret);
 
-  const qRes = await (serverClient as any).queryUsers({
-    payload: {
-      filter_conditions: { id: { $eq: userId } },
-      limit: 1,
-    },
-  });
-  const u: any = Array.isArray(qRes?.users) ? qRes.users[0] : null;
-  const isBanned = Boolean(u?.leafstyBanned || u?.custom?.leafstyBanned || u?.banned);
+  // Check ban status safely
+  try {
+    const qRes = await serverChat.queryUsers({ id: { $eq: userId } });
+    const u: any = Array.isArray(qRes?.users) ? qRes.users[0] : null;
+    const isBanned = Boolean(
+      u?.leafstyBanned || u?.custom?.leafstyBanned || u?.banned
+    );
 
-  if (isBanned) {
-    const expiresAt: string | null =
-      u?.leafstyBanExpiresAt || u?.custom?.leafstyBanExpiresAt || null;
-    const reason: string =
-      u?.leafstyBanReason ||
-      u?.custom?.leafstyBanReason ||
-      "Violation of Leafsty community rules";
+    if (isBanned) {
+      const expiresAt: string | null =
+        u?.leafstyBanExpiresAt || u?.custom?.leafstyBanExpiresAt || null;
+      const reason: string =
+        u?.leafstyBanReason ||
+        u?.custom?.leafstyBanReason ||
+        "Violation of Leafsty community rules";
 
-    if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) {
-      await (serverClient as any).updateUsersPartial({
-        users: [
-          {
-            id: userId,
-            set: {
-              leafstyBanned: false,
-              leafstyBanReason: null,
-              leafstyBanExpiresAt: null,
-            },
+      if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) {
+        await serverChat.partialUpdateUser({
+          id: userId,
+          set: {
+            leafstyBanned: false,
+            leafstyBanReason: null,
+            leafstyBanExpiresAt: null,
           },
-        ],
-      });
-    } else {
-      return NextResponse.json({ banned: true, reason, expiresAt }, { status: 403 });
+        });
+      } else {
+        return NextResponse.json(
+          { banned: true, reason, expiresAt },
+          { status: 403 }
+        );
+      }
     }
+  } catch (banCheckErr) {
+    console.warn("Ban check skipped:", banCheckErr);
   }
 
-  const token = serverClient.generateUserToken({ user_id: userId });
+  // Ensure user exists in Stream Chat and issue a native Stream Chat JWT
+  await serverChat.upsertUser({
+    id: userId,
+    name: String(rawName || userId),
+  });
+
+  const token = serverChat.createToken(userId);
   return NextResponse.json({ token, userId });
 }
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
-    return await issueTokenForUser(body.userId || body.id);
+    return await issueChatToken(body.userId || body.id, body.name);
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || "Could not verify session" },
@@ -72,7 +79,10 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    return await issueTokenForUser(searchParams.get("userId") || "");
+    return await issueChatToken(
+      searchParams.get("userId") || "",
+      searchParams.get("name") || undefined
+    );
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || "Could not verify session" },

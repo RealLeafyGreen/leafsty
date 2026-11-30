@@ -173,12 +173,12 @@ function ConnectedWorkspace({
     const connect = async () => {
       try {
         // 1. Fetch the JWT token string FIRST before touching StreamChat
-        const jwtToken = await fetchUserToken();
+               const jwtToken = await fetchUserToken();
         if (cancelled || !jwtToken || jwtToken === "offline-token") return;
 
-        // 2. Create client and pass the resolved string token directly
         chatClient = new StreamChat(apiKey);
         await chatClient.connectUser(userData, jwtToken);
+
 
         if (!cancelled) {
           setConnectError(null);
