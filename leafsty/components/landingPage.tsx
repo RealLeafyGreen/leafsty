@@ -124,7 +124,7 @@ export default function LandingPage({
           <div className="flex items-center gap-3">
             {!logoError ? (
               <img
-                src="/logo-hover.png"
+                src="/logoEyes.png"
                 alt="Leafsty"
                 onError={() => setLogoError(true)}
                 className="w-8 h-8 object-contain"
