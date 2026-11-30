@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
-import TypingIndicator from "./MessageList/TypingIndicator";
 import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import ServerList from "./ServerList";
@@ -19,10 +18,6 @@ import LeafstyCallStage from "./LeafstyCallStage";
 import LeafstyTerminal from "./LeafstyTerminal";
 import IncomingCallBanner, { IncomingCallAlert } from "./IncomingCallBanner";
 import { useDiscordContext } from "../types/DiscordContext";
-import YouTubeEmbedCard, {
-  extractYouTubeId,
-  extractYouTubeUrl,
-} from "./YouTubeEmbedCard";
 import {
   AtSign,
   Hash,
@@ -52,7 +47,7 @@ export default function MyChat() {
   const [showMembers, setShowMembers] = useState(true);
   const [showTerminal, setShowTerminal] = useState(false);
   const [localMessages, setLocalMessages] = useState<any[]>([]);
-    const [loadingOlder, setLoadingOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
   const [activeCall, setActiveCall] = useState<{
@@ -68,12 +63,10 @@ export default function MyChat() {
     msg: any;
   } | null>(null);
   const [profileUser, setProfileUser] = useState<LeafstyProfileUser | null>(null);
- const [showSettings, setShowSettings] = useState(false);
-const [showNews, setShowNews] = useState(false);
-const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-const [showCreateServerModal, setShowCreateServerModal] = useState(false);
-const ytId = extractYouTubeId(displayText);
-const ytUrl = extractYouTubeUrl(displayText) || undefined;
+  const [showSettings, setShowSettings] = useState(false);
+  const [showNews, setShowNews] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [showCreateServerModal, setShowCreateServerModal] = useState(false);
 
   useEffect(() => {
     if (!activeChannel || !client?.userID) return;
@@ -84,10 +77,7 @@ const ytUrl = extractYouTubeUrl(displayText) || undefined;
       }
     };
 
-    // Mark read immediately upon opening the channel
     markCurrentRead();
-
-    // Also mark read if a new message arrives while viewing this channel
     const sub = activeChannel.on?.("message.new", markCurrentRead);
 
     return () => {
@@ -95,33 +85,31 @@ const ytUrl = extractYouTubeUrl(displayText) || undefined;
     };
   }, [activeChannel, client?.userID]);
 
+  useEffect(() => {
+    const openModal = () => setShowCreateServerModal(true);
+    const closeModal = () => setShowCreateServerModal(false);
+    window.addEventListener("leafsty:open-create-server", openModal);
+    window.addEventListener("leafsty:close-create-server", closeModal);
+    return () => {
+      window.removeEventListener("leafsty:open-create-server", openModal);
+      window.removeEventListener("leafsty:close-create-server", closeModal);
+    };
+  }, []);
 
-useEffect(() => {
-  const openModal = () => setShowCreateServerModal(true);
-  const closeModal = () => setShowCreateServerModal(false);
-  window.addEventListener("leafsty:open-create-server", openModal);
-  window.addEventListener("leafsty:close-create-server", closeModal);
-  return () => {
-    window.removeEventListener("leafsty:open-create-server", openModal);
-    window.removeEventListener("leafsty:close-create-server", closeModal);
-  };
-}, []);
-
-
-useEffect(() => {
-  if (activeChannel?.id) setMobileSidebarOpen(false);
-}, [activeChannel?.id]);
+  useEffect(() => {
+    if (activeChannel?.id) setMobileSidebarOpen(false);
+  }, [activeChannel?.id]);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
-
   const currentUserId = String(client?.user?.id || client?.userID || "");
 
   useEffect(() => {
     const syncTheme = () => {
       try {
         const saved = localStorage.getItem("leafsty_theme");
-        const resolved = saved === "light" || saved === "dark" ? saved : "dark";
-        document.documentElement.setAttribute("data-theme", resolved);
+        if (saved) {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
       } catch {}
     };
     syncTheme();
@@ -147,7 +135,7 @@ useEffect(() => {
       const u: any = client?.user || {};
       setProfileUser({
         id: currentUserId,
-        name: u.name || currentUserId,
+        name: u.displayName || u.name || currentUserId,
         image: u.image,
         statusText: u.status || "Encrypted · Online",
         aboutMe: u.bio || "",
@@ -169,39 +157,38 @@ useEffect(() => {
   }, [client, currentUserId]);
 
   const loadOlderMessages = async () => {
-  if (!activeChannel || loadingOlder || localMessages.length === 0) return;
-  const oldest = localMessages.find(
-    (m) => m?.id && !String(m.id).startsWith("temp-")
-  );
-  if (!oldest?.id) return;
+    if (!activeChannel || loadingOlder || localMessages.length === 0) return;
+    const oldest = localMessages.find(
+      (m) => m?.id && !String(m.id).startsWith("temp-")
+    );
+    if (!oldest?.id) return;
 
-  setLoadingOlder(true);
-  try {
-    const res = await activeChannel.query?.({
-      messages: { limit: 100, id_lt: String(oldest.id) },
-    });
-    const older: any[] = Array.isArray(res?.messages) ? res.messages : [];
-    if (older.length < 100) setHasMoreHistory(false);
-
-    if (older.length > 0) {
-      setLocalMessages((prev) => {
-        const map = new Map<string, any>();
-        for (const m of older) if (m?.id) map.set(String(m.id), m);
-        for (const m of prev) if (m?.id) map.set(String(m.id), m);
-        return Array.from(map.values()).sort((a, b) => {
-          const ta = new Date(a?.created_at || a?.createdAt || 0).getTime();
-          const tb = new Date(b?.created_at || b?.createdAt || 0).getTime();
-          return ta - tb;
-        });
+    setLoadingOlder(true);
+    try {
+      const res = await activeChannel.query?.({
+        messages: { limit: 100, id_lt: String(oldest.id) },
       });
-    }
-  } catch {
-    setHasMoreHistory(false);
-  } finally {
-    setLoadingOlder(false);
-  }
-};
+      const older: any[] = Array.isArray(res?.messages) ? res.messages : [];
+      if (older.length < 100) setHasMoreHistory(false);
 
+      if (older.length > 0) {
+        setLocalMessages((prev) => {
+          const map = new Map<string, any>();
+          for (const m of older) if (m?.id) map.set(String(m.id), m);
+          for (const m of prev) if (m?.id) map.set(String(m.id), m);
+          return Array.from(map.values()).sort((a, b) => {
+            const ta = new Date(a?.created_at || a?.createdAt || 0).getTime();
+            const tb = new Date(b?.created_at || b?.createdAt || 0).getTime();
+            return ta - tb;
+          });
+        });
+      }
+    } catch {
+      setHasMoreHistory(false);
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
   useEffect(() => {
     setReplyTo(null);
     setSearchQuery("");
@@ -216,7 +203,7 @@ useEffect(() => {
 
     let cancelled = false;
 
-        const mergeMessages = (incoming: any[]) => {
+    const mergeMessages = (incoming: any[]) => {
       if (!Array.isArray(incoming) || incoming.length === 0) return;
       setLocalMessages((prev) => {
         const map = new Map<string, any>();
@@ -225,7 +212,6 @@ useEffect(() => {
         }
         for (const m of incoming) {
           if (!m?.id) continue;
-          // Remove any matching optimistic temp- message when the real message arrives
           if (!String(m.id).startsWith("temp-")) {
             for (const [k, existing] of map.entries()) {
               if (
@@ -247,30 +233,26 @@ useEffect(() => {
       });
     };
 
-
-    if (!activeChannel) return;
-
     setLocalMessages([...(activeChannel?.state?.messages || [])]);
 
-  const markActiveRead = () => {
-   if (
-     typeof document !== "undefined" &&
-     document.visibilityState === "visible" &&
-     activeChannel
-   ) {
-     activeChannel.markRead?.().catch(() => {});
-     activeChannel
-       .sendEvent?.({
-         type: "leafsty_read" as any,
-         last_read_at: new Date().toISOString(),
-       })
-       .catch(() => {});
-   }
- };
+    const markActiveRead = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible" &&
+        activeChannel
+      ) {
+        activeChannel.markRead?.().catch(() => {});
+        activeChannel
+          .sendEvent?.({
+            type: "leafsty_read" as any,
+            last_read_at: new Date().toISOString(),
+          })
+          .catch(() => {});
+      }
+    };
 
-       (async () => {
+    (async () => {
       try {
-        // 1. Always query/watch client channel first so member-based DMs resolve their real channel.id & messages
         const clientRes = await activeChannel.query?.({
           state: true,
           watch: true,
@@ -287,14 +269,13 @@ useEffect(() => {
       } catch {
         try {
           await activeChannel.watch?.({ messages: { limit: 100 } });
-                  if (!cancelled) {
+          if (!cancelled) {
             mergeMessages(activeChannel?.state?.messages || []);
             markActiveRead();
           }
         } catch {}
       }
     })();
-
 
     const syncFromChannel = (event?: any) => {
       const stateMsgs = Array.isArray(activeChannel?.state?.messages)
@@ -347,7 +328,7 @@ useEffect(() => {
     const handleTypingStart = (e: any) => {
       const uid = String(e?.user?.id || "");
       if (!uid || uid === currentUserId) return;
-      const uname = e?.user?.name || uid;
+      const uname = e?.user?.displayName || e?.user?.name || uid;
       setTypingUsers((prev) => ({ ...prev, [uid]: uname }));
     };
 
@@ -372,7 +353,7 @@ useEffect(() => {
       return false;
     };
 
-        const handleClientEvent = (e: any) => {
+    const handleClientEvent = (e: any) => {
       if (!matchesActiveChannel(e)) return;
       if (e?.type === "message.new" || e?.type === "message.updated") {
         syncFromChannel(e);
@@ -395,7 +376,6 @@ useEffect(() => {
         window.dispatchEvent(new Event("leafsty:read-updated"));
       }
     };
-
 
     activeChannel?.watch?.({ state: true }).then(() => {
       if (!cancelled) syncFromChannel();
@@ -425,9 +405,7 @@ useEffect(() => {
     };
   }, [activeChannel?.cid, activeChannel?.id, client, currentUserId]);
 
-
-
-    const lastSwitchedChannelRef = useRef<string>("");
+  const lastSwitchedChannelRef = useRef<string>("");
 
   useEffect(() => {
     const cid = String(activeChannel?.cid || activeChannel?.id || "");
@@ -451,7 +429,6 @@ useEffect(() => {
       return () => clearTimeout(t);
     }
   }, [localMessages.length, activeChannel?.cid, activeChannel?.id]);
-
   const handleOpenDmWithUser = async (target: ContextTargetUser) => {
     if (!client || !target?.id || target.id === currentUserId) return;
     const sorted = [currentUserId, target.id].sort();
@@ -478,7 +455,7 @@ useEffect(() => {
     }).catch(() => {});
   };
 
-   const handleSaveProfile = async (updated: any) => {
+  const handleSaveProfile = async (updated: any) => {
     if (!client || !currentUserId) return;
     const normalized = {
       ...updated,
@@ -517,23 +494,46 @@ useEffect(() => {
     }
   };
 
+  const isDm = useMemo(() => {
+    if (!activeChannel) return false;
+    const chId = String(activeChannel.id || "");
+    if (chId.startsWith("dm-") || activeChannel.type === "dm") return true;
+    if (
+      activeServer?.id ||
+      activeChannel.data?.serverId ||
+      activeChannel.data?.server ||
+      activeChannel.data?.guildId ||
+      chId.startsWith("server-") ||
+      chId.startsWith("channel-")
+    ) {
+      return false;
+    }
+    const membersCount = Object.keys(activeChannel.state?.members || {}).length;
+    return !activeChannel.data?.name && membersCount <= 2;
+  }, [activeChannel, activeServer]);
+
   const { channelTitle, peerImage } = useMemo(() => {
     if (!activeChannel) return { channelTitle: "", peerImage: undefined };
     const membersObj = activeChannel.state?.members || {};
     const other: any = Object.values(membersObj).find(
       (m: any) => String(m?.user?.id || m?.user_id) !== currentUserId
     );
-    const title =
-      activeChannel.data?.name ||
+    const otherName =
+      other?.user?.displayName ||
       other?.user?.name ||
       other?.user_id ||
-      activeChannel.id ||
-      "Encrypted Chat";
+      "";
+    const title = isDm
+      ? otherName ||
+        activeChannel.data?.name ||
+        activeChannel.id ||
+        "Direct Message"
+      : activeChannel.data?.name || activeChannel.id || "general";
     return {
       channelTitle: title,
-      peerImage: other?.user?.image,
+      peerImage: isDm ? other?.user?.image : undefined,
     };
-  }, [activeChannel, currentUserId]);
+  }, [activeChannel, currentUserId, isDm]);
 
   const membersList = useMemo(() => {
     if (!activeChannel?.state?.members) return [];
@@ -548,13 +548,7 @@ useEffect(() => {
     );
   }, [localMessages, searchQuery]);
 
-
-  const isDm =
-    !activeServer?.id &&
-    !activeChannel?.data?.serverId &&
-    !activeChannel?.data?.server;
-
-    const startOrToggleCall = (withVideo: boolean) => {
+  const startOrToggleCall = (withVideo: boolean) => {
     setActiveCall((prev: any) => {
       const next =
         prev && Boolean(prev.startWithVideo) === withVideo
@@ -562,7 +556,10 @@ useEffect(() => {
           : { startWithVideo: withVideo };
 
       if (next && activeChannel?.id) {
-        const callerName = (client?.user as any)?.name || currentUserId;
+        const callerName =
+          (client?.user as any)?.displayName ||
+          (client?.user as any)?.name ||
+          currentUserId;
         const roomLabel = channelTitle || String(activeChannel.id);
 
         fetch("/api/messages", {
@@ -603,7 +600,6 @@ useEffect(() => {
     });
   };
 
-
   return (
     <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
       {mobileSidebarOpen && (
@@ -613,7 +609,7 @@ useEffect(() => {
         />
       )}
 
-                <div
+      <div
         className={`flex h-full max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:transition-transform max-md:duration-200 ${
           mobileSidebarOpen || !activeChannel
             ? "max-md:translate-x-0"
@@ -625,7 +621,7 @@ useEffect(() => {
       </div>
 
       <main className="flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
-                {!activeChannel ? (
+        {!activeChannel ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0a1d17]">
             <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-4">
               L
@@ -652,7 +648,7 @@ useEffect(() => {
         ) : (
           <>
             <header className="h-14 px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileSidebarOpen(true)}
@@ -661,11 +657,30 @@ useEffect(() => {
                 >
                   <Menu className="w-5 h-5" />
                 </button>
+                {isDm ? (
+                  peerImage ? (
+                    <img
+                      src={peerImage}
+                      alt={channelTitle}
+                      className="w-7 h-7 rounded-full object-cover shrink-0 border border-emerald-500/30"
+                    />
+                  ) : (
+                    <AtSign className="w-5 h-5 text-emerald-400 shrink-0" />
+                  )
+                ) : (
+                  <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
+                )}
+                <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate">
+                  {channelTitle}
+                </h2>
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>E2EE</span>
+                </span>
                 <InstallAppButton />
-</div>
-
-              <div className="flex items-center gap-2">
-                               <button
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
                   type="button"
                   onClick={() => startOrToggleCall(false)}
                   title="Voice Call"
@@ -713,18 +728,18 @@ useEffect(() => {
                 >
                   <Terminal className="w-4 h-4" />
                 </button>
-                             <button
-               type="button"
-               onClick={() => setShowNews(true)}
-               title="Leafsty Global News"
-               className={`p-2 rounded-lg transition cursor-pointer ${
-                 showNews
-                   ? "bg-emerald-500/20 text-emerald-200"
-                   : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
-               }`}
-             >
-               <Newspaper className="w-4 h-4" />
-             </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNews(true)}
+                  title="Leafsty Global News"
+                  className={`p-2 rounded-lg transition cursor-pointer ${
+                    showNews
+                      ? "bg-emerald-500/20 text-emerald-200"
+                      : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+                  }`}
+                >
+                  <Newspaper className="w-4 h-4" />
+                </button>
 
                 <div className="relative hidden md:block w-44">
                   <Search className="w-3.5 h-3.5 text-emerald-400/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -760,6 +775,7 @@ useEffect(() => {
                 onLeave={() => setActiveCall(null)}
               />
             )}
+
             <div className="flex-1 flex min-h-0">
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
                 <Channel channel={activeChannel}>
@@ -787,7 +803,8 @@ useEffect(() => {
                           </span>
                         </p>
                       </div>
-                                            {hasMoreHistory && localMessages.length >= 100 && (
+
+                      {hasMoreHistory && localMessages.length >= 100 && (
                         <div className="flex justify-center pb-2">
                           <button
                             type="button"
@@ -832,14 +849,6 @@ useEffect(() => {
                         </div>
                       ))}
 
-                      {displayText && (
-  <div className="whitespace-pre-wrap break-words text-sm text-emerald-50">
-    {displayText}
-  </div>
-)}
-
-{ytId && <YouTubeEmbedCard videoId={ytId} originalUrl={ytUrl} />}
-
                       <div ref={bottomRef} />
                     </div>
 
@@ -868,7 +877,7 @@ useEffect(() => {
                   </div>
                 </Channel>
               </div>
-{showMembers && (
+              {showMembers && (
                 <aside className="w-60 h-full border-l border-emerald-500/15 bg-[#081914] p-3 overflow-y-auto shrink-0 hidden lg:block">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/70 mb-3 px-1">
                     Room Members — {membersList.length}
@@ -877,7 +886,8 @@ useEffect(() => {
                     {membersList.map((member: any, idx: number) => {
                       const mUser = member?.user || {};
                       const mId = String(mUser.id || member?.user_id || "");
-                      const mName = mUser.name || member?.user_id || "Member";
+                      const mName =
+                        mUser.displayName || mUser.name || member?.user_id || "Member";
                       const mImg = mUser.image || "";
 
                       return (
@@ -949,26 +959,29 @@ useEffect(() => {
       {typeof document !== "undefined" &&
         createPortal(
           <>
-             <SleepCurfewOverlay />
-          <IncomingCallBanner
-  currentUserId={currentUserId}
-  activeCallChannelId={activeCall ? String(activeChannel?.id || "") : null}
-  onAccept={async (alert: IncomingCallAlert) => {
-    if (client && alert.channelId) {
-      const targetCh = client.channel(
-        alert.channelType || "messaging",
-        alert.channelId
-      );
-      await targetCh.watch?.().catch(() => {});
-      discordCtx?.setActiveChannel?.(targetCh);
-    }
-    setActiveCall({ startWithVideo: alert.withVideo });
-  }}
-/>
-{showCreateServerModal && (
-  <CreateServerForm onClose={() => setShowCreateServerModal(false)} />
-)}
-
+            <SleepCurfewOverlay />
+            <IncomingCallBanner
+              currentUserId={currentUserId}
+              activeCallChannelId={
+                activeCall ? String(activeChannel?.id || "") : null
+              }
+              onAccept={async (alert: IncomingCallAlert) => {
+                if (client && alert.channelId) {
+                  const targetCh = client.channel(
+                    alert.channelType || "messaging",
+                    alert.channelId
+                  );
+                  await targetCh.watch?.().catch(() => {});
+                  discordCtx?.setActiveChannel?.(targetCh);
+                }
+                setActiveCall({ startWithVideo: alert.withVideo });
+              }}
+            />
+            {showCreateServerModal && (
+              <CreateServerForm
+                onClose={() => setShowCreateServerModal(false)}
+              />
+            )}
 
             <UserContextMenu
               user={targetUserMenu?.user || null}
@@ -988,7 +1001,7 @@ useEffect(() => {
 
             {profileUser && (
               <div
-                className="fixed inset-0 z- bg-black/60 flex items-center justify-center p-4"
+                className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
                 onClick={() => setProfileUser(null)}
               >
                 <div onClick={(e) => e.stopPropagation()}>
@@ -1035,17 +1048,17 @@ useEffect(() => {
               onSave={handleSaveProfile}
             />
 
-             <LeafstyNewsModal
-           isOpen={showNews}
-           onClose={() => setShowNews(false)}
-           currentUserId={currentUserId}
-         />
+            <LeafstyNewsModal
+              isOpen={showNews}
+              onClose={() => setShowNews(false)}
+              currentUserId={currentUserId}
+            />
 
             {msgMenu && (
               <div
                 style={{ top: msgMenu.y, left: msgMenu.x }}
                 onClick={(e) => e.stopPropagation()}
-                className="fixed z- w-48 rounded-xl bg-[#061410] border border-emerald-500/30 shadow-2xl py-1.5 text-xs text-emerald-50 select-none"
+                className="fixed z-50 w-48 rounded-xl bg-[#061410] border border-emerald-500/30 shadow-2xl py-1.5 text-xs text-emerald-50 select-none"
               >
                 <button
                   type="button"
@@ -1090,7 +1103,7 @@ useEffect(() => {
                 >
                   View Profile Card
                 </button>
-                {String(msgMenu.msg.user?.id) === currentUserId && (
+                             {String(msgMenu.msg.user?.id) === currentUserId && (
                   <button
                     type="button"
                     onClick={async () => {
