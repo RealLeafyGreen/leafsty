@@ -98,35 +98,6 @@ function ConnectedWorkspace({
   const [client, setClient] = useState<StreamChat | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [banDetails, setBanDetails] = useState<BanDetails | null>(null);
-  useEffect(() => {
-    if (!apiKey) return;
-    let cancelled = false;
-    const chatClient = new StreamChat(apiKey);
-
-    const connect = async () => {
-      try {
-        await chatClient.connectUser(userData, tokenProvider);
-        if (!cancelled) {
-          setConnectError(null);
-          setClient(chatClient);
-        } else {
-          await chatClient.disconnectUser().catch(() => {});
-        }
-      } catch (err: any) {
-        if (!cancelled && err?.message !== "BANNED") {
-          setConnectError(err?.message || "Could not connect to Leafsty.");
-        }
-      }
-    };
-
-    connect();
-
-    return () => {
-      cancelled = true;
-      setClient(null);
-      chatClient.disconnectUser().catch(() => {});
-    };
-  }, [apiKey, normalizedUserId, userData, tokenProvider]);
 
   const normalizedUserId = currentUser.id.trim().toLowerCase();
 
@@ -198,21 +169,16 @@ function ConnectedWorkspace({
   useEffect(() => {
     if (!apiKey) return;
     let cancelled = false;
-    const chatClient = StreamChat.getInstance(apiKey);
+    const chatClient = new StreamChat(apiKey);
 
     const connect = async () => {
       try {
-        // If already connected as a different user, disconnect first
-        if (chatClient.userID && chatClient.userID !== currentUser.id) {
-          await chatClient.disconnectUser();
-        }
-        // Only call connectUser if not already connected with a valid token
-        if (!chatClient.userID || !chatClient.tokenManager?.token) {
-          await chatClient.connectUser(userData, tokenProvider);
-        }
+        await chatClient.connectUser(userData, tokenProvider);
         if (!cancelled) {
           setConnectError(null);
           setClient(chatClient);
+        } else {
+          await chatClient.disconnectUser().catch(() => {});
         }
       } catch (err: any) {
         if (!cancelled && err?.message !== "BANNED") {
@@ -226,8 +192,9 @@ function ConnectedWorkspace({
     return () => {
       cancelled = true;
       setClient(null);
+      chatClient.disconnectUser().catch(() => {});
     };
-  }, [apiKey, currentUser.id, userData, tokenProvider]);
+  }, [apiKey, normalizedUserId, userData, tokenProvider]);
 
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
