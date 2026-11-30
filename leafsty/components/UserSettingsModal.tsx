@@ -1246,8 +1246,7 @@ export default function UserSettingsModal({
       setAuthError("Google Client ID is not configured.");
       return;
     }
-
-    const redirectUri = `${window.location.origin}/google-callback`;
+    
     const oauthUrl = new URL("https://accounts.google.com");
     oauthUrl.searchParams.set("client_id", cleanClientId);
     oauthUrl.searchParams.set("redirect_uri", redirectUri);
