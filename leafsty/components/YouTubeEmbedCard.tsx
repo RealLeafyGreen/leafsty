@@ -30,22 +30,22 @@ export default function YouTubeEmbedCard({
   const [playing, setPlaying] = useState(false);
   const [meta, setMeta] = useState<{ title?: string; author?: string }>({});
   const [thumbUrl, setThumbUrl] = useState(
-    `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`
+    `https://ytimg.com{videoId}/maxresdefault.jpg`
   );
 
   const watchUrl =
-    originalUrl || `https://www.youtube.com/watch?v=${videoId}`;
+    originalUrl || `https://youtube.com{videoId}`;
 
   useEffect(() => {
     setPlaying(false);
-    setThumbUrl(`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`);
+    setThumbUrl(`https://ytimg.com{videoId}/maxresdefault.jpg`);
 
     let active = true;
-    fetch(
-      `https://www.youtube.com/oembed?url=${encodeURIComponent(
-        `https://www.youtube.com/watch?v=${videoId}`
-      )}&format=json`
-    )
+    const oembedEndpoint =
+      "https://youtube.com" +
+      encodeURIComponent(`https://youtube.com{videoId}`);
+
+    fetch(oembedEndpoint)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data) return;
@@ -63,7 +63,6 @@ export default function YouTubeEmbedCard({
 
   return (
     <div className="mt-2 max-w-[420px] w-full rounded-2xl overflow-hidden bg-[#061410] border border-emerald-500/25 border-l-4 border-l-emerald-500 shadow-lg">
-      {/* Header Metadata */}
       <div className="px-3.5 pt-2.5 pb-2">
         <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-emerald-400/80 mb-0.5">
           <span>{meta.author || "Video Preview"}</span>
@@ -87,7 +86,6 @@ export default function YouTubeEmbedCard({
         </a>
       </div>
 
-      {/* Thumbnail Preview OR Inline Player */}
       <div className="relative aspect-video w-full bg-black overflow-hidden">
         {!playing ? (
           <button
@@ -101,14 +99,15 @@ export default function YouTubeEmbedCard({
               alt={meta.title || "Video thumbnail"}
               onError={() => {
                 if (!thumbUrl.endsWith("/hqdefault.jpg")) {
-                  setThumbUrl(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`);
+                  setThumbUrl(
+                    `https://ytimg.com{videoId}/hqdefault.jpg`
+                  );
                 }
               }}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent group-hover:bg-black/30 transition" />
 
-            {/* Custom Leafsty Play Button (No YouTube Logo/Button) */}
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="w-14 h-14 rounded-full bg-emerald-500/90 group-hover:bg-emerald-400 text-[#04100c] flex items-center justify-center shadow-2xl ring-4 ring-black/40 transition-transform duration-200 group-hover:scale-110">
                 <Play className="w-6 h-6 fill-current ml-0.5" />
@@ -117,7 +116,7 @@ export default function YouTubeEmbedCard({
           </button>
         ) : (
           <iframe
-            src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1`}
+            src={`https://youtube-nocookie.com{videoId}?autoplay=1&rel=0&modestbranding=1`}
             title={meta.title || "Video player"}
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
             allowFullScreen
