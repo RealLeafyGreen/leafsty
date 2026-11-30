@@ -162,9 +162,6 @@ export default function UserProfilePopover({
 
   if (!user) return null;
 
-  const displayName = user.name || user.id || "Leafsty User";
-  const initial = String(displayName).charAt(0).toUpperCase();
-
   const liveMemberUser =
     activeChannel?.state?.members?.[String(user.id)]?.user ||
     (String(client?.user?.id || "") === String(user.id) ? client?.user : null);
