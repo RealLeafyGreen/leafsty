@@ -98,18 +98,35 @@ function ConnectedWorkspace({
   const [client, setClient] = useState<StreamChat | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [banDetails, setBanDetails] = useState<BanDetails | null>(null);
-
   useEffect(() => {
-    const onBanned = (e: any) => {
-      const detail = e?.detail || {};
-      setBanDetails({
-        reason: detail.reason || "Violation of Leafsty community rules",
-        expiresAt: detail.expiresAt || null,
-      });
+    if (!apiKey) return;
+    let cancelled = false;
+    const chatClient = new StreamChat(apiKey);
+
+    const connect = async () => {
+      try {
+        await chatClient.connectUser(userData, tokenProvider);
+        if (!cancelled) {
+          setConnectError(null);
+          setClient(chatClient);
+        } else {
+          await chatClient.disconnectUser().catch(() => {});
+        }
+      } catch (err: any) {
+        if (!cancelled && err?.message !== "BANNED") {
+          setConnectError(err?.message || "Could not connect to Leafsty.");
+        }
+      }
     };
-    window.addEventListener("leafsty:banned", onBanned);
-    return () => window.removeEventListener("leafsty:banned", onBanned);
-  }, []);
+
+    connect();
+
+    return () => {
+      cancelled = true;
+      setClient(null);
+      chatClient.disconnectUser().catch(() => {});
+    };
+  }, [apiKey, normalizedUserId, userData, tokenProvider]);
 
   const normalizedUserId = currentUser.id.trim().toLowerCase();
 
@@ -274,11 +291,7 @@ function ConnectedWorkspace({
   }, [currentUser.id, userData]);
 
     const activeClient =
-    client?.userID && client?.tokenManager?.token
-      ? client
-      : isOffline
-      ? offlineClient
-      : null;
+    client && client.userID ? client : isOffline ? offlineClient : null;
 
   if (banDetails) {
     return <BannedOverlay ban={banDetails} onLogout={onLogout} />;
