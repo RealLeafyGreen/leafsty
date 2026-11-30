@@ -270,7 +270,7 @@ function ConnectedWorkspace({
     return stub;
   }, [currentUser.id, userData]);
 
-  const activeClient =
+    const activeClient =
     client?.userID && client?.tokenManager?.token
       ? client
       : isOffline
