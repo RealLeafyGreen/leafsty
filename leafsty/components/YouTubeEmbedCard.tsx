@@ -41,9 +41,10 @@ export default function YouTubeEmbedCard({
     setThumbUrl(`https://ytimg.com{videoId}/maxresdefault.jpg`);
 
     let active = true;
+    const targetUrl = `https://youtube.com{videoId}`;
     fetch(
       `https://youtube.com{encodeURIComponent(
-        `https://youtube.com{videoId}`
+        targetUrl
       )}&format=json`
     )
       .then((r) => (r.ok ? r.json() : null))
