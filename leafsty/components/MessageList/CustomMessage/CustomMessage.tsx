@@ -920,3 +920,133 @@ export default function CustomMessage({
                   </div>
                 );
               }
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() =>
+                    setPreviewMedia({
+                      kind: "image",
+                      url: imgSrc,
+                      title: att?.title || "Image",
+                    })
+                  }
+                  className="block rounded-2xl overflow-hidden border border-emerald-500/20 hover:border-emerald-400/60 transition bg-[#061410] cursor-zoom-in"
+                >
+                  <img
+                    src={imgSrc}
+                    alt={att?.title || "Attachment"}
+                    loading="lazy"
+                    className="max-w-xs sm:max-w-sm max-h-72 object-contain"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {Object.keys(localReactions).length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {Object.entries(localReactions).map(([emoji, count]) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => handleToggleReaction(emoji)}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  myReactions[emoji]
+                    ? "bg-emerald-500/25 border-emerald-400/50 text-emerald-100"
+                    : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80 hover:border-emerald-400/40"
+                }`}
+              >
+                <span>{emoji}</span>
+                <span className="text-[11px]">{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {isOwn && seenByUsers.length > 0 && (
+          <div className="mt-1 flex items-center justify-end gap-1">
+            {seenByUsers.map((reader) => (
+              <div
+                key={reader.id}
+                title={`Seen by ${reader.name}`}
+                className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[8px] font-extrabold flex items-center justify-center overflow-hidden ring-1 ring-[#0a1d17]"
+              >
+                {reader.image ? (
+                  <img
+                    src={reader.image}
+                    alt={reader.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  reader.name.charAt(0).toUpperCase()
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {previewMedia && (
+        <div
+          onClick={() => setPreviewMedia(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-4xl w-full max-h-[90vh] rounded-2xl bg-[#081914] border border-emerald-500/30 p-3 flex flex-col gap-2.5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-2">
+              <span className="text-xs font-extrabold text-emerald-100 truncate">
+                {previewMedia.title}
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewMedia.url}
+                  download={previewMedia.title}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Save</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMedia(null)}
+                  className="p-1.5 rounded-lg bg-[#0d261e] text-emerald-200 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 flex items-center justify-center overflow-auto rounded-xl bg-black/60">
+              {previewMedia.kind === "image" && (
+                <img
+                  src={previewMedia.url}
+                  alt={previewMedia.title}
+                  className="max-h-[78vh] max-w-full object-contain"
+                />
+              )}
+              {previewMedia.kind === "video" && (
+                <video
+                  src={previewMedia.url}
+                  controls
+                  autoPlay
+                  className="max-h-[78vh] max-w-full"
+                />
+              )}
+              {previewMedia.kind === "pdf" && (
+                <iframe
+                  src={previewMedia.url}
+                  title={previewMedia.title}
+                  className="w-full h-[78vh] rounded-xl bg-white"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
