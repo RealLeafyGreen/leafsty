@@ -3,11 +3,7 @@ import { StreamClient } from "@stream-io/node-sdk";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const userId = String(body?.userId || "").trim();
-    if (!userId) {
-      return NextResponse.json({ error: "Missing userId" }, { status: 400 });
-    }
+    const userId = String(body?.userId || "").trim().toLowerCase();
 
     const apiKey =
       process.env.NEXT_PUBLIC_STREAM_API_KEY || process.env.STREAM_API_KEY;
@@ -61,6 +57,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
+       const resolvedName =
+      updates.displayName !== undefined
+        ? String(updates.displayName)
+        : updates.name !== undefined
+        ? String(updates.name)
+        : undefined;
+
     const customSet: Record<string, any> = {
       ...(cleanUsername !== undefined
         ? { username: cleanUsername, handle: cleanUsername }
@@ -74,15 +77,18 @@ export async function POST(req: NextRequest) {
       ...(updates.status !== undefined
         ? { status: String(updates.status), statusText: String(updates.status) }
         : {}),
-      ...(updates.name !== undefined ? { name: String(updates.name) } : {}),
+      ...(resolvedName !== undefined
+        ? { name: resolvedName, displayName: resolvedName }
+        : {}),
       ...(updates.image !== undefined ? { image: String(updates.image) } : {}),
-            ...(updates.socials !== undefined
-        ? { socials: updates.socials }
+      ...(updates.banner !== undefined
+        ? { banner: String(updates.banner) }
         : {}),
-      ...(Array.isArray(updates.badges)
-        ? { badges: updates.badges }
+      ...(updates.bannerColor !== undefined
+        ? { bannerColor: String(updates.bannerColor) }
         : {}),
-
+      ...(updates.socials !== undefined ? { socials: updates.socials } : {}),
+      ...(Array.isArray(updates.badges) ? { badges: updates.badges } : {}),
     };
 
     await (serverClient as any).updateUsersPartial({
@@ -90,11 +96,6 @@ export async function POST(req: NextRequest) {
         {
           id: userId,
           set: {
-            ...(customSet.name ? { name: customSet.name } : {}),
-            ...(customSet.image ? { image: customSet.image } : {}),
-            ...(cleanUsername !== undefined
-              ? { username: cleanUsername, handle: cleanUsername }
-              : {}),
             ...customSet,
           },
         },

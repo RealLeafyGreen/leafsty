@@ -183,6 +183,32 @@ function ConnectedWorkspace({
         if (!chatClient.userID) {
           await chatClient.connectUser(userData, jwtToken);
         }
+                chatClient = StreamChat.getInstance(apiKey);
+        if (chatClient.userID && chatClient.userID !== normalizedUserId) {
+          await chatClient.disconnectUser().catch(() => {});
+        }
+        if (!chatClient.userID) {
+          await chatClient.connectUser(userData, jwtToken);
+        }
+
+        // Hydrate full saved profile fields (displayName, bio, banner, socials, badges)
+        try {
+          const uRes = await fetch("/api/users");
+          const uData = await uRes.json().catch(() => ({}));
+          const fullMe = (uData?.users || []).find(
+            (u: any) => String(u?.id || "").toLowerCase() === normalizedUserId
+          );
+          if (fullMe && chatClient.user) {
+            Object.assign(chatClient.user, fullMe);
+            const existingLocal = JSON.parse(
+              localStorage.getItem("leafsty_user") || "{}"
+            );
+            localStorage.setItem(
+              "leafsty_user",
+              JSON.stringify({ ...existingLocal, ...fullMe })
+            );
+          }
+        } catch {}
 
 
         if (!cancelled) {

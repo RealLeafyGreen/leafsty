@@ -26,12 +26,25 @@ export async function POST(req: Request) {
     }
 
     const serverClient = new StreamClient(apiKey, apiSecret);
+    
+        // Only create user records if they do not already exist (never overwrite profile data)
+    const existingRes = await (serverClient as any).queryUsers({
+      payload: {
+        filter_conditions: { id: { $in: [me, friend] } },
+        limit: 2,
+      },
+    });
+    const existingIds = new Set(
+      (existingRes?.users || []).map((u: any) => String(u?.id || "").toLowerCase())
+    );
+    const missingUsers = [me, friend]
+      .filter((uid) => !existingIds.has(uid))
+      .map((uid) => ({ id: uid, name: uid, role: "user" }));
 
-    // Ensure both users exist on Stream
-    await serverClient.upsertUsers([
-      { id: me, name: me, role: "user" },
-      { id: friend, name: friend, role: "user" },
-    ]);
+    if (missingUsers.length > 0) {
+      await serverClient.upsertUsers(missingUsers);
+    }
+
 
     const sorted = [me, friend].sort();
     const channelId = `dm-${sorted.join("-")}`;
