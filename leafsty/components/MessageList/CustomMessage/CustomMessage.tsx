@@ -9,7 +9,7 @@ import PollCard from "../PollCard";
 import YouTubeEmbedCard, {
   extractYouTubeId,
   extractYouTubeUrl,
-} from "../YouTubeEmbedCard";
+} from "../../YouTubeEmbedCard";
 import {
   CornerUpLeft,
   Lock,
