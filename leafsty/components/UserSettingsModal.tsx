@@ -1239,18 +1239,14 @@ export default function UserSettingsModal({
                         return;
                       }
                       const redirectUri = `${window.location.origin}/google-callback`;
-                     const authUrl =
-      `https://google.com` +
-      `?client_id=${encodeURIComponent(clientId)}` +
-      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-      `&response_type=code` +
-      `&scope=${encodeURIComponent("openid email profile")}` +
-      `&prompt=select_account`;
-                      window.open(
-                        authUrl,
-                        "leafsty-google-link",
-                        "width=500,height=620"
-                      );
+                    const oauthUrl = new URL("https://google.com");
+oauthUrl.searchParams.set("client_id", clientId);
+oauthUrl.searchParams.set("redirect_uri", redirectUri);
+oauthUrl.searchParams.set("response_type", "code");
+oauthUrl.searchParams.set("scope", "openid email profile");
+oauthUrl.searchParams.set("prompt", "select_account");
+
+window.open(oauthUrl.toString(), "_blank");
 
                       const onMsg = async (event: MessageEvent) => {
                         if (event.origin !== window.location.origin) return;
