@@ -557,12 +557,12 @@ const handleGoogleLogin = () => {
       return;
     }
 
-    try {
+        try {
       setSubmitting(true);
       setAuthError(null);
       setAuthNotice(null);
 
-         const res = await fetch("/api/register", {
+      const res = await fetch("/api/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -579,7 +579,6 @@ const handleGoogleLogin = () => {
         throw new Error(data?.error || "Authentication failed");
       }
 
-      // Fetch full saved profile so displayName & avatar load immediately on sign-in
       let fullProfile: any = {};
       try {
         const uRes = await fetch("/api/users");
@@ -608,17 +607,7 @@ const handleGoogleLogin = () => {
 
       localStorage.setItem("leafsty_user", JSON.stringify(userObj));
       setCurrentUser(userObj);
-      };
-
-      const userObj: SavedUser = {
-        id: String(data?.user?.id || cleanId),
-        name: String(data?.user?.name || authFields.username.trim() || cleanId),
-        image: data?.user?.image,
-      };
-
-      localStorage.setItem("leafsty_user", JSON.stringify(userObj));
-      setCurrentUser(userObj);
-        } catch (err: any) {
+    } catch (err: any) {
       const cleanErr = String(err?.message || "Could not sign in")
         .replace(/stream error(\s*code\s*\d+:)?/gi, "")
         .trim();
@@ -626,6 +615,8 @@ const handleGoogleLogin = () => {
     } finally {
       setSubmitting(false);
     }
+
+
   };
   if (!hydrated) {
     return <LeafstyLoader label="Loading Leafsty..." />;
