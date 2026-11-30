@@ -16,7 +16,7 @@ export default function ServerList() {
   const searchParams = useSearchParams();
   const showCreateServer = searchParams.get("createServer") === "true";
 
-    const loadServerList = useCallback(async () => {
+  const loadServerList = useCallback(async () => {
     const hasToken = Boolean((client as any)?.tokenManager?.token);
     if (!client || !client.userID || !hasToken) return;
 
@@ -61,30 +61,6 @@ export default function ServerList() {
     }
   }, [client]);
 
-    const hasToken = Boolean((client as any)?.tokenManager?.token);
-    if (!client || !client.userID || !hasToken) return;
-
-    try {
-      const channels = await client.queryChannels(
-        {
-          type: "messaging",
-          members: { $in: [client.userID] },
-        },
-        { last_message_at: -1 },
-        { watch: false, state: true, limit: 40 }
-      );
-
-      const serversMap = new Map<string, ServerObject>();
-      const inMemoryChannels = Object.values(
-        (client as any).activeChannels || {}
-      );
-
-      const list = Array.isArray(channels)
-        ? channels
-        : (channels as any)?.channels || [];
-      const allItems = [...list, ...inMemoryChannels];
-
-
   useEffect(() => {
     loadServerList();
     if (!client) return;
@@ -114,7 +90,9 @@ export default function ServerList() {
       >
         <span
           className={`absolute -left-3.5 top-1/2 -translate-y-1/2 w-1.5 rounded-r-full bg-emerald-400 transition-all ${
-            !activeServer ? "h-7 opacity-100" : "h-0 opacity-0 group-hover:h-4 group-hover:opacity-70"
+            !activeServer
+              ? "h-7 opacity-100"
+              : "h-0 opacity-0 group-hover:h-4 group-hover:opacity-70"
           }`}
         />
         <div
@@ -141,7 +119,7 @@ export default function ServerList() {
           const initials = (srv.name || "Server")
             .split(" ")
             .filter(Boolean)
-            .map((w: string) => w)
+            .map((w: string) => w[0])
             .join("")
             .slice(0, 2)
             .toUpperCase();
