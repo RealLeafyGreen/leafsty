@@ -7,7 +7,7 @@ export default function LeafstyUpdateNotifier() {
   const [updateReady, setUpdateReady] = useState(false);
   const initialBuildRef = useRef<string | null>(null);
 
-  const triggerReload = async () => {
+    const triggerReload = async () => {
     try {
       if ("serviceWorker" in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
@@ -23,11 +23,26 @@ export default function LeafstyUpdateNotifier() {
         await Promise.all(keys.map((k) => caches.delete(k)));
       }
     } catch {}
-    window.location.reload();
+
+    // Stay on the exact active host (leafsty.vercel.app OR ://realleafygreen.com)
+    // and force the browser / Android WebView to bypass cached HTML
+    const currentOrigin = window.location.origin;
+    const nextUrl = new URL(window.location.pathname, currentOrigin);
+    nextUrl.searchParams.set("_refresh", Date.now().toString());
+    window.location.replace(nextUrl.toString());
   };
 
   useEffect(() => {
     let active = true;
+
+      useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("_refresh")) {
+      url.searchParams.delete("_refresh");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    }
+  }, []);
 
     const checkVersion = async () => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
