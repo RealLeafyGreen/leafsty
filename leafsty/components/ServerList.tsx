@@ -21,14 +21,17 @@ export default function ServerList() {
     if (!client || !client.userID || !hasToken) return;
 
     try {
-      const channels = await client.queryChannels(
-        {
+            const channels = await (client as any).queryChannels({
+        filter_conditions: {
           type: "messaging",
           members: { $in: [client.userID] },
         },
-        { last_message_at: -1 },
-        { watch: false, state: true, limit: 40 }
-      );
+        sort: [{ field: "last_message_at", direction: -1 }],
+        watch: false,
+        state: true,
+        limit: 40,
+      });
+
 
       const serversMap = new Map<string, ServerObject>();
       const inMemoryChannels = Object.values(
