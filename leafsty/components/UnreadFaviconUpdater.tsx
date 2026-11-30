@@ -29,20 +29,7 @@ export default function UnreadFaviconUpdater({
       return !hasServer && (id.startsWith("dm-") || id.includes("messaging:dm-"));
     };
 
-    const recalculateFromActive = () => {
-      const active = Object.values((client as any).activeChannels || {}) as any[];
-      let sum = 0;
-      for (const ch of active) {
-        if (!isDmChannel(ch?.id || ch?.cid, ch)) continue;
-        const count =
-          typeof ch.countUnread === "function" ? ch.countUnread() : 0;
-        sum += count || 0;
-      }
-      setUnreadDmCount(sum);
-    };
-
-    // Initial query for unread DMs on load
-        const getReadMap = (): Record<string, number> => {
+    const getReadMap = (): Record<string, number> => {
       try {
         return JSON.parse(localStorage.getItem("leafsty_read_ts") || "{}");
       } catch {
@@ -60,14 +47,27 @@ export default function UnreadFaviconUpdater({
       } catch {}
     };
 
+    const recalculateFromActive = () => {
+      const active = Object.values((client as any).activeChannels || {}) as any[];
+      const readMap = getReadMap();
+      let sum = 0;
+      for (const ch of active) {
+        if (!isDmChannel(ch?.id || ch?.cid, ch)) continue;
+        const lastReadMs = readMap[String(ch?.id || "")] || 0;
+        const lastMsgMs = ch?.state?.last_message_at
+          ? new Date(ch.state.last_message_at).getTime()
+          : 0;
+        if (lastReadMs && lastMsgMs && lastMsgMs <= lastReadMs) continue;
+
+        const count =
+          typeof ch.countUnread === "function" ? ch.countUnread() : 0;
+        sum += count || 0;
+      }
+      setUnreadDmCount(sum);
+    };
+
     const fetchInitialUnreadDms = async () => {
       try {
-                  const readMap = getReadMap();
-          const lastReadMs = readMap[String(ch?.id || "")] || 0;
-          const lastMsgMs = ch?.state?.last_message_at
-            ? new Date(ch.state.last_message_at).getTime()
-            : 0;
-          if (lastReadMs && lastMsgMs && lastMsgMs <= lastReadMs) continue;
         const res = await (client as any).queryChannels({
           filter_conditions: {
             type: "messaging",
@@ -78,10 +78,19 @@ export default function UnreadFaviconUpdater({
           limit: 40,
         });
         const list = Array.isArray(res) ? res : res?.channels || [];
+        const readMap = getReadMap();
         let sum = 0;
+
         for (const item of list) {
           const ch = item?.channel || item;
           if (!isDmChannel(ch?.id || ch?.cid, ch)) continue;
+
+          const lastReadMs = readMap[String(ch?.id || "")] || 0;
+          const lastMsgMs = ch?.state?.last_message_at
+            ? new Date(ch.state.last_message_at).getTime()
+            : 0;
+          if (lastReadMs && lastMsgMs && lastMsgMs <= lastReadMs) continue;
+
           const unread =
             typeof ch.countUnread === "function"
               ? ch.countUnread()
@@ -102,22 +111,20 @@ export default function UnreadFaviconUpdater({
       const senderId = String(msg?.user?.id || event?.user?.id || "");
       const cid = String(event?.cid || event?.channel_id || msg?.cid || "");
 
-      // Ignore own messages or duplicate event deliveries
       if (!msgId || senderId === me) return;
       if (seenMsgIdsRef.current.has(msgId)) return;
       seenMsgIdsRef.current.add(msgId);
 
-      // Only count Direct Messages (not server channels)
       const chObj = (client as any).activeChannels?.[cid] || event?.channel;
       if (!isDmChannel(cid, chObj)) return;
 
-      // Increment unread DM count immediately so favicon updates right away
       setUnreadDmCount((prev) => prev + 1);
     };
 
     const handleRead = (event: any) => {
       const readerId = String(event?.user?.id || "");
       if (readerId && readerId !== me) return;
+      markChannelTimestamp(event?.cid || event?.channel_id || "");
       recalculateFromActive();
     };
 
@@ -134,7 +141,6 @@ export default function UnreadFaviconUpdater({
     };
   }, [client]);
 
-  // Draw dynamic badge onto ALL favicon <link> tags & update document.title
   useEffect(() => {
     if (typeof document === "undefined") return;
 
@@ -154,7 +160,6 @@ export default function UnreadFaviconUpdater({
       if (img && img.complete && img.naturalWidth > 0) {
         ctx.drawImage(img, 0, 0, size, size);
       } else {
-        // Clean Leafsty emerald fallback icon if image fails to load
         ctx.fillStyle = "#059669";
         ctx.beginPath();
         ctx.roundRect(0, 0, size, size, 16);
@@ -166,25 +171,22 @@ export default function UnreadFaviconUpdater({
         ctx.fillText("L", size / 2, size / 2 + 2);
       }
 
-                 if (unreadDmCount > 0) {
+      if (unreadDmCount > 0) {
         const label = unreadDmCount > 9 ? "9+" : String(unreadDmCount);
         const radius = 17;
         const cx = size - radius;
         const cy = size - radius;
 
-        // Crisp dark outer ring
         ctx.beginPath();
         ctx.arc(cx, cy, radius + 2.5, 0, Math.PI * 2);
         ctx.fillStyle = "#071410";
         ctx.fill();
 
-        // Compact red unread badge
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
         ctx.fillStyle = "#ef4444";
         ctx.fill();
 
-        // Bold, readable count text
         ctx.fillStyle = "#ffffff";
         ctx.font = label.length > 1 ? "900 20px sans-serif" : "900 24px sans-serif";
         ctx.textAlign = "center";
@@ -192,11 +194,8 @@ export default function UnreadFaviconUpdater({
         ctx.fillText(label, cx, cy + 1);
       }
 
-
-
       const dataUrl = canvas.toDataURL("image/png");
 
-      // Update EVERY icon link in <head> so Chrome/Edge/Firefox always swap it
       const existingLinks = Array.from(
         document.querySelectorAll("link[rel*='icon']")
       ) as HTMLLinkElement[];
@@ -218,7 +217,13 @@ export default function UnreadFaviconUpdater({
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => renderFavicon(img);
-    img.onerror = () => renderFavicon(null);
+    img.onerror = () => {
+      if (img.src.endsWith(baseIconSrc) && baseIconSrc !== "/favicon.ico") {
+        img.src = "/favicon.ico";
+      } else {
+        renderFavicon(null);
+      }
+    };
     img.src = baseIconSrc;
   }, [unreadDmCount, baseIconSrc, baseTitle]);
 
