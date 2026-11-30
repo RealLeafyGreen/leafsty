@@ -127,13 +127,6 @@ export default function UnreadFaviconUpdater({
       setUnreadDmCount((prev) => prev + 1);
     };
 
-    const handleRead = (event: any) => {
-      const readerId = String(event?.user?.id || "");
-      if (readerId && readerId !== me) return;
-      markChannelTimestamp(event?.cid || event?.channel_id || "");
-      recalculateFromActive();
-    };
-
     const handleLocalRead = (e: any) => {
       const id = e?.detail?.id;
       if (id) markChannelTimestamp(id);
