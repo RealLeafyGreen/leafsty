@@ -202,7 +202,7 @@ function ConnectedWorkspace({
         chatClient.disconnectUser().catch(() => {});
       }
     };
-  }, [apiKey, normalizedUserId, userData, fetchUserToken]);
+    }, [apiKey, normalizedUserId]);
 
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false
