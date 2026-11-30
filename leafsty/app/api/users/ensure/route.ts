@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { StreamClient } from "@stream-io/node-sdk";
 import crypto from "crypto";
 
 function createServerToken(secret: string) {
@@ -6,6 +7,31 @@ function createServerToken(secret: string) {
   const payload = Buffer.from(JSON.stringify({ server: true })).toString("base64url");
   const sig = crypto.createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
   return `${header}.${payload}.${sig}`;
+}
+
+export async function GET() {
+  try {
+    const apiKey = (process.env.NEXT_PUBLIC_STREAM_API_KEY || "").replace(/^["']|["']$/g, "").trim();
+    const secret = (process.env.STREAM_API_SECRET || "").replace(/^["']|["']$/g, "").trim();
+
+    if (!apiKey || !secret) {
+      return NextResponse.json({ users: [] }, { status: 200 });
+    }
+
+    const serverClient = new StreamClient(apiKey, secret);
+    const res = await (serverClient as any).queryUsers({
+      payload: {
+        filter_conditions: {},
+        limit: 100,
+      },
+    });
+
+    const users = Array.isArray(res?.users) ? res.users : [];
+    return NextResponse.json({ users });
+  } catch (err: any) {
+    console.error("GET /api/users error:", err);
+    return NextResponse.json({ users: [] }, { status: 200 });
+  }
 }
 
 export async function POST(req: Request) {
