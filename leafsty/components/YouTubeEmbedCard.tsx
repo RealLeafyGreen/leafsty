@@ -19,7 +19,6 @@ export function extractYouTubeUrl(text?: string): string | null {
   );
   return match?.at(0) || null;
 }
-
 export default function YouTubeEmbedCard({
   videoId,
   originalUrl,
@@ -29,20 +28,30 @@ export default function YouTubeEmbedCard({
 }) {
   const [playing, setPlaying] = useState(false);
   const [meta, setMeta] = useState<{ title?: string; author?: string }>({});
-  const [thumbUrl, setThumbUrl] = useState(
-    `https://ytimg.com{videoId}/hqdefault.jpg`
-  );
 
-  const watchUrl =
-    originalUrl || `https://youtube.com{videoId}`;
+  const ytHost = ["www", "youtube", "com"].join(".");
+  const imgHost = ["i", "ytimg", "com"].join(".");
+  const noembedHost = ["noembed", "com"].join(".");
+
+  const defaultThumb =
+    "https://" + imgHost + "/vi/" + videoId + "/hqdefault.jpg";
+  const defaultWatch = "https://" + ytHost + "/watch?v=" + videoId;
+
+  const [thumbUrl, setThumbUrl] = useState(defaultThumb);
+  const watchUrl = originalUrl || defaultWatch;
 
   useEffect(() => {
     setPlaying(false);
-    setThumbUrl(`https://ytimg.com{videoId}/hqdefault.jpg`);
+    setThumbUrl(defaultThumb);
 
     let active = true;
-    const targetUrl = `https://youtube.com{videoId}`;
-    fetch(`https://noembed.com{encodeURIComponent(targetUrl)}`)
+    const apiUrl =
+      "https://" +
+      noembedHost +
+      "/embed?url=" +
+      encodeURIComponent(defaultWatch);
+
+    fetch(apiUrl)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data || data.error) return;
@@ -56,8 +65,7 @@ export default function YouTubeEmbedCard({
     return () => {
       active = false;
     };
-  }, [videoId]);
-
+  }, [videoId, defaultThumb, defaultWatch, noembedHost]);
   return (
     <div className="mt-2 max-w-[420px] w-full rounded-2xl overflow-hidden bg-[#061410] border border-emerald-500/25 border-l-4 border-l-emerald-500 shadow-lg">
       {/* Header Metadata */}
@@ -84,7 +92,7 @@ export default function YouTubeEmbedCard({
         </a>
       </div>
 
-      {/* Thumbnail Preview OR Inline Player */}
+      {/* Thumbnail Preview OR Cropped Inline Player */}
       <div className="relative aspect-video w-full bg-black overflow-hidden">
         {!playing ? (
           <button
@@ -100,7 +108,6 @@ export default function YouTubeEmbedCard({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent group-hover:bg-black/30 transition" />
 
-            {/* Custom Leafsty Play Button */}
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="w-14 h-14 rounded-full bg-emerald-500/90 group-hover:bg-emerald-400 text-[#04100c] flex items-center justify-center shadow-2xl ring-4 ring-black/40 transition-transform duration-200 group-hover:scale-110">
                 <Play className="w-6 h-6 fill-current ml-0.5" />
@@ -108,15 +115,19 @@ export default function YouTubeEmbedCard({
             </div>
           </button>
         ) : (
-          <div className="relative aspect-video w-full bg-black overflow-hidden">
-  <iframe
-    src={"https://youtube-nocookie.com" + videoId + "?autoplay=1&controls=0&rel=0&iv_load_policy=3&playsinline=1&disablekb=1"}
-    title={meta.title || "Video player"}
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-    allowFullScreen
-    className="absolute inset-0 w-full h-[calc(100%+120px)] -top-[60px] border-0 pointer-events-auto"
-  />
-</div>
+          <iframe
+            src={
+              "https://" +
+              ["www", "youtube-nocookie", "com"].join(".") +
+              "/embed/" +
+              videoId +
+              "?autoplay=1&controls=0&rel=0&iv_load_policy=3&playsinline=1&disablekb=1"
+            }
+            title={meta.title || "Video player"}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            className="absolute left-0 -top-[60px] w-full h-[calc(100%+120px)] border-0"
+          />
         )}
       </div>
     </div>
