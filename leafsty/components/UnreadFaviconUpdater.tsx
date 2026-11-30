@@ -42,8 +42,32 @@ export default function UnreadFaviconUpdater({
     };
 
     // Initial query for unread DMs on load
+        const getReadMap = (): Record<string, number> => {
+      try {
+        return JSON.parse(localStorage.getItem("leafsty_read_ts") || "{}");
+      } catch {
+        return {};
+      }
+    };
+
+    const markChannelTimestamp = (cidOrId: string) => {
+      const cleanId = String(cidOrId || "").replace(/^messaging:/, "");
+      if (!cleanId) return;
+      try {
+        const map = getReadMap();
+        map[cleanId] = Date.now();
+        localStorage.setItem("leafsty_read_ts", JSON.stringify(map));
+      } catch {}
+    };
+
     const fetchInitialUnreadDms = async () => {
       try {
+                  const readMap = getReadMap();
+          const lastReadMs = readMap[String(ch?.id || "")] || 0;
+          const lastMsgMs = ch?.state?.last_message_at
+            ? new Date(ch.state.last_message_at).getTime()
+            : 0;
+          if (lastReadMs && lastMsgMs && lastMsgMs <= lastReadMs) continue;
         const res = await (client as any).queryChannels({
           filter_conditions: {
             type: "messaging",
