@@ -1246,8 +1246,8 @@ export default function UserSettingsModal({
       setAuthError("Google Client ID is not configured.");
       return;
     }
-    
-    const oauthUrl = new URL("https://accounts.google.com");
+
+    const oauthUrl = new URL("https://account.google.com");
     oauthUrl.searchParams.set("client_id", cleanClientId);
     oauthUrl.searchParams.set("redirect_uri", redirectUri);
     oauthUrl.searchParams.set("response_type", "code");
