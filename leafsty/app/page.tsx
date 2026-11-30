@@ -254,7 +254,8 @@ function ConnectedWorkspace({
   }, [currentUser.id, userData]);
 
   // Only treat the real Stream client as ready once userID is actually set
-  const connectedClient = client?.userID ? client : null;
+  const connectedClient =
+  client?.userID && client?.tokenManager?.token ? client : null;
   const activeClient = connectedClient || (isOffline ? offlineClient : null);
 
   if (banDetails) {
