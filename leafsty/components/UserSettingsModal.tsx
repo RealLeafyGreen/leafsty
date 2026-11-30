@@ -1239,14 +1239,23 @@ export default function UserSettingsModal({
                         return;
                       }
                       const redirectUri = `${window.location.origin}/google-callback`;
-                    const oauthUrl = new URL("https://google.com");
-oauthUrl.searchParams.set("client_id", clientId);
-oauthUrl.searchParams.set("redirect_uri", redirectUri);
-oauthUrl.searchParams.set("response_type", "code");
-oauthUrl.searchParams.set("scope", "openid email profile");
-oauthUrl.searchParams.set("prompt", "select_account");
+                       const cleanClientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "")
+      .replace(/^["']|["']$/g, "")
+      .trim();
+    if (!cleanClientId) {
+      setAuthError("Google Client ID is not configured.");
+      return;
+    }
 
-window.open(oauthUrl.toString(), "_blank");
+    const redirectUri = `${window.location.origin}/google-callback`;
+    const oauthUrl = new URL("https://accounts.google.com");
+    oauthUrl.searchParams.set("client_id", cleanClientId);
+    oauthUrl.searchParams.set("redirect_uri", redirectUri);
+    oauthUrl.searchParams.set("response_type", "code");
+    oauthUrl.searchParams.set("scope", "openid email profile");
+    oauthUrl.searchParams.set("prompt", "select_account");
+
+    const popup = window.open(oauthUrl.toString(), "_blank");
 
                       const onMsg = async (event: MessageEvent) => {
                         if (event.origin !== window.location.origin) return;
