@@ -3,7 +3,11 @@ import { StreamClient } from "@stream-io/node-sdk";
 
 export async function POST(req: NextRequest) {
   try {
+    const body = await req.json();
     const userId = String(body?.userId || "").trim().toLowerCase();
+    if (!userId) {
+      return NextResponse.json({ error: "Missing userId" }, { status: 400 });
+    }
 
     const apiKey =
       process.env.NEXT_PUBLIC_STREAM_API_KEY || process.env.STREAM_API_KEY;
@@ -33,7 +37,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (cleanUsername !== userId.toLowerCase()) {
+      if (cleanUsername !== userId) {
         const dupRes = await (serverClient as any).queryUsers({
           payload: {
             filter_conditions: {
@@ -46,7 +50,7 @@ export async function POST(req: NextRequest) {
           },
         });
         const takenByOther = (dupRes?.users || []).some(
-          (u: any) => String(u.id).toLowerCase() !== userId.toLowerCase()
+          (u: any) => String(u.id).toLowerCase() !== userId
         );
         if (takenByOther) {
           return NextResponse.json(
@@ -57,7 +61,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-       const resolvedName =
+    const resolvedName =
       updates.displayName !== undefined
         ? String(updates.displayName)
         : updates.name !== undefined
