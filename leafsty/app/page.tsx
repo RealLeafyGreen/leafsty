@@ -111,14 +111,17 @@ function ConnectedWorkspace({
     return () => window.removeEventListener("leafsty:banned", onBanned);
   }, []);
 
+  const normalizedUserId = currentUser.id.trim().toLowerCase();
+
   const userData = useMemo(
     () => ({
-      id: currentUser.id,
-      name: currentUser.name || currentUser.id,
+      id: normalizedUserId,
+      name: currentUser.name || normalizedUserId,
       image: currentUser.image,
     }),
-    [currentUser.id, currentUser.name, currentUser.image]
+    [normalizedUserId, currentUser.name, currentUser.image]
   );
+
 
   const tokenProvider = useCallback(async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
