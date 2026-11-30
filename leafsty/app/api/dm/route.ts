@@ -18,27 +18,34 @@ export async function POST(req: Request) {
     const apiSecret =
       process.env.STREAM_SECRET_KEY || process.env.STREAM_API_SECRET!;
 
-        const serverClient = new (StreamChat as any)(apiKey, apiSecret);
+    const serverClient = new (StreamChat as any)(apiKey, apiSecret);
 
-    await serverClient.upsertUsers({
-      users: {
-        [me]: { id: me, name: me, role: "user" },
-        [friend]: { id: friend, name: friend, role: "user" },
-      },
-    });
+    // Works across all stream-chat server SDK versions
+    if (typeof serverClient.upsertUsers === "function") {
+      await serverClient.upsertUsers([
+        { id: me, name: me, role: "user" },
+        { id: friend, name: friend, role: "user" },
+      ]);
+    } else if (typeof serverClient.upsertUser === "function") {
+      await serverClient.upsertUser({ id: me, name: me, role: "user" });
+      await serverClient.upsertUser({ id: friend, name: friend, role: "user" });
+    } else if (typeof serverClient.updateUsers === "function") {
+      await serverClient.updateUsers([
+        { id: me, name: me, role: "user" },
+        { id: friend, name: friend, role: "user" },
+      ]);
+    }
 
     const sorted = [me, friend].sort();
     const channelId = `dm-${sorted.join("-")}`;
 
     const channel = serverClient.channel("messaging", channelId, {
-      members: sorted.map((user_id) => ({ user_id })),
+      members: sorted,
       created_by_id: me,
     });
 
     await channel.create();
-    await channel.addMembers({
-      members: sorted.map((user_id) => ({ user_id })),
-    });
+    await channel.addMembers(sorted);
 
     return NextResponse.json({ ok: true, channelId });
   } catch (err: any) {
