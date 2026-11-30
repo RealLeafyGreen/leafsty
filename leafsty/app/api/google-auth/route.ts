@@ -3,7 +3,7 @@ import { StreamClient } from "@stream-io/node-sdk";
 
 export async function POST(req: NextRequest) {
   try {
-    const { code, redirectUri } = await req.json();
+    const { code, redirectUri, linkToUserId } = await req.json();
     if (!code || !redirectUri) {
       return NextResponse.json(
         { error: "Missing Google authorization code" },
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Exchange authorization code for tokens
+    // 1. Exchange authorization code for Google access token
     const tokenRes = await fetch("https://googleapis.com", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -48,15 +48,21 @@ export async function POST(req: NextRequest) {
     const tokenData = await tokenRes.json();
     if (!tokenRes.ok || !tokenData?.access_token) {
       return NextResponse.json(
-        { error: tokenData?.error_description || "Failed to exchange Google code" },
+        {
+          error:
+            tokenData?.error_description || "Failed to exchange Google code",
+        },
         { status: 401 }
       );
     }
 
-    // Fetch Google user profile
-    const userRes = await fetch("https://googleapis.com", {
-      headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
+    // 2. Fetch Google user profile
+    const userRes = await fetch(
+      "https://googleapis.com",
+      {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      }
+    );
     const payload = await userRes.json();
 
     if (!userRes.ok || !payload?.sub || !payload?.email) {
@@ -66,33 +72,117 @@ export async function POST(req: NextRequest) {
       );
     }
 
-      const emailPrefix = String(payload.email)
+    const serverClient = new StreamClient(apiKey, apiSecret);
+    const normalizedGoogleEmail = String(payload.email).trim().toLowerCase();
+    const cleanLinkId = String(linkToUserId || "")
+      .trim()
+      .toLowerCase();
+
+    // 3. If linking from Settings -> My Account, attach Google to that existing Leafsty user
+    if (cleanLinkId) {
+      const targetRes = await serverClient.queryUsers({
+        payload: { filter_conditions: { id: { $eq: cleanLinkId } }, limit: 1 },
+      });
+      const targetUser: any = targetRes?.users?.[0];
+      if (!targetUser) {
+        return NextResponse.json(
+          { error: "Existing Leafsty account not found." },
+          { status: 404 }
+        );
+      }
+
+      await (serverClient as any).updateUsersPartial({
+        users: [
+          {
+            id: cleanLinkId,
+            set: {
+              googleSub: String(payload.sub),
+              googleEmail: normalizedGoogleEmail,
+              email: normalizedGoogleEmail,
+              ...(targetUser.image
+                ? {}
+                : payload.picture
+                ? { image: String(payload.picture) }
+                : {}),
+            },
+          },
+        ],
+      });
+
+      const token = serverClient.generateUserToken({ user_id: cleanLinkId });
+      return NextResponse.json({
+        ok: true,
+        linked: true,
+        token,
+        apiKey,
+        user: {
+          ...(targetUser.custom || {}),
+          ...targetUser,
+          id: cleanLinkId,
+          googleSub: String(payload.sub),
+          googleEmail: normalizedGoogleEmail,
+        },
+      });
+    }
+
+    // 4. Otherwise (Sign-In screen): check if any existing Leafsty user already linked this Google account
+    const allUsersRes = await serverClient.queryUsers({
+      payload: { filter_conditions: {}, limit: 100 },
+    });
+    const linkedMatch = (allUsersRes?.users || []).find((u: any) => {
+      const c = u?.custom || {};
+      return (
+        String(u?.googleSub || c?.googleSub || "") === String(payload.sub) ||
+        String(u?.googleEmail || c?.googleEmail || "").toLowerCase() ===
+          normalizedGoogleEmail
+      );
+    });
+
+    const emailPrefix = normalizedGoogleEmail
       .split("@")[0]
-      .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "");
-    const userId = emailPrefix || `google_${String(payload.sub).slice(0, 16)}`;
+    const userId = linkedMatch
+      ? String(linkedMatch.id).toLowerCase()
+      : emailPrefix || `google_${String(payload.sub).slice(0, 16)}`;
+
+    const existingRes = linkedMatch
+      ? { users: [linkedMatch] }
+      : await serverClient.queryUsers({
+          payload: { filter_conditions: { id: { $eq: userId } }, limit: 1 },
+        });
+    const existingUser: any = existingRes?.users?.[0] || null;
+
     const displayName = String(payload.name || emailPrefix || "Leafsty User");
     const avatarUrl = String(payload.picture || "");
 
-    const serverClient = new StreamClient(apiKey, apiSecret);
-    const existingRes = await serverClient.queryUsers({
-      payload: { filter_conditions: { id: userId } },
-    });
-    const existingUser: any = existingRes?.users?.[0] || null;
-
-    await serverClient.upsertUsers([
-      {
-        id: userId,
-        name: existingUser?.name || displayName,
-        image: existingUser?.image || avatarUrl,
-        role: "user",
-        custom: {
-          ...(existingUser?.custom || {}),
-          googleSub: payload.sub,
-          email: payload.email,
+    if (existingUser) {
+      await (serverClient as any).updateUsersPartial({
+        users: [
+          {
+            id: userId,
+            set: {
+              googleSub: String(payload.sub),
+              googleEmail: normalizedGoogleEmail,
+              email: normalizedGoogleEmail,
+            },
+          },
+        ],
+      });
+    } else {
+      await serverClient.upsertUsers([
+        {
+          id: userId,
+          name: displayName,
+          image: avatarUrl,
+          role: "user",
+          custom: {
+            googleSub: String(payload.sub),
+            googleEmail: normalizedGoogleEmail,
+            email: normalizedGoogleEmail,
+          },
         },
-      },
-    ]);
+      ]);
+    }
 
     const token = serverClient.generateUserToken({ user_id: userId });
 
@@ -101,10 +191,12 @@ export async function POST(req: NextRequest) {
       token,
       apiKey,
       user: {
+        ...(existingUser?.custom || {}),
+        ...(existingUser || {}),
         id: userId,
         name: existingUser?.name || displayName,
         image: existingUser?.image || avatarUrl,
-        ...(existingUser?.custom || {}),
+        googleEmail: normalizedGoogleEmail,
       },
     });
   } catch (err: any) {

@@ -1211,7 +1211,90 @@ export default function UserSettingsModal({
                     {pwStatus.loading ? "Updating..." : "Update Password"}
                   </button>
                 </form>
+                                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs text-emerald-300/70">
+                      Google Account Link
+                    </div>
+                    <div className="text-sm font-extrabold text-white">
+                      {sourceUser?.googleEmail ||
+                      sourceUser?.custom?.googleEmail ||
+                      form.socials?.google
+                        ? `Linked: ${
+                            sourceUser?.googleEmail ||
+                            sourceUser?.custom?.googleEmail ||
+                            form.socials?.google
+                          }`
+                        : "Not linked yet"}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clientId = (
+                        process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ""
+                      ).trim();
+                      if (!clientId) {
+                        setSaveError("Google Client ID is not configured.");
+                        return;
+                      }
+                      const redirectUri = `${window.location.origin}/google-callback`;
+                      const authUrl =
+                        `https://google.com` +
+                        `?client_id=${encodeURIComponent(clientId)}` +
+                        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+                        `&response_type=code` +
+                        `&scope=${encodeURIComponent("openid email profile")}` +
+                        `&prompt=select_account`;
+                      window.open(
+                        authUrl,
+                        "leafsty-google-link",
+                        "width=500,height=620"
+                      );
+
+                      const onMsg = async (event: MessageEvent) => {
+                        if (event.origin !== window.location.origin) return;
+                        if (event.data?.type !== "leafsty-google-oauth") return;
+                        window.removeEventListener("message", onMsg);
+                        if (!event.data?.code) return;
+
+                        const res = await fetch("/api/google-auth", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            code: event.data.code,
+                            redirectUri,
+                            linkToUserId: userId,
+                          }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data?.user) {
+                          try {
+                            const cur = JSON.parse(
+                              localStorage.getItem("leafsty_user") || "{}"
+                            );
+                            localStorage.setItem(
+                              "leafsty_user",
+                              JSON.stringify({ ...cur, ...data.user })
+                            );
+                          } catch {}
+                          setSavedBanner(true);
+                          setTimeout(() => setSavedBanner(false), 3000);
+                        } else {
+                          setSaveError(
+                            data?.error || "Could not link Google account."
+                          );
+                        }
+                      };
+                      window.addEventListener("message", onMsg);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-gray-100 text-gray-900 text-xs font-extrabold cursor-pointer shrink-0"
+                  >
+                    Connect Google
+                  </button>
+                </div>
               </div>
+
             )}
 
             {(activeTab === "privacy" ||
