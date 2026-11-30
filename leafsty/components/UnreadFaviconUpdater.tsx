@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 
 export default function UnreadFaviconUpdater({
-  baseIconSrc = "/logo.png",
+  baseIconSrc = "/favicon.ico",
   baseTitle = "Leafsty",
 }: {
   baseIconSrc?: string;
