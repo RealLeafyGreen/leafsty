@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { StreamChat } from "stream-chat";
+import { StreamClient } from "@stream-io/node-sdk";
 
 export async function POST(req: Request) {
   try {
@@ -14,38 +14,36 @@ export async function POST(req: Request) {
       );
     }
 
-    const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY!;
+    const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY;
     const apiSecret =
-      process.env.STREAM_SECRET_KEY || process.env.STREAM_API_SECRET!;
+      process.env.STREAM_API_SECRET || process.env.STREAM_SECRET_KEY;
 
-    const serverClient = new (StreamChat as any)(apiKey, apiSecret);
-
-    // Works across all stream-chat server SDK versions
-    if (typeof serverClient.upsertUsers === "function") {
-      await serverClient.upsertUsers([
-        { id: me, name: me, role: "user" },
-        { id: friend, name: friend, role: "user" },
-      ]);
-    } else if (typeof serverClient.upsertUser === "function") {
-      await serverClient.upsertUser({ id: me, name: me, role: "user" });
-      await serverClient.upsertUser({ id: friend, name: friend, role: "user" });
-    } else if (typeof serverClient.updateUsers === "function") {
-      await serverClient.updateUsers([
-        { id: me, name: me, role: "user" },
-        { id: friend, name: friend, role: "user" },
-      ]);
+    if (!apiKey || !apiSecret) {
+      return NextResponse.json(
+        { error: "Missing Stream API credentials" },
+        { status: 500 }
+      );
     }
+
+    const serverClient = new StreamClient(apiKey, apiSecret);
+
+    // Ensure both users exist on Stream
+    await serverClient.upsertUsers([
+      { id: me, name: me, role: "user" },
+      { id: friend, name: friend, role: "user" },
+    ]);
 
     const sorted = [me, friend].sort();
     const channelId = `dm-${sorted.join("-")}`;
 
-    const channel = serverClient.channel("messaging", channelId, {
-      members: sorted,
-      created_by_id: me,
+    // Create/fetch the DM channel via @stream-io/node-sdk chat client
+    const channel = serverClient.chat.channel("messaging", channelId);
+    await channel.getOrCreate({
+      data: {
+        created_by_id: me,
+        members: sorted.map((user_id) => ({ user_id })),
+      },
     });
-
-    await channel.create();
-    await channel.addMembers(sorted);
 
     return NextResponse.json({ ok: true, channelId });
   } catch (err: any) {
