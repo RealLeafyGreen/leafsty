@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext, ServerObject } from "../types/DiscordContext";
+import { Plus } from "lucide-react";
 
 export default function ServerList() {
   const { client } = useChatContext();
@@ -170,19 +171,17 @@ export default function ServerList() {
           );
         })}
 
-                {/* Add Server (+) Button */}
-        <button
-          type="button"
-          onClick={() =>
-            window.dispatchEvent(new Event("leafsty:open-create-server"))
-          }
-          title="Create a New Server"
-          className="pt-1 cursor-pointer"
-        >
-          <div className="w-12 h-12 flex items-center justify-center rounded-2xl border border-dashed border-emerald-600/70 bg-[#142d24] text-emerald-400 hover:bg-emerald-600 hover:border-emerald-500 hover:text-white transition-all">
-            <span className="text-2xl leading-none font-light">+</span>
-          </div>
-        </button>
+                   {/* Add Server (+) Button */}
+     <button
+       type="button"
+       onClick={() =>
+         window.dispatchEvent(new Event("leafsty:open-create-server"))
+       }
+       title="Create a New Server"
+       className="mt-1 w-12 h-12 flex items-center justify-center rounded-2xl border border-dashed border-emerald-600/70 bg-[#142d24] text-emerald-400 hover:bg-emerald-600 hover:border-emerald-500 hover:text-white transition-all cursor-pointer"
+     >
+       <Plus className="w-5 h-5" />
+     </button>
       </div>
     </aside>
   );
