@@ -142,31 +142,32 @@ export default function UnreadFaviconUpdater({
         ctx.fillText("L", size / 2, size / 2 + 2);
       }
 
-            if (unreadDmCount > 0) {
+                 if (unreadDmCount > 0) {
         const label = unreadDmCount > 9 ? "9+" : String(unreadDmCount);
-        const radius = 24;
+        const radius = 17;
         const cx = size - radius;
         const cy = size - radius;
 
-        // Thick dark outer ring so the badge pops against any browser tab theme
+        // Crisp dark outer ring
         ctx.beginPath();
-        ctx.arc(cx, cy, radius + 3.5, 0, Math.PI * 2);
+        ctx.arc(cx, cy, radius + 2.5, 0, Math.PI * 2);
         ctx.fillStyle = "#071410";
         ctx.fill();
 
-        // Large bright red notification badge
+        // Compact red unread badge
         ctx.beginPath();
         ctx.arc(cx, cy, radius, 0, Math.PI * 2);
         ctx.fillStyle = "#ef4444";
         ctx.fill();
 
-        // Extra-large bold white count
+        // Bold, readable count text
         ctx.fillStyle = "#ffffff";
-        ctx.font = label.length > 1 ? "900 28px sans-serif" : "900 34px sans-serif";
+        ctx.font = label.length > 1 ? "900 20px sans-serif" : "900 24px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(label, cx, cy + 2);
+        ctx.fillText(label, cx, cy + 1);
       }
+
 
 
       const dataUrl = canvas.toDataURL("image/png");
