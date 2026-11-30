@@ -39,17 +39,21 @@ export default function CategoryItem({ category, channels }: any) {
           <span>{category}</span>
         </button>
 
-        <Link
-          href={`/?createChannel=true&category=${encodeURIComponent(
-            category || "TEXT CHANNELS"
-          )}`}
-          title="Create Channel"
-          className="text-base leading-none hover:text-zinc-900"
+                {/* Add Server (+) Button */}
+        <button
+          type="button"
+          onClick={() =>
+            window.dispatchEvent(new Event("leafsty:open-create-server"))
+          }
+          title="Create a New Server"
+          className="pt-1 cursor-pointer"
         >
-          +
-        </Link>
-      </div>
+          <div className="w-12 h-12 flex items-center justify-center rounded-2xl border border-dashed border-emerald-600/70 bg-[#142d24] text-emerald-400 hover:bg-emerald-600 hover:border-emerald-500 hover:text-white transition-all">
+            <span className="text-2xl leading-none font-light">+</span>
+          </div>
+        </button>
 
+      </div>
       {isOpen && (
         <div className="mt-1 space-y-0.5">
           {(channels || []).map((ch: any) => {

@@ -25,16 +25,16 @@ export default function CreateServerForm({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const iconInputRef = useRef<HTMLInputElement>(null);
-  const handleClose = () => {
+    const handleClose = () => {
     if (onClose) {
       onClose();
       return;
     }
     if (typeof window !== "undefined") {
-      window.history.replaceState({}, "", "/");
-      window.location.reload();
+      window.dispatchEvent(new Event("leafsty:close-create-server"));
     }
   };
+
 
   const handleIconUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.item(0);
@@ -115,7 +115,7 @@ export default function CreateServerForm({
     reader.readAsText(file);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = serverName.trim();
     if (!cleanName || !client?.userID || creating) return;
@@ -124,79 +124,81 @@ export default function CreateServerForm({
       setCreating(true);
       setError("");
 
-            if (mode === "discord") {
-        const slug =
-          cleanName
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "") || "server";
-
-        const channelsToCreate =
-          importChannels.length > 0 ? importChannels : ["general"];
-
-        let firstCh: any = null;
-
-        for (const rawCh of channelsToCreate) {
-          const chName =
-            rawCh
-              .trim()
-              .replace(/^#/, "")
-              .toLowerCase()
-              .replace(/[^a-z0-9_-]+/g, "-") || "general";
-
-          const channelId = `srv-${slug}-${chName}-${Date.now().toString(36)}-${Math.random()
-            .toString(36)
-            .slice(2, 5)}`;
-
-          const ch = client.channel("messaging", channelId, {
-            name: chName,
-            members: [client.userID],
-            custom: {
-              server: cleanName,
-              serverIcon: serverIcon.trim() || undefined,
-              name: chName,
-              category: "IMPORTED CHANNELS",
-            },
-          } as any);
-
-          await ch.watch();
-          if (!firstCh) firstCh = ch;
-        }
-
-        setActiveServer?.({
-          id: cleanName,
-          name: cleanName,
-          image: serverIcon.trim() || undefined,
-        });
-        if (firstCh) setActiveChannel?.(firstCh);
-        handleClose();
-        return;
-      }
-
       const slug =
         cleanName
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-|-$/g, "") || "server";
 
-      const channelId = `srv-${slug}-${Date.now().toString(36)}`;
-      const newChannel = client.channel("messaging", channelId, {
-        name: "general",
-        members: [client.userID],
-        custom: {
-          server: cleanName,
-          serverIcon: serverIcon.trim() || undefined,
-          name: "general",
-        },
-      } as any);
+      const channelsToCreate =
+        mode === "discord" && importChannels.length > 0
+          ? importChannels
+          : ["general"];
 
-      await newChannel.watch();
+      let firstCh: any = null;
+
+      for (const rawCh of channelsToCreate) {
+        const chName =
+          rawCh
+            .trim()
+            .replace(/^#/, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]+/g, "-") || "general";
+
+        const channelId = `srv-${slug}-${chName}-${Date.now().toString(36)}-${Math.random()
+          .toString(36)
+          .slice(2, 5)}`;
+
+        // 1. Create channel on the server with admin permissions first
+        const res = await fetch("/api/channel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "create",
+            channelType: "messaging",
+            channelId,
+            userId: client.userID,
+            members: [client.userID],
+            name: chName,
+            serverId: cleanName,
+            server: cleanName,
+            image: serverIcon.trim() || undefined,
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error || "Could not create server channel");
+        }
+
+        // 2. Watch channel on the frontend client
+        const ch = client.channel("messaging", channelId, {
+          name: chName,
+          members: [client.userID],
+          server: cleanName,
+          image: serverIcon.trim() || undefined,
+          custom: {
+            server: cleanName,
+            serverIcon: serverIcon.trim() || undefined,
+            name: chName,
+            ...(mode === "discord" ? { category: "IMPORTED CHANNELS" } : {}),
+          },
+        } as any);
+
+        await ch.watch().catch(() => {});
+        if (!firstCh) firstCh = ch;
+      }
+
       setActiveServer?.({
         id: cleanName,
         name: cleanName,
         image: serverIcon.trim() || undefined,
       });
-      setActiveChannel?.(newChannel);
+      if (firstCh) setActiveChannel?.(firstCh);
+
+      // Refresh ServerList and CustomChannelList without reloading the page
+      window.dispatchEvent(new Event("leafsty:server-updated"));
+      window.dispatchEvent(new Event("leafsty:channels-updated"));
       handleClose();
     } catch (err: any) {
       console.error("Failed to create/import server:", err);
@@ -205,6 +207,7 @@ export default function CreateServerForm({
       setCreating(false);
     }
   };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4 select-none">
       <div className="w-full max-w-lg rounded-3xl bg-[#0b1914] border border-emerald-500/30 text-white shadow-2xl overflow-hidden">
