@@ -66,7 +66,7 @@ export default function UnreadFaviconUpdater({
       setUnreadDmCount(sum);
     };
 
-    const fetchInitialUnreadDms = async () => {
+        const fetchInitialUnreadDms = async () => {
       try {
         const res = await (client as any).queryChannels({
           filter_conditions: {
@@ -86,15 +86,21 @@ export default function UnreadFaviconUpdater({
           if (!isDmChannel(ch?.id || ch?.cid, ch)) continue;
 
           const lastReadMs = readMap[String(ch?.id || "")] || 0;
-          const lastMsgMs = ch?.state?.last_message_at
-            ? new Date(ch.state.last_message_at).getTime()
-            : 0;
-          if (lastReadMs && lastMsgMs && lastMsgMs <= lastReadMs) continue;
+          const rawLastMsg =
+            ch?.state?.last_message_at ||
+            ch?.data?.last_message_at ||
+            ch?.last_message_at ||
+            item?.channel?.last_message_at;
+          const lastMsgMs = rawLastMsg ? new Date(rawLastMsg).getTime() : 0;
+
+          if (lastReadMs > 0 && (!lastMsgMs || lastMsgMs <= lastReadMs)) {
+            continue;
+          }
 
           const unread =
             typeof ch.countUnread === "function"
               ? ch.countUnread()
-              : Number(item?.read?.[0]?.unread_messages || 0);
+              : Number(item?.read?.?.unread_messages || 0);
           sum += unread || 0;
         }
         setUnreadDmCount(sum);
@@ -102,6 +108,52 @@ export default function UnreadFaviconUpdater({
         recalculateFromActive();
       }
     };
+
+    fetchInitialUnreadDms();
+
+    const handleIncoming = (event: any) => {
+      const msg = event?.message;
+      const msgId = String(msg?.id || "");
+      const senderId = String(msg?.user?.id || event?.user?.id || "");
+      const cid = String(event?.cid || event?.channel_id || msg?.cid || "");
+
+      if (!msgId || senderId === me) return;
+      if (seenMsgIdsRef.current.has(msgId)) return;
+      seenMsgIdsRef.current.add(msgId);
+
+      const chObj = (client as any).activeChannels?.[cid] || event?.channel;
+      if (!isDmChannel(cid, chObj)) return;
+
+      setUnreadDmCount((prev) => prev + 1);
+    };
+
+    const handleRead = (event: any) => {
+      const readerId = String(event?.user?.id || "");
+      if (readerId && readerId !== me) return;
+      markChannelTimestamp(event?.cid || event?.channel_id || "");
+      recalculateFromActive();
+    };
+
+    const handleLocalRead = (e: any) => {
+      const id = e?.detail?.id;
+      if (id) markChannelTimestamp(id);
+      recalculateFromActive();
+    };
+
+    const subNew = client.on("message.new", handleIncoming);
+    const subNotif = client.on("notification.message_new", handleIncoming);
+    const subRead = client.on("message.read", handleRead);
+    const subMarkRead = client.on("notification.mark_read", handleRead);
+    window.addEventListener("leafsty:channel-read", handleLocalRead);
+
+    return () => {
+      subNew.unsubscribe();
+      subNotif.unsubscribe();
+      subRead.unsubscribe();
+      subMarkRead.unsubscribe();
+      window.removeEventListener("leafsty:channel-read", handleLocalRead);
+    };
+
 
     fetchInitialUnreadDms();
 

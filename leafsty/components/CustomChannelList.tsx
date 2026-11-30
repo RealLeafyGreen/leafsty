@@ -57,9 +57,8 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
   const currentUserName =
     (client?.user as any)?.name || currentUserId || "LeafyUser";
   const currentUserImage = (client?.user as any)?.image || "";
-    const isStreamReady = Boolean(
-    client?.userID && (client as any)?.tokenManager?.token
-  );
+  const isStreamReady = Boolean(client?.userID);
+
 
   useEffect(() => {
     try {
@@ -505,18 +504,28 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     setChannels((prev) => prev.filter((c) => c.id !== ch.id));
   };
 
-   const handleSelectChannel = async (ch: any) => {
+     const handleSelectChannel = async (ch: any) => {
     if (!client || !ch || !isStreamReady) return;
+    try {
+      const map = JSON.parse(localStorage.getItem("leafsty_read_ts") || "{}");
+      map[String(ch.id)] = Date.now();
+      localStorage.setItem("leafsty_read_ts", JSON.stringify(map));
+      window.dispatchEvent(
+        new CustomEvent("leafsty:channel-read", { detail: { id: ch.id } })
+      );
+    } catch {}
+
     try {
       const liveChannel = client.channel(ch.type || "messaging", ch.id);
       await liveChannel.watch({ state: true, presence: true });
-      await liveChannel.markRead?.();
+      await liveChannel.markRead?.().catch(() => {});
       setActiveChannel?.(liveChannel);
     } catch (error) {
       console.error("Failed to open channel:", error);
       setActiveChannel?.(ch);
     }
   };
+
 
   const getOtherMemberId = (ch: any) => {
     const membersObj = ch?.state?.members || {};
