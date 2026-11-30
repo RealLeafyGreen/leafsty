@@ -15,8 +15,12 @@ export const useClient = ({
   const [chatClient, setChatClient] = useState<StreamChat>();
 
   useEffect(() => {
+    if (!apiKey || !user?.id || !tokenOrProvider) {
+      setChatClient(undefined);
+      return;
+    }
+
     const client = new StreamChat(apiKey);
-    // prevents application from setting stale client (user changed, for example)
     let didUserConnectInterrupt = false;
 
     const connectionPromise = client
@@ -25,20 +29,19 @@ export const useClient = ({
         if (!didUserConnectInterrupt) {
           setChatClient(client);
         }
+      })
+      .catch((err) => {
+        console.error("useClient connectUser failed:", err);
       });
 
     return () => {
       didUserConnectInterrupt = true;
       setChatClient(undefined);
-      // wait for connection to finish before initiating closing sequence
       connectionPromise
         .then(() => client.disconnectUser())
-        .then(() => {
-          console.log("connection closed");
-        });
+        .catch(() => {});
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- should re-run only if user.id changes
-  }, [apiKey, user.id, tokenOrProvider]);
+  }, [apiKey, user?.id, tokenOrProvider]);
 
   return chatClient;
 };
