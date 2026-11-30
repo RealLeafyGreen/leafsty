@@ -608,7 +608,7 @@ const handleGoogleLogin = () => {
 
       localStorage.setItem("leafsty_user", JSON.stringify(userObj));
       setCurrentUser(userObj);
-      });
+      };
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
