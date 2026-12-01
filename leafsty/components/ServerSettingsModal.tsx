@@ -32,7 +32,7 @@ export default function ServerSettingsModal({
   onUpdateServer,
   onLeaveServer,
 }: ServerSettingsModalProps) {
-  const { client } = useChatContext() as any;
+    const { client } = useChatContext() as any;
   const [activeTab, setActiveTab] = useState<ServerTab>("overview");
   const [name, setName] = useState("");
   const = useState("");
