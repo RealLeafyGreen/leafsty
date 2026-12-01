@@ -512,7 +512,7 @@ export default function MyChat() {
     return !activeChannel.data?.name && membersCount <= 2;
   }, [activeChannel, activeServer]);
 
-  const { channelTitle, peerImage } = useMemo(() => {
+    const { channelTitle, peerImage } = useMemo(() => {
     if (!activeChannel) return { channelTitle: "", peerImage: undefined };
     const membersObj = activeChannel.state?.members || {};
     const other: any = Object.values(membersObj).find(
@@ -523,17 +523,35 @@ export default function MyChat() {
       other?.user?.name ||
       other?.user_id ||
       "";
+
+    let serverChannelLabel =
+      activeChannel.data?.name ||
+      activeChannel.data?.custom?.name ||
+      "";
+    if (!serverChannelLabel) {
+      let cleaned = String(activeChannel.id || "");
+      const srvSlug = String(activeServer?.id || activeServer?.name || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]/g, "-");
+      if (srvSlug && cleaned.toLowerCase().startsWith(`${srvSlug}-`)) {
+        cleaned = cleaned.slice(srvSlug.length + 1);
+      }
+      cleaned = cleaned.replace(/-[a-z0-9]{4}$/i, "");
+      serverChannelLabel = cleaned || "general";
+    }
+
     const title = isDm
       ? otherName ||
         activeChannel.data?.name ||
         activeChannel.id ||
         "Direct Message"
-      : activeChannel.data?.name || activeChannel.id || "general";
+      : serverChannelLabel;
     return {
       channelTitle: title,
       peerImage: isDm ? other?.user?.image : undefined,
     };
-  }, [activeChannel, currentUserId, isDm]);
+  }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm]);
 
   const membersList = useMemo(() => {
     if (!activeChannel?.state?.members) return [];
