@@ -23,24 +23,49 @@ export default function LinkPreviewCard({ url }: { url: string }) {
   const [data, setData] = useState<UnfurlData | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
 
-  useEffect(() => {
+    useEffect(() => {
     setData(null);
     setImgFailed(false);
 
     let active = true;
-    fetch("/api/unfurl?url=" + encodeURIComponent(url))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((res) => {
-        if (!active || !res || res.error) return;
-        if (!res.title && !res.description && !res.image) return;
-        setData(res);
-      })
-      .catch(() => {});
+    const encoded = encodeURIComponent(url);
+    const microlinkUrl =
+      "https://" + ["api", "microlink", "io"].join(".") + "/?url=" + encoded;
+
+    (async () => {
+      try {
+        const localRes = await fetch("/api/unfurl?url=" + encoded);
+        if (localRes.ok) {
+          const json = await localRes.json();
+          if (active && json && !json.error && (json.title || json.description || json.image)) {
+            setData(json);
+            return;
+          }
+        }
+      } catch {}
+
+      try {
+        const fallbackRes = await fetch(microlinkUrl);
+        if (!fallbackRes.ok) return;
+        const json = await fallbackRes.json();
+        const d = json?.data;
+        if (active && d && (d.title || d.description || d.image?.url)) {
+          setData({
+            url: d.url || url,
+            title: d.title,
+            description: d.description,
+            siteName: d.publisher,
+            image: d.image?.url,
+          });
+        }
+      } catch {}
+    })();
 
     return () => {
       active = false;
     };
   }, [url]);
+
 
   if (!data) return null;
 
