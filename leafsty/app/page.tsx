@@ -147,7 +147,13 @@ function ConnectedWorkspace({
           } catch {}
         }
       })
-      .catch(() => {});
+           .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [normalizedUserId]);
+
   const userData = useMemo(() => {
     const safeImg =
       typeof currentUser.image === "string" && currentUser.image.length <= 1500
