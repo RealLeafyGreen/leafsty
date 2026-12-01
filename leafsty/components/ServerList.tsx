@@ -114,7 +114,61 @@ export default function ServerList() {
     } catch (error) {
       console.error("Error loading server list:", error);
       setServerList(Array.from(serversMap.values()));
+
     }
+      useEffect(() => {
+    loadServerList();
+    if (!client) return;
+
+    const handleChannelCreated = (event: any) => {
+      const ch = event?.channel;
+      const custom = ch?.custom || ch?.data?.custom || ch?.data || {};
+      const serverName = custom.server || ch?.data?.server || ch?.server;
+
+      if (serverName) {
+        const key = String(serverName).trim().toLowerCase();
+        try {
+          const leftMap = JSON.parse(
+            localStorage.getItem("leafsty_left_servers") || "{}"
+          );
+          if (leftMap[key]) {
+            delete leftMap[key];
+            localStorage.setItem("leafsty_left_servers", JSON.stringify(leftMap));
+          }
+        } catch {}
+
+        if (key !== "leafsty-leafers" && key !== "leafsty leafers") {
+          const newSrv: ServerObject = {
+            id: serverName,
+            name: serverName,
+            image: ch?.image || ch?.data?.image || custom.image || "",
+          };
+          try {
+            const saved = JSON.parse(
+              localStorage.getItem("leafsty_servers_v1") || "[]"
+            );
+            if (
+              Array.isArray(saved) &&
+              !saved.some(
+                (s: any) =>
+                  String(s?.id || s?.name || "").trim().toLowerCase() === key
+              )
+            ) {
+              saved.push(newSrv);
+              localStorage.setItem("leafsty_servers_v1", JSON.stringify(saved));
+            }
+          } catch {}
+
+          setServerList((prev) => {
+            const exists = prev.some(
+              (s) => String(s.id || s.name || "").trim().toLowerCase() === key
+            );
+            return exists ? prev : [...prev, newSrv];
+          });
+        }
+      }
+    };
+
   }, [client]);
     const handleLeaveEvent = async (e: any) => {
       const target = String(e?.detail?.serverKey || "").trim().toLowerCase();
@@ -158,7 +212,7 @@ export default function ServerList() {
       window.removeEventListener("leafsty:server-updated", loadServerList);
       window.removeEventListener("leafsty:leave-server", handleLeaveEvent);
     };
-}, [client, showCreateServer, loadServerList];
+}, [client, showCreateServer, loadServerList]);
 
   return (
     <aside className="w-[74px] bg-[#0f241d] border-r border-emerald-950 flex flex-col items-center py-4 select-none shrink-0 z-20">
@@ -271,4 +325,5 @@ export default function ServerList() {
       </div>
     </aside>
   );
+}
 
