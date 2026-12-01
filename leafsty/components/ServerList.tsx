@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useChatContext } from "stream-chat-react";
 import {
   useDiscordContext,
@@ -11,6 +11,7 @@ import {
 import { Plus } from "lucide-react";
 
 export default function ServerList() {
+  const router = useRouter();
   const { client } = useChatContext();
   const {
     activeServer,
@@ -29,9 +30,33 @@ export default function ServerList() {
   const showCreateServer = searchParams.get("createServer") === "true";
 
   const loadServerList = useCallback(async () => {
+    let leftServers: Record<string, boolean> = {};
+    try {
+      leftServers = JSON.parse(
+        localStorage.getItem("leafsty_left_servers") || "{}"
+      );
+    } catch {}
+
+    const serversMap = new Map<string, ServerObject>();
+    serversMap.set("leafsty-leafers", DEFAULT_LEAFSTY_SERVER);
+
+    try {
+      const savedLocal = JSON.parse(
+        localStorage.getItem("leafsty_servers_v1") || "[]"
+      );
+      if (Array.isArray(savedLocal)) {
+        for (const s of savedLocal) {
+          const k = String(s?.id || s?.name || "").trim().toLowerCase();
+          if (k && !leftServers[k] && k !== "leafsty-leafers" && !serversMap.has(k)) {
+            serversMap.set(k, s);
+          }
+        }
+      }
+    } catch {}
+
     const hasToken = Boolean((client as any)?.tokenManager?.token);
     if (!client || !client.userID || !hasToken) {
-      setServerList([DEFAULT_LEAFSTY_SERVER]);
+      setServerList(Array.from(serversMap.values()));
       return;
     }
 
@@ -46,9 +71,6 @@ export default function ServerList() {
         state: true,
         limit: 40,
       });
-
-      const serversMap = new Map<string, ServerObject>();
-      serversMap.set("leafsty-leafers", DEFAULT_LEAFSTY_SERVER);
 
       const inMemoryChannels = Object.values(
         (client as any).activeChannels || {}
@@ -66,7 +88,7 @@ export default function ServerList() {
 
         if (serverName) {
           const key = String(serverName).trim().toLowerCase();
-                    if (leftServers[key]) return;
+          if (leftServers[key]) return;
           if (key === "leafsty-leafers" || key === "leafsty leafers") return;
           if (!serversMap.has(key)) {
             serversMap.set(key, {
@@ -78,72 +100,65 @@ export default function ServerList() {
         }
       });
 
-      setServerList(Array.from(serversMap.values()));
+      setServerList((prev) => {
+        for (const existing of prev) {
+          const k = String(existing.id || existing.name || "")
+            .trim()
+            .toLowerCase();
+          if (k && !leftServers[k] && !serversMap.has(k)) {
+            serversMap.set(k, existing);
+          }
+        }
+        return Array.from(serversMap.values());
+      });
     } catch (error) {
       console.error("Error loading server list:", error);
-      setServerList([DEFAULT_LEAFSTY_SERVER]);
+      setServerList(Array.from(serversMap.values()));
     }
-
-      let leftServers: Record<string, boolean> = {};
-      try {
-        leftServers = JSON.parse(
-          localStorage.getItem("leafsty_left_servers") || "{}"
-        );
-      } catch {}
   }, [client]);
-
-   useEffect(() => {
-    loadServerList();
-    if (!client) return;
-
-    const handleChannelCreated = (event: any) => {
-      const ch = event?.channel;
-      const custom = ch?.custom || ch?.data?.custom || ch?.data || {};
-      const serverName = custom.server || ch?.data?.server || ch?.server;
-
-      if (serverName) {
-        const key = String(serverName).trim().toLowerCase();
-        try {
-          const leftMap = JSON.parse(
-            localStorage.getItem("leafsty_left_servers") || "{}"
-          );
-          if (leftMap[key]) {
-            delete leftMap[key];
-            localStorage.setItem("leafsty_left_servers", JSON.stringify(leftMap));
+    const handleLeaveEvent = async (e: any) => {
+      const target = String(e?.detail?.serverKey || "").trim().toLowerCase();
+      if (!target) return;
+      setServerList((prev) =>
+        prev.filter(
+          (s) => String(s.id || s.name || "").trim().toLowerCase() !== target
+        )
+      );
+      try {
+        const res = await (client as any).queryChannels({
+          filter_conditions: {
+            type: "messaging",
+            members: { $in: [client.userID] },
+          },
+          limit: 50,
+        });
+        const list = Array.isArray(res) ? res : res?.channels || [];
+        for (const ch of list) {
+          const srv = String(
+            ch?.data?.server || ch?.data?.serverId || ch?.data?.custom?.server || ""
+          )
+            .trim()
+            .toLowerCase();
+          if (srv === target) {
+            await ch.removeMembers?.([client.userID]).catch(() => {});
+            await ch.hide?.().catch(() => {});
           }
-        } catch {}
-
-        if (key !== "leafsty-leafers" && key !== "leafsty leafers") {
-          setServerList((prev) => {
-            const exists = prev.some(
-              (s) => String(s.id || s.name || "").trim().toLowerCase() === key
-            );
-            if (exists) return prev;
-            return [
-              ...prev,
-              {
-                id: serverName,
-                name: serverName,
-                image: ch?.image || ch?.data?.image || custom.image || "",
-              },
-            ];
-          });
         }
-      }
-
-      setTimeout(loadServerList, 800);
+      } catch {}
     };
 
     const subAdded = client.on("notification.added_to_channel", handleChannelCreated);
     const subCreated = client.on("channel.created", handleChannelCreated);
     window.addEventListener("leafsty:server-updated", loadServerList);
+    window.addEventListener("leafsty:leave-server", handleLeaveEvent);
 
     return () => {
       subAdded.unsubscribe();
       subCreated.unsubscribe();
       window.removeEventListener("leafsty:server-updated", loadServerList);
+      window.removeEventListener("leafsty:leave-server", handleLeaveEvent);
     };
-  }, [client, showCreateServer, loadServerList]);
+  , [client, showCreateServer, loadServerList];
 
   return (
     <aside className="w-[74px] bg-[#0f241d] border-r border-emerald-950 flex flex-col items-center py-4 select-none shrink-0 z-20">
@@ -184,7 +199,6 @@ export default function ServerList() {
       </button>
 
       <div className="w-7 h-[1px] bg-emerald-800/70 my-2" />
-
       <div className="flex-1 w-full flex flex-col items-center space-y-2.5 overflow-y-auto py-1">
         {serverList.map((srv) => {
           const isSelected =
@@ -236,7 +250,7 @@ export default function ServerList() {
                       : "bg-[#18352b] text-emerald-100 hover:bg-emerald-600 hover:text-white"
                   }`}
                 >
-                  {srv.isDefault ? "🌿" : initials}
+                  {initials}
                 </div>
               )}
             </button>
@@ -245,9 +259,10 @@ export default function ServerList() {
 
         <button
           type="button"
-          onClick={() =>
-            window.dispatchEvent(new Event("leafsty:open-create-server"))
-          }
+          onClick={() => {
+            router.push("/?createServer=true");
+            window.dispatchEvent(new Event("leafsty:open-create-server"));
+          }}
           title="Create a New Server"
           className="mt-1 w-12 h-12 flex items-center justify-center rounded-2xl border border-dashed border-emerald-600/70 bg-[#142d24] text-emerald-400 hover:bg-emerald-600 hover:border-emerald-500 hover:text-white transition-all cursor-pointer"
         >
@@ -257,4 +272,3 @@ export default function ServerList() {
     </aside>
   );
 }
-
