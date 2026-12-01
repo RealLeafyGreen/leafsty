@@ -32,18 +32,18 @@ export default function ServerSettingsModal({
   onUpdateServer,
   onLeaveServer,
 }: ServerSettingsModalProps) {
-      const { client } = useChatContext() as any;
+  const { client } = useChatContext() as any;
   const [activeTab, setActiveTab] = useState<ServerTab>("overview");
-  const [name, setName] = useState("");
-  const useState = ("");
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [name, setName] = useState<string>("");
+  const [avatarImage, setAvatarImage] = useState<string>("");
+  const [savedNotice, setSavedNotice] = useState<boolean>(false);
 
   const [channels, setChannels] = useState<any[]>([]);
-  const [newChannelName, setNewChannelName] = useState("");
-  const [creatingCh, setCreatingCh] = useState(false);
+  const [newChannelName, setNewChannelName] = useState<string>("");
+  const [creatingCh, setCreatingCh] = useState<boolean>(false);
 
-  const [inviteUrl, setInviteUrl] = useState("");
-  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [inviteUrl, setInviteUrl] = useState<string>("");
+  const [copiedInvite, setCopiedInvite] = useState<boolean>(false);
   const [members, setMembers] = useState<any[]>([]);
 
   const iconFileRef = useRef<HTMLInputElement | null>(null);
@@ -52,12 +52,12 @@ export default function ServerSettingsModal({
   const isDefaultServer =
     Boolean(server?.isDefault) ||
     serverKey.toLowerCase() === "leafsty-leafers" ||
-    String(server?.name || "").toLowerCase() === "leafsty leafers";
+    `${server?.name || ""}`.toLowerCase() === "leafsty leafers";
 
   useEffect(() => {
     if (!server) return;
     setName(server.name || "");
-    setImage(server.image || "");
+    setAvatarImage(server.image || "");
     setSavedNotice(false);
     setCopiedInvite(false);
 
@@ -80,16 +80,16 @@ export default function ServerSettingsModal({
         const list = Array.isArray(res) ? res : res?.channels || [];
         const matched = list.filter((item: any) => {
           const ch = item.channel || item;
-          const chSrv = String(
+          const chSrv = `${
             ch?.data?.server ||
-              ch?.data?.serverId ||
-              ch?.data?.custom?.server ||
-              ""
-          ).toLowerCase();
+            ch?.data?.serverId ||
+            ch?.data?.custom?.server ||
+            ""
+          }`.toLowerCase();
           return (
             chSrv === serverKey.toLowerCase() ||
-            chSrv === String(server.name || "").toLowerCase() ||
-            String(ch?.id || "")
+            chSrv === `${server.name || ""}`.toLowerCase() ||
+            `${ch?.id || ""}`
               .toLowerCase()
               .includes(serverKey.toLowerCase().replace(/\s+/g, "-"))
           );
@@ -100,8 +100,8 @@ export default function ServerSettingsModal({
         for (const ch of matched) {
           for (const m of Object.values(ch?.state?.members || {}) as any[]) {
             const u = m?.user;
-            if (u?.id && !memberMap.has(String(u.id))) {
-              memberMap.set(String(u.id), u);
+            if (u?.id && !memberMap.has(`${u.id}`)) {
+              memberMap.set(`${u.id}`, u);
             }
           }
         }
@@ -116,7 +116,7 @@ export default function ServerSettingsModal({
 
   const handleIconPick = (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
-    const img = new Image();
+    const img = new window.Image();
     const objectUrl = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
@@ -138,7 +138,7 @@ export default function ServerSettingsModal({
         size,
         size
       );
-      setImage(canvas.toDataURL("image/webp", 0.85));
+      setAvatarImage(canvas.toDataURL("image/webp", 0.85));
     };
     img.onerror = () => URL.revokeObjectURL(objectUrl);
     img.src = objectUrl;
@@ -149,7 +149,7 @@ export default function ServerSettingsModal({
     const updated: ServerObject = {
       ...server,
       name: isDefaultServer ? server.name : name.trim() || server.name,
-      image: image.trim(),
+      image: avatarImage.trim(),
     };
     onUpdateServer?.(updated);
     window.dispatchEvent(new Event("leafsty:server-updated"));
@@ -173,7 +173,7 @@ export default function ServerSettingsModal({
         name: clean,
         server: server.name,
         serverId: serverKey,
-        image: image || server.image || "",
+        image: avatarImage || server.image || "",
         members: [client.userID],
       });
       await newCh.watch({ state: true });
@@ -289,9 +289,9 @@ export default function ServerSettingsModal({
             {activeTab === "overview" && (
               <form onSubmit={handleSaveOverview} className="space-y-4">
                 <div className="flex items-center gap-4 p-4 rounded-2xl bg-[#061410] border border-emerald-500/20">
-                  {image ? (
+                  {avatarImage ? (
                     <img
-                      src={image}
+                      src={avatarImage}
                       alt={name}
                       className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500/40 bg-emerald-950"
                     />
@@ -306,7 +306,7 @@ export default function ServerSettingsModal({
                       type="file"
                       accept="image/*"
                       onChange={(e) => {
-                                                handleIconPick(e.target.files?.item(0) || undefined);
+                        handleIconPick(e.target.files?.item(0) || undefined);
                         e.target.value = "";
                       }}
                       className="hidden"
@@ -345,9 +345,9 @@ export default function ServerSettingsModal({
                   </label>
                   <input
                     type="text"
-                    value={image}
+                    value={avatarImage}
                     disabled={isDefaultServer}
-                    onChange={(e) => setImage(e.target.value)}
+                    onChange={(e) => setAvatarImage(e.target.value)}
                     placeholder="https://... or /logoEyes.png"
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 disabled:opacity-60 focus:outline-none focus:border-emerald-400"
                   />
