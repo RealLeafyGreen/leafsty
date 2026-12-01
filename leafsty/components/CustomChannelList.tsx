@@ -571,7 +571,7 @@ export default function CustomChannelList() {
     return String(otherMember?.user?.id || otherMember?.user_id || "");
   };
 
-   const getChannelDisplayName = (ch: any, forServer = false) => {
+     const getChannelDisplayName = (ch: any, forServer = false) => {
     const explicitName =
       ch?.data?.name ||
       ch?.data?.custom?.name ||
@@ -612,6 +612,78 @@ export default function CustomChannelList() {
   };
 
   const { activeList, incomingInvites } = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const seenDmPeers = new Set<string>();
+    const active: any[] = [];
+    const invites: any[] = [];
+    const activeSrvKey = String(activeServer?.id || activeServer?.name || "").trim();
+
+    for (const ch of channels) {
+      if (declinedIds[ch.id]) continue;
+
+      const rawId = String(ch?.id || "");
+      const chServerKey = String(
+        ch?.data?.server ||
+          ch?.data?.custom?.server ||
+          ch?.data?.serverId ||
+          ch?.data?.server_id ||
+          ""
+      ).trim();
+      const isDmChannel = rawId.startsWith("dm-") && !chServerKey;
+
+      if (activeSrvKey) {
+        if (isDmChannel) continue;
+        const matchesServer =
+          chServerKey.toLowerCase() === activeSrvKey.toLowerCase() ||
+          rawId
+            .toLowerCase()
+            .includes(activeSrvKey.toLowerCase().replace(/\s+/g, "-"));
+        if (!matchesServer) continue;
+        if (!q || getChannelDisplayName(ch, true).toLowerCase().includes(q)) {
+          active.push(ch);
+        }
+        continue;
+      }
+
+      if (!isDmChannel) continue;
+
+      const peerId = getOtherMemberId(ch);
+      if (peerId) {
+        if (seenDmPeers.has(peerId)) continue;
+        seenDmPeers.add(peerId);
+      }
+
+      if (q && !getChannelDisplayName(ch, false).toLowerCase().includes(q)) continue;
+
+      const inviter = String(ch?.data?.invited_by || ch?.data?.created_by?.id || "");
+      const status = String(ch?.data?.invite_status || "");
+      const hasMyMessages = (ch?.state?.messages || []).some(
+        (m: any) => String(m?.user?.id) === currentUserId
+      );
+      const isAlreadyAccepted =
+        Boolean(acceptedIds[ch.id]) ||
+        Boolean(acceptedIds[ch.cid]) ||
+        status === "accepted" ||
+        hasMyMessages;
+
+      const isIncomingPending =
+        !isAlreadyAccepted &&
+        status === "pending" &&
+        Boolean(inviter) &&
+        inviter !== currentUserId;
+
+      if (isIncomingPending) {
+        invites.push(ch);
+      } else {
+        active.push(ch);
+      }
+    }
+
+    return { activeList: active, incomingInvites: invites };
+  }, [channels, activeServer?.id, activeServer?.name, searchQuery, currentUserId, acceptedIds, declinedIds]);
+
+  const isServerView = Boolean(activeServer?.id || activeServer?.name);
+
     const q = searchQuery.trim().toLowerCase();
     const seenDmPeers = new Set<string>();
     const active: any[] = [];
