@@ -20,6 +20,7 @@ export interface ServerContextMenuState {
 export const DEFAULT_LEAFSTY_SERVER: ServerObject = {
   id: "leafsty-leafers",
   name: "Leafsty Leafers",
+  image: "/logoEyes.png",
   isDefault: true,
 };
 

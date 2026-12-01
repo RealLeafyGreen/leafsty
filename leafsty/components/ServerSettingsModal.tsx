@@ -1,0 +1,497 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { useChatContext } from "stream-chat-react";
+import { ServerObject } from "../types/DiscordContext";
+import {
+  X,
+  Settings,
+  Hash,
+  Link2,
+  Users,
+  Plus,
+  Trash2,
+  Copy,
+  Check,
+  Image as ImageIcon,
+  Shield,
+} from "lucide-react";
+
+export interface ServerSettingsModalProps {
+  server: ServerObject | null;
+  onClose: () => void;
+  onUpdateServer?: (updated: ServerObject) => void;
+  onLeaveServer?: (serverKey: string) => void;
+}
+
+type ServerTab = "overview" | "channels" | "invites" | "members";
+
+export default function ServerSettingsModal({
+  server,
+  onClose,
+  onUpdateServer,
+  onLeaveServer,
+}: ServerSettingsModalProps) {
+  const { client } = useChatContext() as any;
+  const [activeTab, setActiveTab] = useState<ServerTab>("overview");
+  const [name, setName] = useState("");
+  const = useState("");
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  const [channels, setChannels] = useState<any[]>([]);
+  const [newChannelName, setNewChannelName] = useState("");
+  const [creatingCh, setCreatingCh] = useState(false);
+
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [members, setMembers] = useState<any[]>([]);
+
+  const iconFileRef = useRef<HTMLInputElement | null>(null);
+
+  const serverKey = String(server?.id || server?.name || "").trim();
+  const isDefaultServer =
+    Boolean(server?.isDefault) ||
+    serverKey.toLowerCase() === "leafsty-leafers" ||
+    String(server?.name || "").toLowerCase() === "leafsty leafers";
+
+  useEffect(() => {
+    if (!server) return;
+    setName(server.name || "");
+    setImage(server.image || "");
+    setSavedNotice(false);
+    setCopiedInvite(false);
+
+    if (typeof window !== "undefined") {
+      const slug = encodeURIComponent(serverKey || server.name || "leafsty");
+      setInviteUrl(window.location.origin + "/invite/" + slug);
+    }
+
+    const loadServerDetails = async () => {
+      if (!client?.userID) return;
+      try {
+        const res = await client.queryChannels(
+          {
+            type: "messaging",
+            members: { $in: [client.userID] },
+          },
+          [{ field: "last_message_at", direction: -1 }],
+          { watch: false, state: true, limit: 50 }
+        );
+        const list = Array.isArray(res) ? res : res?.channels || [];
+        const matched = list.filter((item: any) => {
+          const ch = item.channel || item;
+          const chSrv = String(
+            ch?.data?.server ||
+              ch?.data?.serverId ||
+              ch?.data?.custom?.server ||
+              ""
+          ).toLowerCase();
+          return (
+            chSrv === serverKey.toLowerCase() ||
+            chSrv === String(server.name || "").toLowerCase() ||
+            String(ch?.id || "")
+              .toLowerCase()
+              .includes(serverKey.toLowerCase().replace(/\s+/g, "-"))
+          );
+        });
+        setChannels(matched);
+
+        const memberMap = new Map<string, any>();
+        for (const ch of matched) {
+          for (const m of Object.values(ch?.state?.members || {}) as any[]) {
+            const u = m?.user;
+            if (u?.id && !memberMap.has(String(u.id))) {
+              memberMap.set(String(u.id), u);
+            }
+          }
+        }
+        setMembers(Array.from(memberMap.values()));
+      } catch {}
+    };
+
+    loadServerDetails();
+  }, [server, serverKey, client]);
+
+  if (!server) return null;
+
+  const handleIconPick = (file?: File) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const size = 192;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const minSide = Math.min(img.width, img.height);
+      ctx.drawImage(
+        img,
+        (img.width - minSide) / 2,
+        (img.height - minSide) / 2,
+        minSide,
+        minSide,
+        0,
+        0,
+        size,
+        size
+      );
+      setImage(canvas.toDataURL("image/webp", 0.85));
+    };
+    img.onerror = () => URL.revokeObjectURL(objectUrl);
+    img.src = objectUrl;
+  };
+
+  const handleSaveOverview = (e: React.FormEvent) => {
+    e.preventDefault();
+    const updated: ServerObject = {
+      ...server,
+      name: isDefaultServer ? server.name : name.trim() || server.name,
+      image: image.trim(),
+    };
+    onUpdateServer?.(updated);
+    window.dispatchEvent(new Event("leafsty:server-updated"));
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2200);
+  };
+
+  const handleCreateChannel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newChannelName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "-");
+    if (!clean || !client?.userID || creatingCh) return;
+
+    setCreatingCh(true);
+    try {
+      const slugSrv = serverKey.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      const channelId = `${slugSrv}-${clean}-${Date.now().toString(36).slice(-4)}`;
+      const newCh = client.channel("messaging", channelId, {
+        name: clean,
+        server: server.name,
+        serverId: serverKey,
+        image: image || server.image || "",
+        members: [client.userID],
+      });
+      await newCh.watch({ state: true });
+
+      await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          type: "messaging",
+          channelType: "messaging",
+          id: channelId,
+          channelId,
+          name: clean,
+          serverId: server.name,
+          userId: client.userID,
+          members: [client.userID],
+        }),
+      }).catch(() => {});
+
+      setChannels((prev) => [newCh, ...prev]);
+      setNewChannelName("");
+      window.dispatchEvent(new Event("leafsty:channels-updated"));
+    } finally {
+      setCreatingCh(false);
+    }
+  };
+  const navItems: Array<{ id: ServerTab; label: string; icon: React.ReactNode }> = [
+    { id: "overview", label: "Overview", icon: <Settings className="w-4 h-4" /> },
+    { id: "channels", label: "Channels", icon: <Hash className="w-4 h-4" /> },
+    { id: "invites", label: "Invites", icon: <Link2 className="w-4 h-4" /> },
+    { id: "members", label: "Members", icon: <Users className="w-4 h-4" /> },
+  ];
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-3xl h-[560px] max-h-[88vh] rounded-3xl bg-[#081914] border border-emerald-500/25 shadow-2xl overflow-hidden flex text-emerald-50"
+      >
+        <div className="w-52 sm:w-56 bg-[#061410] border-r border-emerald-500/15 p-4 flex flex-col justify-between shrink-0">
+          <div>
+            <div className="px-3 mb-3 text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 truncate">
+              {server.name}
+            </div>
+            <nav className="space-y-1">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    activeTab === item.id
+                      ? "bg-emerald-500/20 text-white border border-emerald-500/30"
+                      : "text-emerald-200/75 hover:bg-emerald-500/10 hover:text-emerald-50"
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+
+          {!isDefaultServer && onLeaveServer && (
+            <button
+              type="button"
+              onClick={() => {
+                onLeaveServer(serverKey);
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold text-red-400 hover:bg-red-500/15 transition cursor-pointer"
+            >
+              <span>Leave Server</span>
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex-1 flex flex-col min-w-0">
+          <div className="px-6 py-4 border-b border-emerald-500/15 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-extrabold text-white">
+                {navItems.find((n) => n.id === activeTab)?.label}
+              </h2>
+              <p className="text-xs text-emerald-300/70">
+                {isDefaultServer
+                  ? "Official Leafsty Community Space"
+                  : "Manage server identity, channels & invites"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close Server Settings"
+              className="w-8 h-8 rounded-full bg-[#0d261e] border border-emerald-500/25 flex items-center justify-center text-emerald-200 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-6 space-y-5">
+            {savedNotice && (
+              <div className="px-4 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-200 flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-400" />
+                <span>Server settings saved!</span>
+              </div>
+            )}
+
+            {activeTab === "overview" && (
+              <form onSubmit={handleSaveOverview} className="space-y-4">
+                <div className="flex items-center gap-4 p-4 rounded-2xl bg-[#061410] border border-emerald-500/20">
+                  {image ? (
+                    <img
+                      src={image}
+                      alt={name}
+                      className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500/40 bg-emerald-950"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-2xl bg-emerald-600 flex items-center justify-center text-xl font-black text-white">
+                      {(name || "S").charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <input
+                      ref={iconFileRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        handleIconPick(e.target.files?.at(0));
+                        e.target.value = "";
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={isDefaultServer}
+                      onClick={() => iconFileRef.current?.click()}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Upload Server Icon</span>
+                    </button>
+                    <p className="text-[11px] text-emerald-300/60">
+                      Recommended: 256x256 PNG, WebP, or GIF
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                    Server Name
+                  </label>
+                  <input
+                    type="text"
+                    value={name}
+                    disabled={isDefaultServer}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 disabled:opacity-60 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                    Server Icon URL
+                  </label>
+                  <input
+                    type="text"
+                    value={image}
+                    disabled={isDefaultServer}
+                    onChange={(e) => setImage(e.target.value)}
+                    placeholder="https://... or /logoEyes.png"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 disabled:opacity-60 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+
+                {!isDefaultServer && (
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Save Changes
+                    </button>
+                  </div>
+                )}
+              </form>
+            )}
+
+            {activeTab === "channels" && (
+              <div className="space-y-4">
+                <form onSubmit={handleCreateChannel} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newChannelName}
+                    onChange={(e) => setNewChannelName(e.target.value)}
+                    placeholder="new-channel-name"
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+                  />
+                  <button
+                    type="submit"
+                    disabled={creatingCh || !newChannelName.trim()}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Channel</span>
+                  </button>
+                </form>
+
+                <div className="space-y-1.5">
+                  {channels.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[#061410] border border-emerald-500/15 text-xs text-emerald-300/60 text-center">
+                      No text channels created in this server yet.
+                    </div>
+                  ) : (
+                    channels.map((ch: any) => (
+                      <div
+                        key={ch.id}
+                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/20"
+                      >
+                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-100">
+                          <Hash className="w-4 h-4 text-emerald-400" />
+                          <span>{ch?.data?.name || ch.id}</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-emerald-300/50">
+                          {ch.id}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+            {activeTab === "invites" && (
+              <div className="space-y-3">
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2.5">
+                  <div className="text-xs font-extrabold text-white">
+                    Share Server Invite Link
+                  </div>
+                  <p className="text-xs text-emerald-300/70">
+                    Send this link to friends so they can join{" "}
+                    <span className="font-bold text-emerald-200">
+                      {server.name}
+                    </span>
+                    .
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={inviteUrl}
+                      className="flex-1 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs font-mono text-emerald-200 select-all focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+                        setCopiedInvite(true);
+                        setTimeout(() => setCopiedInvite(false), 2000);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      {copiedInvite ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "members" && (
+              <div className="space-y-2">
+                {members.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-[#061410] border border-emerald-500/15 text-xs text-emerald-300/60 text-center">
+                    Members will appear here once channels are active.
+                  </div>
+                ) : (
+                  members.map((m: any) => (
+                    <div
+                      key={m.id}
+                      className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/20"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                          {(m.name || m.id || "U").charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-white truncate">
+                            {m.name || m.id}
+                          </div>
+                          <div className="text-[10px] text-emerald-300/60 truncate">
+                            @{m.id}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">
+                        <Shield className="w-3 h-3" /> Member
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

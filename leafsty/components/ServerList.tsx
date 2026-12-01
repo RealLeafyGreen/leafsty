@@ -1,28 +1,42 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useChatContext } from "stream-chat-react";
-import { useDiscordContext, ServerObject } from "../types/DiscordContext";
+import {
+  useDiscordContext,
+  ServerObject,
+  DEFAULT_LEAFSTY_SERVER,
+} from "../types/DiscordContext";
 import { Plus } from "lucide-react";
 
 export default function ServerList() {
   const { client } = useChatContext();
-  const { activeServer, setActiveServer, changeServer, setActiveChannel } =
-    useDiscordContext() as any;
+  const {
+    activeServer,
+    setActiveServer,
+    changeServer,
+    setActiveChannel,
+    openServerContextMenu,
+    closeServerContextMenu,
+  } = useDiscordContext() as any;
   const updateServer = changeServer || setActiveServer;
 
-  const [serverList, setServerList] = useState<ServerObject[]>([]);
+  const [serverList, setServerList] = useState<ServerObject[]>([
+    DEFAULT_LEAFSTY_SERVER,
+  ]);
   const searchParams = useSearchParams();
   const showCreateServer = searchParams.get("createServer") === "true";
 
   const loadServerList = useCallback(async () => {
     const hasToken = Boolean((client as any)?.tokenManager?.token);
-    if (!client || !client.userID || !hasToken) return;
+    if (!client || !client.userID || !hasToken) {
+      setServerList([DEFAULT_LEAFSTY_SERVER]);
+      return;
+    }
 
     try {
-            const channels = await (client as any).queryChannels({
+      const channels = await (client as any).queryChannels({
         filter_conditions: {
           type: "messaging",
           members: { $in: [client.userID] },
@@ -33,8 +47,9 @@ export default function ServerList() {
         limit: 40,
       });
 
-
       const serversMap = new Map<string, ServerObject>();
+      serversMap.set("leafsty-leafers", DEFAULT_LEAFSTY_SERVER);
+
       const inMemoryChannels = Object.values(
         (client as any).activeChannels || {}
       );
@@ -49,19 +64,23 @@ export default function ServerList() {
         const custom = ch.custom || ch.data?.custom || ch.data || {};
         const serverName = custom.server || ch.data?.server || ch.server;
 
-        if (serverName && !serversMap.has(serverName)) {
-          serversMap.set(serverName, {
-            id: serverName,
-            name: serverName,
-            image: ch.image || ch.data?.image || custom.image || "",
-          } as any);
+        if (serverName) {
+          const key = String(serverName).trim().toLowerCase();
+          if (key === "leafsty-leafers" || key === "leafsty leafers") return;
+          if (!serversMap.has(key)) {
+            serversMap.set(key, {
+              id: serverName,
+              name: serverName,
+              image: ch.image || ch.data?.image || custom.image || "",
+            });
+          }
         }
       });
 
-      const uniqueServers = Array.from(serversMap.values());
-      setServerList(uniqueServers);
+      setServerList(Array.from(serversMap.values()));
     } catch (error) {
       console.error("Error loading server list:", error);
+      setServerList([DEFAULT_LEAFSTY_SERVER]);
     }
   }, [client]);
 
@@ -82,12 +101,16 @@ export default function ServerList() {
 
   return (
     <aside className="w-[74px] bg-[#0f241d] border-r border-emerald-950 flex flex-col items-center py-4 select-none shrink-0 z-20">
-      {/* Home / Direct Messages Button */}
       <button
         type="button"
         onClick={() => {
+          closeServerContextMenu?.();
           updateServer?.(null);
           setActiveChannel?.(null);
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          closeServerContextMenu?.();
         }}
         title="Home & Direct Messages"
         className="relative group mb-2 cursor-pointer"
@@ -116,10 +139,11 @@ export default function ServerList() {
 
       <div className="w-7 h-[1px] bg-emerald-800/70 my-2" />
 
-      {/* Server Icons List */}
       <div className="flex-1 w-full flex flex-col items-center space-y-2.5 overflow-y-auto py-1">
         {serverList.map((srv) => {
-          const isSelected = activeServer?.name === srv.name;
+          const isSelected =
+            String(activeServer?.id || activeServer?.name || "").toLowerCase() ===
+            String(srv.id || srv.name || "").toLowerCase();
           const initials = (srv.name || "Server")
             .split(" ")
             .filter(Boolean)
@@ -130,13 +154,15 @@ export default function ServerList() {
 
           return (
             <button
-              key={srv.name}
+              key={srv.id || srv.name}
               type="button"
               onClick={() => {
+                closeServerContextMenu?.();
                 updateServer?.(srv);
                 setActiveChannel?.(null);
               }}
-              title={srv.name}
+              onContextMenu={(e) => openServerContextMenu?.(e, srv)}
+              title={`${srv.name} (Right-click for Server Settings & Options)`}
               className="relative group cursor-pointer"
             >
               <span
@@ -164,25 +190,25 @@ export default function ServerList() {
                       : "bg-[#18352b] text-emerald-100 hover:bg-emerald-600 hover:text-white"
                   }`}
                 >
-                  {initials}
+                  {srv.isDefault ? "🌿" : initials}
                 </div>
               )}
             </button>
           );
         })}
 
-                   {/* Add Server (+) Button */}
-     <button
-       type="button"
-       onClick={() =>
-         window.dispatchEvent(new Event("leafsty:open-create-server"))
-       }
-       title="Create a New Server"
-       className="mt-1 w-12 h-12 flex items-center justify-center rounded-2xl border border-dashed border-emerald-600/70 bg-[#142d24] text-emerald-400 hover:bg-emerald-600 hover:border-emerald-500 hover:text-white transition-all cursor-pointer"
-     >
-       <Plus className="w-5 h-5" />
-     </button>
+        <button
+          type="button"
+          onClick={() =>
+            window.dispatchEvent(new Event("leafsty:open-create-server"))
+          }
+          title="Create a New Server"
+          className="mt-1 w-12 h-12 flex items-center justify-center rounded-2xl border border-dashed border-emerald-600/70 bg-[#142d24] text-emerald-400 hover:bg-emerald-600 hover:border-emerald-500 hover:text-white transition-all cursor-pointer"
+        >
+          <Plus className="w-5 h-5" />
+        </button>
       </div>
     </aside>
   );
 }
+
