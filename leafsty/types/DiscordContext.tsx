@@ -145,22 +145,34 @@ export const DiscordContextProvider = ({
     }
   };
 
-  const leaveServer = (serverKey: string) => {
-    const target = serverKey.toLowerCase();
-    if (target === "leafsty-leafers" || target === "leafsty leafers") return;
+    const leaveServer = (serverKey: string) => {
+    const target = serverKey.trim().toLowerCase();
+    if (!target || target === "leafsty-leafers" || target === "leafsty leafers") return;
+
+    try {
+      const leftMap = JSON.parse(
+        localStorage.getItem("leafsty_left_servers") || "{}"
+      );
+      leftMap[target] = true;
+      localStorage.setItem("leafsty_left_servers", JSON.stringify(leftMap));
+    } catch {}
 
     const filtered = customServers.filter(
-      (s) => String(s.id || s.name).toLowerCase() !== target
+      (s) => String(s.id || s.name).trim().toLowerCase() !== target
     );
     persistServers(filtered);
 
     if (
       activeServer &&
-      String(activeServer.id || activeServer.name).toLowerCase() === target
+      String(activeServer.id || activeServer.name).trim().toLowerCase() === target
     ) {
       setActiveServerState(null);
       setActiveChannel(null);
     }
+
+    window.dispatchEvent(
+      new CustomEvent("leafsty:leave-server", { detail: { serverKey: target } })
+    );
   };
 
   const openServerContextMenu = (

@@ -66,6 +66,7 @@ export default function ServerList() {
 
         if (serverName) {
           const key = String(serverName).trim().toLowerCase();
+                    if (leftServers[key]) return;
           if (key === "leafsty-leafers" || key === "leafsty leafers") return;
           if (!serversMap.has(key)) {
             serversMap.set(key, {
@@ -82,6 +83,13 @@ export default function ServerList() {
       console.error("Error loading server list:", error);
       setServerList([DEFAULT_LEAFSTY_SERVER]);
     }
+
+      let leftServers: Record<string, boolean> = {};
+      try {
+        leftServers = JSON.parse(
+          localStorage.getItem("leafsty_left_servers") || "{}"
+        );
+      } catch {}
   }, [client]);
 
   useEffect(() => {
@@ -97,6 +105,40 @@ export default function ServerList() {
       subCreated.unsubscribe();
       window.removeEventListener("leafsty:server-updated", loadServerList);
     };
+
+        const handleLeaveEvent = async (e: any) => {
+      const target = String(e?.detail?.serverKey || "").trim().toLowerCase();
+      if (!target) return;
+      setServerList((prev) =>
+        prev.filter(
+          (s) => String(s.id || s.name || "").trim().toLowerCase() !== target
+        )
+      );
+      try {
+        const res = await (client as any).queryChannels({
+          filter_conditions: {
+            type: "messaging",
+            members: { $in: [client.userID] },
+          },
+          limit: 50,
+        });
+        const list = Array.isArray(res) ? res : res?.channels || [];
+        for (const ch of list) {
+          const srv = String(
+            ch?.data?.server || ch?.data?.serverId || ch?.data?.custom?.server || ""
+          )
+            .trim()
+            .toLowerCase();
+          if (srv === target) {
+            await ch.removeMembers?.([client.userID]).catch(() => {});
+            await ch.hide?.().catch(() => {});
+          }
+        }
+      } catch {}
+    };
+
+    window.addEventListener("leafsty:leave-server", handleLeaveEvent);
+
   }, [client, showCreateServer, loadServerList]);
 
   return (
