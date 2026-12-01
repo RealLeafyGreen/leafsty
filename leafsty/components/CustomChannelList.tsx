@@ -34,16 +34,16 @@ export default function CustomChannelList() {
     discordCtx?.server ||
     discordCtx?.selectedServer ||
     null;
-    const activeChannel = discordCtx?.activeChannel || null;
+  const activeChannel = discordCtx?.activeChannel || null;
   const setActiveChannel = discordCtx?.setActiveChannel;
 
   const [channels, setChannels] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(false);
-const [presence, setPresence] = useState<LeafstyPresence>("online");
-const [showStatusPicker, setShowStatusPicker] = useState(false);
-const [showFriends, setShowFriends] = useState(false);
-const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
+  const [presence, setPresence] = useState<LeafstyPresence>("online");
+  const [showStatusPicker, setShowStatusPicker] = useState(false);
+  const [showFriends, setShowFriends] = useState(false);
+  const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
 
   const [showNewDm, setShowNewDm] = useState(false);
   const [dmTarget, setDmTarget] = useState("");
@@ -59,7 +59,6 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
   const currentUserImage = (client?.user as any)?.image || "";
   const isStreamReady = Boolean(client?.userID);
 
-
   useEffect(() => {
     try {
       const savedAcc = JSON.parse(localStorage.getItem("leafsty_accepted_dms") || "{}");
@@ -69,7 +68,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     } catch {}
   }, []);
 
-    useEffect(() => {
+  useEffect(() => {
     const saved = getStoredPresence();
     setPresence(saved);
     if (currentUserId) {
@@ -105,8 +104,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     };
   }, [currentUserId]);
 
-
-    useEffect(() => {
+  useEffect(() => {
     const hasToken = Boolean((client as any)?.tokenManager?.token);
     if (!client || !currentUserId || !hasToken) return;
     let cancelled = false;
@@ -117,7 +115,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       try {
         if (!silent) setLoading(true);
 
-               const [apiRes, streamChannels, usersRes] = await Promise.all([
+        const [apiRes, streamChannels, usersRes] = await Promise.all([
           fetch("/api/channel", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -138,6 +136,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
               sort: [{ field: "last_message_at", direction: -1 }],
               watch: true,
               state: true,
+              presence: true,
               limit: 40,
             })
             .catch(() => ({ channels: [] })),
@@ -146,12 +145,34 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
             .catch(() => ({ users: [] })),
         ]);
 
-
         const userDir = new Map<string, any>();
         for (const u of usersRes?.users || []) {
           if (u?.id) userDir.set(String(u.id).toLowerCase(), u);
         }
 
+        const peerIdsToCheck = Array.from(userDir.keys()).filter(
+          (id) => id && id !== currentUserId.toLowerCase()
+        );
+        if (peerIdsToCheck.length > 0 && (client as any)?.queryUsers) {
+          try {
+            const liveRes = await (client as any).queryUsers(
+              { id: { $in: peerIdsToCheck } },
+              {},
+              { presence: true }
+            );
+            for (const lu of liveRes?.users || []) {
+              const key = String(lu?.id || "").toLowerCase();
+              if (key) {
+                const prev = userDir.get(key) || {};
+                userDir.set(key, {
+                  ...prev,
+                  ...lu,
+                  online: Boolean(lu.online),
+                });
+              }
+            }
+          } catch {}
+        }
         const apiMembersByChannel = new Map<string, Record<string, any>>();
         const rawList = Array.isArray(apiRes?.channels) ? apiRes.channels : [];
         for (const item of rawList) {
@@ -161,7 +182,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           }
         }
 
-                const hydrateChannelMembers = (ch: any, rawMembers?: any) => {
+        const hydrateChannelMembers = (ch: any, rawMembers?: any) => {
           if (!ch) return;
           if (!ch.state) ch.state = {};
           const mergedMembers: Record<string, any> = {
@@ -215,16 +236,21 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
               candidateNames[0] ||
               uid;
 
+            const liveOnline =
+              typeof dirUser.online === "boolean"
+                ? dirUser.online
+                : Boolean(existingUser.online);
+
             mergedMembers[uid] = {
               user_id: uid,
               user: {
                 id: uid,
                 ...dirUser,
                 ...existingUser,
+                online: liveOnline,
                 name: resolvedDisplayName,
                 displayName: resolvedDisplayName,
-                username:
-                  existingUser.username || dirUser.username || uid,
+                username: existingUser.username || dirUser.username || uid,
                 image:
                   existingUser.image ||
                   existingUser.custom?.image ||
@@ -284,7 +310,6 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
         if (!cancelled && !silent) setLoading(false);
       }
     };
-
     loadChannels(false);
 
     const scheduleSilentRefresh = () => {
@@ -300,8 +325,24 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     client.on?.("notification.message_new", scheduleSilentRefresh);
     client.on?.("channel.visible", scheduleSilentRefresh);
 
-    const handleUserPresence = () => {
-      setChannels((prev) => [...prev]);
+    const handleUserPresence = (event: any) => {
+      const u = event?.user;
+      if (u?.id) {
+        setChannels((prev) =>
+          prev.map((ch) => {
+            if (ch?.state?.members?.[u.id]) {
+              ch.state.members[u.id].user = {
+                ...ch.state.members[u.id].user,
+                ...u,
+                online: Boolean(u.online),
+              };
+            }
+            return ch;
+          })
+        );
+      } else {
+        setChannels((prev) => [...prev]);
+      }
     };
     client.on?.("user.updated", handleUserPresence);
     client.on?.("user.presence.changed", handleUserPresence);
@@ -324,7 +365,6 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       window.removeEventListener("leafsty:channels-updated", handleManualRefresh);
     };
   }, [client, currentUserId, activeServer?.id, activeServer?.name]);
-
 
   const handleCreateServerChannel = async () => {
     const srvName = String(activeServer?.name || activeServer?.id || "").trim();
@@ -406,7 +446,6 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       const sortedIds = [me, raw].sort();
       const dmId = `dm-${sortedIds.join("-")}`;
 
-      // 1. Create the DM channel on the server FIRST so both members have ReadChannel permission
       const dmRes = await fetch("/api/dm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -420,7 +459,6 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
         throw new Error(dmData?.error || "Could not create DM channel");
       }
 
-      // 2. Watch the DM channel on the client if connected; otherwise use the channel stub
       const liveChannel = client.channel("messaging", dmId, {
         members: sortedIds,
         invite_status: "pending",
@@ -461,14 +499,12 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
       );
       setActiveChannel?.(liveChannel);
       window.dispatchEvent(new Event("leafsty:channels-updated"));
-
     } catch (err: any) {
       setDmError(err?.message || "User not found or could not send DM invite");
     } finally {
       setCreatingDm(false);
     }
   };
-
   const handleAcceptInvite = async (ch: any) => {
     if (!ch?.id) return;
     const nextAccepted = { ...acceptedIds, [ch.id]: true };
@@ -489,6 +525,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
 
     await handleSelectChannel(ch);
   };
+
   const handleDeclineInvite = async (ch: any) => {
     if (!ch?.id) return;
     const nextDeclined = { ...declinedIds, [ch.id]: true };
@@ -504,7 +541,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     setChannels((prev) => prev.filter((c) => c.id !== ch.id));
   };
 
-     const handleSelectChannel = async (ch: any) => {
+  const handleSelectChannel = async (ch: any) => {
     if (!client || !ch || !isStreamReady) return;
     try {
       const map = JSON.parse(localStorage.getItem("leafsty_read_ts") || "{}");
@@ -526,7 +563,6 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     }
   };
 
-
   const getOtherMemberId = (ch: any) => {
     const membersObj = ch?.state?.members || {};
     const otherMember: any = Object.values(membersObj).find(
@@ -535,7 +571,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
     return String(otherMember?.user?.id || otherMember?.user_id || "");
   };
 
-   const getChannelDisplayName = (ch: any) => {
+  const getChannelDisplayName = (ch: any) => {
     if (ch?.data?.name) return ch.data.name;
     const membersObj = ch?.state?.members || {};
     const otherMember: any = Object.values(membersObj).find(
@@ -626,12 +662,12 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
 
     return { activeList: active, incomingInvites: invites };
   }, [channels, activeServer?.id, activeServer?.name, searchQuery, currentUserId, acceptedIds, declinedIds]);
-  const isServerView = Boolean(activeServer?.id || activeServer?.name);
 
+  const isServerView = Boolean(activeServer?.id || activeServer?.name);
   return (
     <>
       <aside className="w-64 h-full flex flex-col bg-[#081914] border-r border-emerald-500/15 text-emerald-50 select-none shrink-0">
-                <div className="p-3 border-b border-emerald-500/15 bg-[#061410]">
+        <div className="p-3 border-b border-emerald-500/15 bg-[#061410]">
           {isServerView ? (
             <div className="flex items-center justify-between px-1 py-1">
               <div className="min-w-0">
@@ -727,7 +763,8 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
             </div>
           </div>
         )}
-                         {!isServerView && (
+
+        {!isServerView && (
           <div className="px-2 pt-2.5">
             <button
               type="button"
@@ -760,8 +797,7 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
             <Plus className="w-4 h-4" />
           </button>
         </div>
-
-                <div className="flex-1 overflow-y-auto px-2 py-1 space-y-1">
+        <div className="flex-1 overflow-y-auto px-2 py-1 space-y-1">
           {loading && activeList.length === 0 ? (
             <div className="px-3 py-4 text-xs text-emerald-300/50">
               Loading conversations...
@@ -791,14 +827,18 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
                 !isServerView &&
                 String(ch?.data?.invite_status || "") === "pending" &&
                 String(ch?.data?.invited_by || "") === currentUserId;
-                           const otherMember: any = Object.values(
+              const otherMember: any = Object.values(
                 ch?.state?.members || {}
               ).find(
                 (m: any) =>
                   String(m?.user?.id || m?.user_id) !== currentUserId
               );
               const peerUser = otherMember?.user;
-              const peerPresence = peerUser?.invisible
+              const isActuallyOffline =
+                peerUser?.invisible ||
+                peerUser?.presence_status === "offline" ||
+                peerUser?.online === false;
+              const peerPresence = isActuallyOffline
                 ? "offline"
                 : peerUser?.presence_status ||
                   (peerUser?.online ? "online" : "offline");
@@ -870,74 +910,75 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
             })
           )}
         </div>
-             <div className="relative p-2.5 bg-[#04120e] border-t border-emerald-500/15 flex items-center justify-between gap-2">
-       {showStatusPicker && (
-         <div className="absolute bottom-full left-2.5 mb-2 z-50">
-           <LeafstyStatusPicker
-             current={presence}
-                            onSelect={async (next) => {
+
+        <div className="relative p-2.5 bg-[#04120e] border-t border-emerald-500/15 flex items-center justify-between gap-2">
+          {showStatusPicker && (
+            <div className="absolute bottom-full left-2.5 mb-2 z-50">
+              <LeafstyStatusPicker
+                current={presence}
+                onSelect={async (next) => {
                   setPresence(next);
                   await setStoredPresence(next, currentUserId);
                 }}
-             onClose={() => setShowStatusPicker(false)}
-           />
-         </div>
-       )}
+                onClose={() => setShowStatusPicker(false)}
+              />
+            </div>
+          )}
 
-       <div className="flex items-center gap-2.5 min-w-0 flex-1 rounded-xl p-1 hover:bg-emerald-500/10 transition">
-         <button
-           type="button"
-           onClick={() => setShowStatusPicker((v) => !v)}
-           title="Change Status (Online, Idle, Do Not Disturb, Invisible)"
-           className="relative w-8 h-8 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 cursor-pointer"
-         >
-           <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
-             {currentUserImage ? (
-               <img
-                 src={currentUserImage}
-                 alt={currentUserName}
-                 className="w-full h-full object-cover"
-               />
-             ) : (
-               currentUserName.charAt(0).toUpperCase()
-             )}
-           </span>
-           <span className="absolute -bottom-0.5 -right-0.5">
-             <LeafstyStatusDot status={presence} size="sm" ringColor="#04120e" />
-           </span>
-         </button>
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 rounded-xl p-1 hover:bg-emerald-500/10 transition">
+            <button
+              type="button"
+              onClick={() => setShowStatusPicker((v) => !v)}
+              title="Change Status (Online, Idle, Do Not Disturb, Invisible)"
+              className="relative w-8 h-8 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+                {currentUserImage ? (
+                  <img
+                    src={currentUserImage}
+                    alt={currentUserName}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  currentUserName.charAt(0).toUpperCase()
+                )}
+              </span>
+              <span className="absolute -bottom-0.5 -right-0.5">
+                <LeafstyStatusDot status={presence} size="sm" ringColor="#04120e" />
+              </span>
+            </button>
 
-         <button
-           type="button"
-           onClick={() =>
-             window.dispatchEvent(new Event("leafsty:open-own-profile"))
-           }
-           title="View Your Profile Card"
-           className="min-w-0 flex-1 text-left cursor-pointer"
-         >
-           <div className="text-xs font-extrabold text-emerald-50 truncate">
-             {currentUserName}
-           </div>
-           <div className="text-[10px] text-emerald-400/90 truncate">
-             {PRESENCE_META[presence].label}
-           </div>
-         </button>
-       </div>
+            <button
+              type="button"
+              onClick={() =>
+                window.dispatchEvent(new Event("leafsty:open-own-profile"))
+              }
+              title="View Your Profile Card"
+              className="min-w-0 flex-1 text-left cursor-pointer"
+            >
+              <div className="text-xs font-extrabold text-emerald-50 truncate">
+                {currentUserName}
+              </div>
+              <div className="text-[10px] text-emerald-400/90 truncate">
+                {PRESENCE_META[presence].label}
+              </div>
+            </button>
+          </div>
 
-       <button
-         type="button"
-         onClick={() =>
-           window.dispatchEvent(new Event("leafsty:open-settings"))
-         }
-         title="User Settings"
-         className="p-2 rounded-xl text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
-       >
-         <Settings className="w-4 h-4" />
-       </button>
-     </div>
+          <button
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(new Event("leafsty:open-settings"))
+            }
+            title="User Settings"
+            className="p-2 rounded-xl text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
       </aside>
 
-      {showNewDm && (
+           {showNewDm && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/25 p-5 text-emerald-50 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
@@ -1017,16 +1058,58 @@ const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
           </div>
         </div>
       )}
-         {showFriends && (
-     <FriendsModal
-       currentUserId={currentUserId}
-       onClose={() => setShowFriends(false)}
-       onPendingCountChange={setPendingFriendsCount}
-       onOpenDmWithUser={async (targetUserId) => {
-         await handleCreateDm(targetUserId);
-       }}
-     />
-   )}
+
+      {showFriends && (
+        <FriendsModal
+          currentUserId={currentUserId}
+          onClose={() => setShowFriends(false)}
+          onPendingCountChange={setPendingFriendsCount}
+          onOpenDmWithUser={async (targetUserId) => {
+            await handleCreateDm(targetUserId);
+          }}
+        />
+      )}
     </>
   );
 }
+
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/25 p-5 text-emerald-50 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-emerald-400" />
+                <h3 className="text-sm font-extrabold">Send DM Invite</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewDm(false)}
+                className="p-1 rounded-lg text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleCreateDm();
+              }}
+              className="space-y-3"
+            >
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+                  Enter Username
+                </label>
+                <input
+                  type="text"
+                  value={dmTarget}
+                  onChange={(e) => setDmTarget(e.target.value)}
+                  placeholder="e.g. testuser"
+                  autoFocus
+                  className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+                />
+              </div>
+
+              {dmError && (
+                <div className="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
+                  {dmError}
