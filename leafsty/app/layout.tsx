@@ -18,11 +18,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <LeafstyContextMenu />
-        <DiscordContextProvider />
-        <LeafstyOfflineManager />
+                <DiscordContext>
+          <LeafstyOfflineManager />
+          <LeafstyUpdateNotifier />
+          {children}
+        </DiscordContext>
         <LeafstyUpdateNotifier />
-        {children}
       </body>
     </html>
   );
