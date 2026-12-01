@@ -66,10 +66,18 @@ export async function setStoredPresence(
   }
 }
 
-
+export function resolveUserPresence(user: any): LeafstyPresence {
+  if (!user) return "offline";
+  const custom = user.leafstyStatus || user.presence || user.status;
+  if (custom === "offline" || user.online === false) return "offline";
+  if (custom === "idle" || custom === "dnd" || custom === "online") {
+    return custom;
+  }
+  return user.online ? "online" : "offline";
+}
 /** Discord-style animated SVG status indicator dot */
 export function LeafstyStatusDot({
-  status = "online",
+  status = "offline",
   size = "sm",
   ringColor = "#04120e",
 }: {
@@ -78,9 +86,9 @@ export function LeafstyStatusDot({
   ringColor?: string;
 }) {
   const s: LeafstyPresence =
-    status === "idle" || status === "dnd" || status === "offline"
+    status === "online" || status === "idle" || status === "dnd"
       ? status
-      : "online";
+      : "offline";
 
   const px = size === "xs" ? 11 : size === "md" ? 15 : 12;
 
