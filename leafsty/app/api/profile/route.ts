@@ -83,9 +83,10 @@ export async function POST(req: NextRequest) {
 
           // Upload directly to Stream's CDN via server token
           const token = serverClient.generateUserToken({ user_id: userId });
-          const uploadRes = await fetch(
-            `https://stream-io-api.com{encodeURIComponent(apiKey)}`,
+           const uploadRes = await fetch(
+            "https://stream-io-api.com" + encodeURIComponent(apiKey),
             {
+
               method: "POST",
               headers: {
                 Authorization: token,

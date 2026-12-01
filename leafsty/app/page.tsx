@@ -149,19 +149,17 @@ function ConnectedWorkspace({
       })
       .catch(() => {});
 
-    return () => {
-      active = false;
-    };
-  }, [normalizedUserId]);
-
-  const userData = useMemo(
-    () => ({
+    const userData = useMemo(() => {
+    const safeImg =
+      typeof currentUser.image === "string" && currentUser.image.length <= 1500
+        ? currentUser.image
+        : undefined;
+    return {
       id: normalizedUserId,
       name: resolvedDisplayName || currentUser.name || normalizedUserId,
-      image: currentUser.image,
-    }),
-    [normalizedUserId, resolvedDisplayName, currentUser.name, currentUser.image]
-  );
+      ...(safeImg ? { image: safeImg } : {}),
+    };
+  }, [normalizedUserId, resolvedDisplayName, currentUser.name, currentUser.image]);
 
   const fetchUserToken = useCallback(async (): Promise<string> => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
