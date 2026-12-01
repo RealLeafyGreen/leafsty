@@ -440,14 +440,14 @@ export default function HomePage() {
       return;
     }
 
-    const redirectUri = `${window.location.origin}/google-callback`;
-    const authUrl =
-      "https://google.com" +
-      `?client_id=${encodeURIComponent(clientId)}` +
-      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-      `&response_type=code` +
-      `&scope=${encodeURIComponent("openid email profile")}` +
-      `&prompt=select_account`;
+        const redirectUri = `${window.location.origin}/google-callback`;
+    const authUrlObj = new URL("/o/oauth2/v2/auth", "https://google.com");
+    authUrlObj.searchParams.set("client_id", clientId);
+    authUrlObj.searchParams.set("redirect_uri", redirectUri);
+    authUrlObj.searchParams.set("response_type", "code");
+    authUrlObj.searchParams.set("scope", "openid email profile");
+    authUrlObj.searchParams.set("prompt", "select_account");
+    const authUrl = authUrlObj.toString();
 
     const width = 500;
     const height = 620;
