@@ -35,7 +35,7 @@ export default function ServerSettingsModal({
       const { client } = useChatContext() as any;
   const [activeTab, setActiveTab] = useState<ServerTab>("overview");
   const [name, setName] = useState("");
-  const = useState("");
+  const useState = ("");
   const [savedNotice, setSavedNotice] = useState(false);
 
   const [channels, setChannels] = useState<any[]>([]);
