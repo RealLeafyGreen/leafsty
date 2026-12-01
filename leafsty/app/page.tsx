@@ -413,7 +413,7 @@ export default function HomePage() {
     setHydrated(true);
   }, []);
 
-  useEffect(() => {
+    useEffect(() => {
     if (!showAuth || currentUser) return;
     const scriptId = "google-gsi-script";
     if (!document.getElementById(scriptId)) {
@@ -442,7 +442,7 @@ export default function HomePage() {
 
     const redirectUri = `${window.location.origin}/google-callback`;
     const authUrl =
-      `https://accounts.google.com` +
+      "https://google.com" +
       `?client_id=${encodeURIComponent(clientId)}` +
       `&redirect_uri=${encodeURIComponent(redirectUri)}` +
       `&response_type=code` +
