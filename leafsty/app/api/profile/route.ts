@@ -67,9 +67,43 @@ export async function POST(req: NextRequest) {
         : updates.name !== undefined
         ? String(updates.name)
         : undefined;
-
-    const rawImage =
+    let rawImage =
       updates.image !== undefined ? String(updates.image) : undefined;
+
+    if (rawImage && rawImage.startsWith("data:image/")) {
+      try {
+        const match = rawImage.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (match) {
+          const mime = match[1];
+          const ext = mime.split("/")[1] || "webp";
+          const buffer = Buffer.from(match[2], "base64");
+          const blob = new Blob([buffer], { type: mime });
+          const fd = new FormData();
+          fd.append("file", blob, `avatar-${userId}.${ext}`);
+
+          // Upload directly to Stream's CDN via server token
+          const token = serverClient.generateUserToken({ user_id: userId });
+          const uploadRes = await fetch(
+            `https://stream-io-api.com{encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: token,
+                "Stream-Auth-Type": "jwt",
+              },
+              body: fd,
+            }
+          );
+          const uploadData = await uploadRes.json().catch(() => ({}));
+          if (uploadRes.ok && uploadData?.file) {
+            rawImage = String(uploadData.file);
+          }
+        }
+      } catch (uploadErr) {
+        console.error("Avatar CDN upload fallback:", uploadErr);
+      }
+    }
+
     const safeStreamImage =
       rawImage !== undefined && rawImage.length <= 1800 ? rawImage : undefined;
 
