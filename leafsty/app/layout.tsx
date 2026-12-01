@@ -3,6 +3,7 @@ import "./globals.css";
 import LeafstyContextMenu from "../components/LeafstyContextMenu";
 import LeafstyOfflineManager from "../components/LeafstyOfflineManager";
 import LeafstyUpdateNotifier from "../components/LeafstyUpdateNotifier";
+import DiscordContext from "../types/DiscordContext";
 
 export const metadata: Metadata = {
   title: "Leafsty",
