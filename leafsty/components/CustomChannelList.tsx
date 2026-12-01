@@ -173,6 +173,7 @@ export default function CustomChannelList() {
             }
           } catch {}
         }
+
         const apiMembersByChannel = new Map<string, Record<string, any>>();
         const rawList = Array.isArray(apiRes?.channels) ? apiRes.channels : [];
         for (const item of rawList) {
@@ -233,7 +234,7 @@ export default function CustomChannelList() {
 
             const resolvedDisplayName =
               candidateNames.find((n) => n.toLowerCase() !== uid.toLowerCase()) ||
-              candidateNames[0] ||
+              candidateNames.at(0) ||
               uid;
 
             const liveOnline =
@@ -264,7 +265,7 @@ export default function CustomChannelList() {
           ch.state.members = mergedMembers;
         };
 
-        const seenIds = new Set<string>();
+               const seenIds = new Set<string>();
         const hydrated: any[] = [];
 
         const fetchedChannels = Array.isArray(streamChannels)
@@ -310,6 +311,7 @@ export default function CustomChannelList() {
         if (!cancelled && !silent) setLoading(false);
       }
     };
+
     loadChannels(false);
 
     const scheduleSilentRefresh = () => {
@@ -365,7 +367,6 @@ export default function CustomChannelList() {
       window.removeEventListener("leafsty:channels-updated", handleManualRefresh);
     };
   }, [client, currentUserId, activeServer?.id, activeServer?.name]);
-
   const handleCreateServerChannel = async () => {
     const srvName = String(activeServer?.name || activeServer?.id || "").trim();
     if (!srvName || !client) return;
@@ -505,6 +506,7 @@ export default function CustomChannelList() {
       setCreatingDm(false);
     }
   };
+
   const handleAcceptInvite = async (ch: any) => {
     if (!ch?.id) return;
     const nextAccepted = { ...acceptedIds, [ch.id]: true };
@@ -571,7 +573,7 @@ export default function CustomChannelList() {
     return String(otherMember?.user?.id || otherMember?.user_id || "");
   };
 
-     const getChannelDisplayName = (ch: any, forServer = false) => {
+  const getChannelDisplayName = (ch: any, forServer = false) => {
     const explicitName =
       ch?.data?.name ||
       ch?.data?.custom?.name ||
@@ -679,119 +681,11 @@ export default function CustomChannelList() {
       }
     }
 
-    return { activeList: active, incomingInvites: invites };
+       return { activeList: active, incomingInvites: invites };
   }, [channels, activeServer?.id, activeServer?.name, searchQuery, currentUserId, acceptedIds, declinedIds]);
 
   const isServerView = Boolean(activeServer?.id || activeServer?.name);
 
-    const q = searchQuery.trim().toLowerCase();
-    const seenDmPeers = new Set<string>();
-    const active: any[] = [];
-    const invites: any[] = [];
-    const activeSrvKey = String(activeServer?.id || activeServer?.name || "").trim();
-
-    for (const ch of channels) {
-      if (declinedIds[ch.id]) continue;
-
-      const rawId = String(ch?.id || "");
-      const chServerKey = String(
-        ch?.data?.server ||
-          ch?.data?.custom?.server ||
-          ch?.data?.serverId ||
-          ch?.data?.server_id ||
-          ""
-      ).trim();
-      const isDmChannel = rawId.startsWith("dm-") && !chServerKey;
-
-      if (activeSrvKey) {
-        if (isDmChannel) continue;
-        const matchesServer =
-          chServerKey.toLowerCase() === activeSrvKey.toLowerCase() ||
-          rawId
-            .toLowerCase()
-            .includes(activeSrvKey.toLowerCase().replace(/\s+/g, "-"));
-        if (!matchesServer) continue;
-        if (!q || getChannelDisplayName(ch, true).toLowerCase().includes(q)) {
-          active.push(ch);
-        }
-        continue;
-      }
-
-      if (!isDmChannel) continue;
-
-  const { activeList, incomingInvites } = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const seenDmPeers = new Set<string>();
-    const active: any[] = [];
-    const invites: any[] = [];
-    const activeSrvKey = String(activeServer?.id || activeServer?.name || "").trim();
-
-    for (const ch of channels) {
-      if (declinedIds[ch.id]) continue;
-
-      const chServerKey = String(
-        ch?.data?.server ||
-          ch?.data?.custom?.server ||
-          ch?.data?.serverId ||
-          ch?.data?.server_id ||
-          ""
-      ).trim();
-      const isServerCh =
-        Boolean(chServerKey) ||
-        ch?.type === "team" ||
-        String(ch?.id || "").startsWith("general-");
-
-      if (activeSrvKey) {
-        const matchesServer =
-          chServerKey.toLowerCase() === activeSrvKey.toLowerCase() ||
-          String(ch?.id || "")
-            .toLowerCase()
-            .includes(activeSrvKey.toLowerCase().replace(/\s+/g, "-"));
-        if (!matchesServer) continue;
-        if (!q || getChannelDisplayName(ch).toLowerCase().includes(q)) {
-          active.push(ch);
-        }
-        continue;
-      }
-
-      if (isServerCh) continue;
-
-      const peerId = getOtherMemberId(ch);
-      if (peerId) {
-        if (seenDmPeers.has(peerId)) continue;
-        seenDmPeers.add(peerId);
-      }
-
-      if (q && !getChannelDisplayName(ch).toLowerCase().includes(q)) continue;
-
-      const inviter = String(ch?.data?.invited_by || ch?.data?.created_by?.id || "");
-      const status = String(ch?.data?.invite_status || "");
-      const hasMyMessages = (ch?.state?.messages || []).some(
-        (m: any) => String(m?.user?.id) === currentUserId
-      );
-      const isAlreadyAccepted =
-        Boolean(acceptedIds[ch.id]) ||
-        Boolean(acceptedIds[ch.cid]) ||
-        status === "accepted" ||
-        hasMyMessages;
-
-      const isIncomingPending =
-        !isAlreadyAccepted &&
-        status === "pending" &&
-        Boolean(inviter) &&
-        inviter !== currentUserId;
-
-      if (isIncomingPending) {
-        invites.push(ch);
-      } else {
-        active.push(ch);
-      }
-    }
-
-    return { activeList: active, incomingInvites: invites };
-  }, [channels, activeServer?.id, activeServer?.name, searchQuery, currentUserId, acceptedIds, declinedIds]);
-
-  const isServerView = Boolean(activeServer?.id || activeServer?.name);
   return (
     <>
       <aside className="w-64 h-full flex flex-col bg-[#081914] border-r border-emerald-500/15 text-emerald-50 select-none shrink-0">
@@ -806,6 +700,14 @@ export default function CustomChannelList() {
                   <Lock className="w-3 h-3" /> Encrypted Space
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => discordCtx?.setSettingsServer?.(activeServer)}
+                title="Server Settings"
+                className="p-1.5 rounded-lg text-emerald-300/75 hover:text-white hover:bg-emerald-500/20 transition cursor-pointer"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
             </div>
           ) : (
             <div className="relative">
@@ -843,7 +745,7 @@ export default function CustomChannelList() {
 
             <div className="space-y-1.5">
               {incomingInvites.map((inv) => {
-                const label = getChannelDisplayName(inv);
+                const label = getChannelDisplayName(inv, false);
                 return (
                   <div
                     key={inv.id}
@@ -1106,7 +1008,7 @@ export default function CustomChannelList() {
         </div>
       </aside>
 
-           {showNewDm && (
+         {showNewDm && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/25 p-5 text-emerald-50 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
