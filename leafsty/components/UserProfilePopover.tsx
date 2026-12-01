@@ -583,10 +583,11 @@ export default function UserProfilePopover({
               <div className="w-full py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 font-extrabold text-xs text-center">
                 ✓ Friends
               </div>
-            ) : friendStatus === "outgoing" ? (
-              <div className="w-full py-2 px-3 rounded-xl bg-zinc-100 border border-zinc-200 text-zinc-600 font-extrabold text-xs text-center">
+                       ) : friendStatus === "outgoing" ? (
+              <div className="w-full py-2 px-3 rounded-xl bg-[#081914] border border-emerald-500/35 text-emerald-300 font-extrabold text-xs text-center">
                 Friend Request Pending
               </div>
+
             ) : (
               <button
                 type="button"
