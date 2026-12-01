@@ -571,8 +571,29 @@ export default function CustomChannelList() {
     return String(otherMember?.user?.id || otherMember?.user_id || "");
   };
 
-  const getChannelDisplayName = (ch: any) => {
-    if (ch?.data?.name) return ch.data.name;
+   const getChannelDisplayName = (ch: any, forServer = false) => {
+    const explicitName =
+      ch?.data?.name ||
+      ch?.data?.custom?.name ||
+      (ch as any)?.name;
+    if (explicitName) return String(explicitName);
+
+    const rawId = String(ch?.id || "");
+    const srvKey = String(activeServer?.id || activeServer?.name || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "-");
+
+    if (forServer || !rawId.startsWith("dm-")) {
+      let cleaned = rawId;
+      if (srvKey && cleaned.toLowerCase().startsWith(`${srvKey}-`)) {
+        cleaned = cleaned.slice(srvKey.length + 1);
+      }
+      cleaned = cleaned.replace(/-[a-z0-9]{4}$/i, "");
+      if (cleaned) return cleaned;
+      return "general";
+    }
+
     const membersObj = ch?.state?.members || {};
     const otherMember: any = Object.values(membersObj).find(
       (m: any) => String(m?.user?.id || m?.user_id) !== currentUserId
@@ -580,7 +601,6 @@ export default function CustomChannelList() {
     if (otherMember?.user?.name) return otherMember.user.name;
     if (otherMember?.user_id) return otherMember.user_id;
 
-    const rawId = String(ch?.id || "");
     if (rawId.startsWith("dm-")) {
       const parts = rawId.replace(/^dm-/, "").split("-").filter(Boolean);
       const otherPart = parts.find(
@@ -590,6 +610,42 @@ export default function CustomChannelList() {
     }
     return "Encrypted DM";
   };
+
+  const { activeList, incomingInvites } = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const seenDmPeers = new Set<string>();
+    const active: any[] = [];
+    const invites: any[] = [];
+    const activeSrvKey = String(activeServer?.id || activeServer?.name || "").trim();
+
+    for (const ch of channels) {
+      if (declinedIds[ch.id]) continue;
+
+      const rawId = String(ch?.id || "");
+      const chServerKey = String(
+        ch?.data?.server ||
+          ch?.data?.custom?.server ||
+          ch?.data?.serverId ||
+          ch?.data?.server_id ||
+          ""
+      ).trim();
+      const isDmChannel = rawId.startsWith("dm-") && !chServerKey;
+
+      if (activeSrvKey) {
+        if (isDmChannel) continue;
+        const matchesServer =
+          chServerKey.toLowerCase() === activeSrvKey.toLowerCase() ||
+          rawId
+            .toLowerCase()
+            .includes(activeSrvKey.toLowerCase().replace(/\s+/g, "-"));
+        if (!matchesServer) continue;
+        if (!q || getChannelDisplayName(ch, true).toLowerCase().includes(q)) {
+          active.push(ch);
+        }
+        continue;
+      }
+
+      if (!isDmChannel) continue;
 
   const { activeList, incomingInvites } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -820,7 +876,7 @@ export default function CustomChannelList() {
             </div>
           ) : (
             activeList.map((ch) => {
-              const label = getChannelDisplayName(ch);
+              const label = getChannelDisplayName(ch, isServerView);
               const isSelected = activeChannel?.id === ch.id;
               const unreadCount = ch.countUnread?.() || 0;
               const isPendingOutgoing =
