@@ -29,7 +29,7 @@ export default function ServerList() {
   const searchParams = useSearchParams();
   const showCreateServer = searchParams.get("createServer") === "true";
 
-  const loadServerList = useCallback(async () => {
+  const loadServerList = useCallback(async (): Promise<void> => {
     let leftServers: Record<string, boolean> = {};
     try {
       leftServers = JSON.parse(
@@ -114,9 +114,10 @@ export default function ServerList() {
     } catch (error) {
       console.error("Error loading server list:", error);
       setServerList(Array.from(serversMap.values()));
-
     }
-      useEffect(() => {
+  }, [client]);
+
+    useEffect(() => {
     loadServerList();
     if (!client) return;
 
@@ -169,7 +170,6 @@ export default function ServerList() {
       }
     };
 
-  }, [client]);
     const handleLeaveEvent = async (e: any) => {
       const target = String(e?.detail?.serverKey || "").trim().toLowerCase();
       if (!target) return;
@@ -212,7 +212,7 @@ export default function ServerList() {
       window.removeEventListener("leafsty:server-updated", loadServerList);
       window.removeEventListener("leafsty:leave-server", handleLeaveEvent);
     };
-}, [client, showCreateServer, loadServerList]);
+  }, [client, showCreateServer, loadServerList]);
 
   return (
     <aside className="w-[74px] bg-[#0f241d] border-r border-emerald-950 flex flex-col items-center py-4 select-none shrink-0 z-20">
@@ -253,6 +253,7 @@ export default function ServerList() {
       </button>
 
       <div className="w-7 h-[1px] bg-emerald-800/70 my-2" />
+
       <div className="flex-1 w-full flex flex-col items-center space-y-2.5 overflow-y-auto py-1">
         {serverList.map((srv) => {
           const isSelected =
@@ -326,4 +327,3 @@ export default function ServerList() {
     </aside>
   );
 }
-
