@@ -20,17 +20,106 @@ export function extractYouTubeUrl(text?: string): string | null {
   return match?.at(0) || null;
 }
 
-export function isYouTubeShort(text?: string): boolean {
-  if (!text) return false;
-  return /(?:youtube\.com\/shorts\/)/i.test(text);
-}
+const useWatchTogetherSync = ({
+  videoId,
+  messageId,
+  activeChannel,
+  currentTime,
+  paused,
+  sendCommand,
+  onRemoteUpdate,
+}: {
+  videoId: string;
+  messageId?: string;
+  activeChannel?: any;
+  currentTime: number;
+  paused: boolean;
+  sendCommand: (func: string, args?: unknown[]) => void;
+  onRemoteUpdate: (time: number, shouldPause: boolean, status: string) => void;
+}) => {
+  const [syncEnabled, setSyncEnabled] = useState(false);
+  const [syncStatus, setSyncStatus] = useState("");
+  const ignoreNext = useRef(false);
 
+  const broadcastSync = (action: "play" | "pause" | "seek", time: number) => {
+    if (!syncEnabled || !activeChannel?.sendEvent) return;
+    activeChannel
+      .sendEvent({
+        type: "leafsty.yt_sync",
+        messageId: messageId || videoId,
+        videoId,
+        action,
+        time,
+        sentAt: Date.now(),
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    if (!activeChannel?.on) return;
+    const targetKey = messageId || videoId;
+
+    const sub = activeChannel.on("leafsty.yt_sync", (event: any) => {
+      if ((event?.messageId || event?.videoId) !== targetKey) return;
+
+      setSyncEnabled(true);
+      const sender = event?.user?.name || "Someone";
+      const lag = event?.sentAt
+        ? Math.max(0, (Date.now() - Number(event.sentAt)) / 1000)
+        : 0;
+      const isPause = event?.action === "pause";
+      const syncedTime = Number(event?.time || 0) + (isPause ? 0 : lag);
+
+      ignoreNext.current = true;
+      onRemoteUpdate(
+        syncedTime,
+        isPause,
+        (isPause ? "Paused by " : "Synced with ") + sender
+      );
+
+      setTimeout(() => {
+        sendCommand("seekTo", [syncedTime, true]);
+        sendCommand(isPause ? "pauseVideo" : "playVideo");
+        ignoreNext.current = false;
+      }, 350);
+    });
+
+    return () => sub?.unsubscribe?.();
+  }, [activeChannel, messageId, videoId]);
+
+  const toggleSync = (onStart: () => void) => {
+    const next = !syncEnabled;
+    setSyncEnabled(next);
+    if (next) {
+      onStart();
+      setSyncStatus("Live Watch Together");
+      activeChannel
+        ?.sendEvent?.({
+          type: "leafsty.yt_sync",
+          messageId: messageId || videoId,
+          videoId,
+          action: paused ? "pause" : "play",
+          time: currentTime,
+          sentAt: Date.now(),
+        })
+        .catch(() => {});
+    } else {
+      setSyncStatus("");
+    }
+  };
+
+  return { syncEnabled, syncStatus, ignoreNext, broadcastSync, toggleSync };
+};
 export default function YouTubeEmbedCard({
   videoId,
   originalUrl,
+  messageId,
+  activeChannel,
 }: {
   videoId: string;
   originalUrl?: string;
+  messageId?: string;
+  activeChannel?: any;
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -42,7 +131,6 @@ export default function YouTubeEmbedCard({
   const ytHost = ["www", "youtube", "com"].join(".");
   const imgHost = ["i", "ytimg", "com"].join(".");
   const noembedHost = ["noembed", "com"].join(".");
-  const isShort = Boolean(originalUrl && /youtube\.com\/shorts\//i.test(originalUrl));
 
   const defaultThumb =
     "https://" + imgHost + "/vi/" + videoId + "/hqdefault.jpg";
@@ -50,6 +138,9 @@ export default function YouTubeEmbedCard({
 
   const [thumbUrl, setThumbUrl] = useState(defaultThumb);
   const watchUrl = originalUrl || defaultWatch;
+  const isShort = Boolean(
+    originalUrl && /youtube\.com\/shorts\//i.test(originalUrl)
+  );
 
   const sendCommand = (func: string, args: unknown[] = []) => {
     iframeRef.current?.contentWindow?.postMessage(
@@ -57,6 +148,22 @@ export default function YouTubeEmbedCard({
       "*"
     );
   };
+
+  const { syncEnabled, syncStatus, ignoreNext, broadcastSync, toggleSync } =
+    useWatchTogetherSync({
+      videoId,
+      messageId,
+      activeChannel,
+      currentTime,
+      paused,
+      sendCommand,
+      onRemoteUpdate: (time, shouldPause, status) => {
+        setPlaying(true);
+        setCurrentTime(time);
+        setPaused(shouldPause);
+        setSyncStatus(status);
+      },
+    });
 
   useEffect(() => {
     setPlaying(false);
@@ -76,10 +183,7 @@ export default function YouTubeEmbedCard({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data || data.error) return;
-        setMeta({
-          title: data.title,
-          author: data.author_name,
-        });
+        setMeta({ title: data.title, author: data.author_name });
       })
       .catch(() => {});
 
@@ -87,6 +191,7 @@ export default function YouTubeEmbedCard({
       active = false;
     };
   }, [videoId, defaultThumb, defaultWatch, noembedHost]);
+
   useEffect(() => {
     if (!playing) return;
 
@@ -110,7 +215,6 @@ export default function YouTubeEmbedCard({
     };
 
     window.addEventListener("message", onMessage);
-
     const ping = setInterval(() => {
       iframeRef.current?.contentWindow?.postMessage(
         JSON.stringify({ event: "listening", id: 1 }),
@@ -132,15 +236,20 @@ export default function YouTubeEmbedCard({
     const targetSec = ratio * duration;
     setCurrentTime(targetSec);
     sendCommand("seekTo", [targetSec, true]);
+    if (!ignoreNext.current) {
+      broadcastSync(paused ? "pause" : "play", targetSec);
+    }
   };
 
   const togglePlay = () => {
     if (paused) {
       sendCommand("playVideo");
       setPaused(false);
+      if (!ignoreNext.current) broadcastSync("play", currentTime);
     } else {
       sendCommand("pauseVideo");
       setPaused(true);
+      if (!ignoreNext.current) broadcastSync("pause", currentTime);
     }
   };
 
@@ -150,9 +259,6 @@ export default function YouTubeEmbedCard({
     const rem = s % 60;
     return mins + ":" + (rem < 10 ? "0" : "") + rem;
   };
-
-
-
   return (
     <div
       className={
@@ -166,16 +272,37 @@ export default function YouTubeEmbedCard({
             {meta.author || "YouTube"}
             {isShort ? " • Short" : ""}
           </span>
-          <a
-            href={watchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open original link"
-            className="text-emerald-300/60 hover:text-emerald-200 transition"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          <div className="flex items-center gap-1.5">
+            {activeChannel && (
+              <button
+                type="button"
+                onClick={() => toggleSync(() => setPlaying(true))}
+                className={
+                  "px-2 py-0.5 rounded-full text-[10px] font-extrabold border transition cursor-pointer " +
+                  (syncEnabled
+                    ? "bg-emerald-500 text-[#04100c] border-emerald-400 shadow-sm"
+                    : "bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20")
+                }
+              >
+                {syncEnabled ? "● Live Sync" : "Watch Together"}
+              </button>
+            )}
+            <a
+              href={watchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open original link"
+              className="text-emerald-300/60 hover:text-emerald-200 transition"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </div>
+        {syncStatus && (
+          <div className="text-[10px] font-semibold text-emerald-300/90 mb-0.5">
+            {syncStatus}
+          </div>
+        )}
         <a
           href={watchUrl}
           target="_blank"
@@ -195,7 +322,10 @@ export default function YouTubeEmbedCard({
         {!playing ? (
           <button
             type="button"
-            onClick={() => setPlaying(true)}
+            onClick={() => {
+              setPlaying(true);
+              if (syncEnabled) broadcastSync("play", 0);
+            }}
             aria-label="Play video preview"
             className="group relative w-full h-full block cursor-pointer focus:outline-none"
           >
@@ -268,4 +398,3 @@ export default function YouTubeEmbedCard({
     </div>
   );
 }
-

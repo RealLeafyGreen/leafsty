@@ -710,12 +710,14 @@ const firstUrl = !youtubeVideoId ? extractFirstUrl(displayBody) : null;
           )
         )}
 
-        {!isEditing && youtubeVideoId && (
-  <YouTubeEmbedCard
-    videoId={youtubeVideoId}
-    originalUrl={youtubeOriginalUrl || undefined}
-  />
-)}
+              {!isEditing && youtubeVideoId && (
+          <YouTubeEmbedCard
+            videoId={youtubeVideoId}
+            originalUrl={youtubeOriginalUrl || undefined}
+            messageId={String(message.id)}
+            activeChannel={activeChannel}
+          />
+        )}
 
 {!isEditing && !youtubeVideoId && firstUrl && (
   <LinkPreviewCard url={firstUrl} />
