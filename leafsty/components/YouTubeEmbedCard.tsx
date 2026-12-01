@@ -41,34 +41,43 @@ const useWatchTogetherSync = ({
   const [syncStatus, setSyncStatus] = useState("");
   const ignoreNext = useRef(false);
 
-  const broadcastSync = (action: "play" | "pause" | "seek", time: number) => {
-    if (!syncEnabled || !activeChannel?.sendEvent) return;
+  const emitSync = (action: "play" | "pause" | "seek", time: number) => {
+    if (!activeChannel?.keystroke) return;
     activeChannel
-      .sendEvent({
-        type: "leafsty.yt_sync",
-        messageId: messageId || videoId,
-        videoId,
-        action,
-        time,
-        sentAt: Date.now(),
+      .keystroke({
+        yt_sync: {
+          targetKey: messageId || videoId,
+          videoId,
+          action,
+          time,
+          sentAt: Date.now(),
+        },
       })
       .catch(() => {});
+  };
+
+  const broadcastSync = (action: "play" | "pause" | "seek", time: number) => {
+    if (!syncEnabled) return;
+    emitSync(action, time);
   };
 
   useEffect(() => {
     if (!activeChannel?.on) return;
     const targetKey = messageId || videoId;
+    const myId = String(activeChannel?._client?.userID || "");
 
-    const sub = activeChannel.on("leafsty.yt_sync", (event: any) => {
-      if ((event?.messageId || event?.videoId) !== targetKey) return;
+    const sub = activeChannel.on("typing.start", (event: any) => {
+      const payload = event?.yt_sync;
+      if (!payload || payload.targetKey !== targetKey) return;
+      if (myId && String(event?.user?.id || "") === myId) return;
 
       setSyncEnabled(true);
       const sender = event?.user?.name || "Someone";
-      const lag = event?.sentAt
-        ? Math.max(0, (Date.now() - Number(event.sentAt)) / 1000)
+      const lag = payload.sentAt
+        ? Math.max(0, (Date.now() - Number(payload.sentAt)) / 1000)
         : 0;
-      const isPause = event?.action === "pause";
-      const syncedTime = Number(event?.time || 0) + (isPause ? 0 : lag);
+      const isPause = payload.action === "pause";
+      const syncedTime = Number(payload.time || 0) + (isPause ? 0 : lag);
 
       ignoreNext.current = true;
       onRemoteUpdate(
@@ -81,7 +90,7 @@ const useWatchTogetherSync = ({
         sendCommand("seekTo", [syncedTime, true]);
         sendCommand(isPause ? "pauseVideo" : "playVideo");
         ignoreNext.current = false;
-      }, 350);
+      }, 400);
     });
 
     return () => sub?.unsubscribe?.();
@@ -93,16 +102,7 @@ const useWatchTogetherSync = ({
     if (next) {
       onStart();
       setSyncStatus("Live Watch Together");
-      activeChannel
-        ?.sendEvent?.({
-          type: "leafsty.yt_sync",
-          messageId: messageId || videoId,
-          videoId,
-          action: paused ? "pause" : "play",
-          time: currentTime,
-          sentAt: Date.now(),
-        })
-        .catch(() => {});
+      emitSync(paused ? "pause" : "play", currentTime);
     } else {
       setSyncStatus("");
     }
