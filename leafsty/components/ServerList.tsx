@@ -92,12 +92,50 @@ export default function ServerList() {
       } catch {}
   }, [client]);
 
-  useEffect(() => {
+   useEffect(() => {
     loadServerList();
     if (!client) return;
 
-    const subAdded = client.on("notification.added_to_channel", loadServerList);
-    const subCreated = client.on("channel.created", loadServerList);
+    const handleChannelCreated = (event: any) => {
+      const ch = event?.channel;
+      const custom = ch?.custom || ch?.data?.custom || ch?.data || {};
+      const serverName = custom.server || ch?.data?.server || ch?.server;
+
+      if (serverName) {
+        const key = String(serverName).trim().toLowerCase();
+        try {
+          const leftMap = JSON.parse(
+            localStorage.getItem("leafsty_left_servers") || "{}"
+          );
+          if (leftMap[key]) {
+            delete leftMap[key];
+            localStorage.setItem("leafsty_left_servers", JSON.stringify(leftMap));
+          }
+        } catch {}
+
+        if (key !== "leafsty-leafers" && key !== "leafsty leafers") {
+          setServerList((prev) => {
+            const exists = prev.some(
+              (s) => String(s.id || s.name || "").trim().toLowerCase() === key
+            );
+            if (exists) return prev;
+            return [
+              ...prev,
+              {
+                id: serverName,
+                name: serverName,
+                image: ch?.image || ch?.data?.image || custom.image || "",
+              },
+            ];
+          });
+        }
+      }
+
+      setTimeout(loadServerList, 800);
+    };
+
+    const subAdded = client.on("notification.added_to_channel", handleChannelCreated);
+    const subCreated = client.on("channel.created", handleChannelCreated);
     window.addEventListener("leafsty:server-updated", loadServerList);
 
     return () => {
@@ -105,40 +143,6 @@ export default function ServerList() {
       subCreated.unsubscribe();
       window.removeEventListener("leafsty:server-updated", loadServerList);
     };
-
-        const handleLeaveEvent = async (e: any) => {
-      const target = String(e?.detail?.serverKey || "").trim().toLowerCase();
-      if (!target) return;
-      setServerList((prev) =>
-        prev.filter(
-          (s) => String(s.id || s.name || "").trim().toLowerCase() !== target
-        )
-      );
-      try {
-        const res = await (client as any).queryChannels({
-          filter_conditions: {
-            type: "messaging",
-            members: { $in: [client.userID] },
-          },
-          limit: 50,
-        });
-        const list = Array.isArray(res) ? res : res?.channels || [];
-        for (const ch of list) {
-          const srv = String(
-            ch?.data?.server || ch?.data?.serverId || ch?.data?.custom?.server || ""
-          )
-            .trim()
-            .toLowerCase();
-          if (srv === target) {
-            await ch.removeMembers?.([client.userID]).catch(() => {});
-            await ch.hide?.().catch(() => {});
-          }
-        }
-      } catch {}
-    };
-
-    window.addEventListener("leafsty:leave-server", handleLeaveEvent);
-
   }, [client, showCreateServer, loadServerList]);
 
   return (
