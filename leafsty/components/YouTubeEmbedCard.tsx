@@ -108,7 +108,14 @@ const useWatchTogetherSync = ({
     }
   };
 
-  return { syncEnabled, syncStatus, ignoreNext, broadcastSync, toggleSync };
+  return {
+    syncEnabled,
+    syncStatus,
+    setSyncStatus,
+    ignoreNext,
+    broadcastSync,
+    toggleSync,
+  };
 };
 export default function YouTubeEmbedCard({
   videoId,
@@ -149,21 +156,27 @@ export default function YouTubeEmbedCard({
     );
   };
 
-  const { syncEnabled, syncStatus, ignoreNext, broadcastSync, toggleSync } =
-    useWatchTogetherSync({
-      videoId,
-      messageId,
-      activeChannel,
-      currentTime,
-      paused,
-      sendCommand,
-      onRemoteUpdate: (time, shouldPause, status) => {
-        setPlaying(true);
-        setCurrentTime(time);
-        setPaused(shouldPause);
-        setSyncStatus(status);
-      },
-    });
+  const {
+    syncEnabled,
+    syncStatus,
+    setSyncStatus,
+    ignoreNext,
+    broadcastSync,
+    toggleSync,
+  } = useWatchTogetherSync({
+    videoId,
+    messageId,
+    activeChannel,
+    currentTime,
+    paused,
+    sendCommand,
+    onRemoteUpdate: (time, shouldPause, status) => {
+      setPlaying(true);
+      setCurrentTime(time);
+      setPaused(shouldPause);
+      setSyncStatus(status);
+    },
+  });
 
   useEffect(() => {
     setPlaying(false);
