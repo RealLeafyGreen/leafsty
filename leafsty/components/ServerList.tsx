@@ -158,7 +158,7 @@ export default function ServerList() {
       window.removeEventListener("leafsty:server-updated", loadServerList);
       window.removeEventListener("leafsty:leave-server", handleLeaveEvent);
     };
-  , [client, showCreateServer, loadServerList];
+}, [client, showCreateServer, loadServerList];
 
   return (
     <aside className="w-[74px] bg-[#0f241d] border-r border-emerald-950 flex flex-col items-center py-4 select-none shrink-0 z-20">
@@ -271,4 +271,4 @@ export default function ServerList() {
       </div>
     </aside>
   );
-}
+
