@@ -150,7 +150,7 @@ function ConnectedWorkspace({
       .catch(() => {});
   const userData = useMemo(() => {
     const safeImg =
-      typeof currentUser.image === "string" && currentUser.image.length <= 1500
+      typeof currentUser.image === "string" && currentUser.image.length <= 1500i
         ? currentUser.image
         : undefined;
     return {
