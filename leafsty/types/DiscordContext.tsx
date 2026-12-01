@@ -75,6 +75,10 @@ export const DiscordContextProvider = ({
   const [customServers, setCustomServers] = useState<ServerObject[]>([]);
   const [serverContextMenu, setServerContextMenu] =
     useState<ServerContextMenuState | null>(null);
+      const [renameModalServer, setRenameModalServer] =
+    useState<ServerObject | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+
 
   useEffect(() => {
     try {
@@ -252,24 +256,18 @@ export const DiscordContextProvider = ({
             String(serverContextMenu.server.id || "").toLowerCase() !==
               "leafsty-leafers" && (
               <>
-                <button
+                                <button
                   type="button"
                   onClick={() => {
-                    const key = String(
-                      serverContextMenu.server.id ||
-                        serverContextMenu.server.name
-                    );
-                    const nextName = window.prompt(
-                      "Rename server:",
-                      serverContextMenu.server.name
-                    );
-                    if (nextName) renameServer(key, nextName);
+                    setRenameDraft(serverContextMenu.server.name || "");
+                    setRenameModalServer(serverContextMenu.server);
                     closeServerContextMenu();
                   }}
                   className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-emerald-500/20 text-emerald-100 transition cursor-pointer"
                 >
                   Rename Server
                 </button>
+
 
                 <div className="my-1 border-t border-emerald-500/15" />
 
@@ -289,6 +287,70 @@ export const DiscordContextProvider = ({
                 </button>
               </>
             )}
+        </div>
+      )}
+
+            {renameModalServer && (
+        <div
+          onClick={() => setRenameModalServer(null)}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const key = String(
+                renameModalServer.id || renameModalServer.name
+              );
+              if (renameDraft.trim()) {
+                renameServer(key, renameDraft.trim());
+                window.dispatchEvent(new Event("leafsty:server-updated"));
+              }
+              setRenameModalServer(null);
+            }}
+            className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/30 p-5 text-emerald-50 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-sm font-extrabold text-white">
+                Rename Server
+              </h3>
+              <p className="text-xs text-emerald-300/70 mt-0.5">
+                Choose a new name for{" "}
+                <span className="font-bold text-emerald-200">
+                  {renameModalServer.name}
+                </span>
+              </p>
+            </div>
+
+            <input
+              type="text"
+              value={renameDraft}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") setRenameModalServer(null);
+              }}
+              placeholder="Server name"
+              autoFocus
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/30 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+            />
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRenameModalServer(null)}
+                className="px-3.5 py-2 rounded-xl bg-[#0d261e] hover:bg-emerald-500/15 border border-emerald-500/25 text-xs font-bold text-emerald-200 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!renameDraft.trim()}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold transition cursor-pointer"
+              >
+                Save Name
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </DiscordContext.Provider>
