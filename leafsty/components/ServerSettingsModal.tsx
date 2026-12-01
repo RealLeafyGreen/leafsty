@@ -48,7 +48,7 @@ export default function ServerSettingsModal({
 
   const iconFileRef = useRef<HTMLInputElement | null>(null);
 
-  const serverKey = String(server?.id || server?.name || "").trim();
+  const serverKey = `${server?.id || server?.name || ""}`.trim();
   const isDefaultServer =
     Boolean(server?.isDefault) ||
     serverKey.toLowerCase() === "leafsty-leafers" ||
@@ -194,7 +194,7 @@ export default function ServerSettingsModal({
         }),
       }).catch(() => {});
 
-      setChannels((prev) => [newCh, ...prev]);
+      setChannels((prev: any[]) => [newCh, ...prev]);
       setNewChannelName("");
       window.dispatchEvent(new Event("leafsty:channels-updated"));
     } finally {
@@ -306,7 +306,7 @@ export default function ServerSettingsModal({
                       type="file"
                       accept="image/*"
                       onChange={(e) => {
-                        handleIconPick(e.target.files?.at(0));
+                                                handleIconPick(e.target.files?.item(0) || undefined);
                         e.target.value = "";
                       }}
                       className="hidden"
