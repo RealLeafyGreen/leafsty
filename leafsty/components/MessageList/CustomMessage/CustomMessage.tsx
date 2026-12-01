@@ -10,6 +10,7 @@ import YouTubeEmbedCard, {
   extractYouTubeId,
   extractYouTubeUrl,
 } from "../../YouTubeEmbedCard";
+import LinkPreviewCard, { extractFirstUrl } from "../../LinkPreviewCard";
 import {
   CornerUpLeft,
   Lock,
@@ -343,8 +344,9 @@ export default function CustomMessage({
   );
 
   const displayBody = (decryptedText || rawText).trim();
-  const youtubeVideoId = extractYouTubeId(displayBody);
-  const youtubeOriginalUrl = extractYouTubeUrl(displayBody);
+const youtubeVideoId = extractYouTubeId(displayBody);
+const youtubeOriginalUrl = extractYouTubeUrl(displayBody);
+const firstUrl = !youtubeVideoId ? extractFirstUrl(displayBody) : null;
 
   const shouldShowText =
     Boolean(displayBody) &&
@@ -709,11 +711,17 @@ export default function CustomMessage({
         )}
 
         {!isEditing && youtubeVideoId && (
-          <YouTubeEmbedCard
-            videoId={youtubeVideoId}
-            originalUrl={youtubeOriginalUrl || undefined}
-          />
-        )}
+  <YouTubeEmbedCard
+    videoId={youtubeVideoId}
+    originalUrl={youtubeOriginalUrl || undefined}
+  />
+)}
+
+{!isEditing && !youtubeVideoId && firstUrl && (
+  <LinkPreviewCard url={firstUrl} />
+)}
+
+
         {attachments.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-2">
             {attachments.map((att: any, idx: number) => {
