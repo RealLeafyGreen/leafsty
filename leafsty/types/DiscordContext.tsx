@@ -30,6 +30,8 @@ const SERVERS_STORAGE_KEY = "leafsty_servers_v1";
 interface DiscordContextType {
   viewMode: "dms" | "server";
   server: ServerObject | null;
+  settingsServer: ServerObject | null;
+setSettingsServer: (server: ServerObject | null) => void;
   activeServer: ServerObject | null;
   servers: ServerObject[];
   changeServer: (server: ServerObject | null) => void;
@@ -72,7 +74,6 @@ export const DiscordContextProvider = ({
   const [activeServer, setActiveServerState] = useState<ServerObject | null>(
     null
   );
-  const [settingsServer, setSettingsServer] = useState<ServerObject | null>(null);
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null);
   const [customServers, setCustomServers] = useState<ServerObject[]>([]);
   const [serverContextMenu, setServerContextMenu] =
@@ -80,6 +81,7 @@ export const DiscordContextProvider = ({
       const [renameModalServer, setRenameModalServer] =
     useState<ServerObject | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const [settingsServer, setSettingsServer] = useState<ServerObject | null>(null);
 
 
   useEffect(() => {

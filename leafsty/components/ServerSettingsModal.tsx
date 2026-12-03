@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useChatContext } from "stream-chat-react";
+import { StreamChat } from "stream-chat";
 import { ServerObject } from "../types/DiscordContext";
 import {
   X,
@@ -144,6 +144,12 @@ export default function ServerSettingsModal({
     img.onerror = () => URL.revokeObjectURL(objectUrl);
     img.src = objectUrl;
   };
+
+  const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
+  const client =
+    typeof window !== "undefined" && apiKey
+      ? (StreamChat.getInstance(apiKey) as any)
+      : null;
 
   const handleSaveOverview = (e: React.FormEvent) => {
     e.preventDefault();
