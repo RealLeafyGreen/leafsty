@@ -32,7 +32,8 @@ export default function ServerSettingsModal({
   onUpdateServer,
   onLeaveServer,
 }: ServerSettingsModalProps) {
-  const { client } = useChatContext() as any;
+  const chatCtx = useChatContext() as any;
+  const client = chatCtx?.client || null;
   const [activeTab, setActiveTab] = useState<ServerTab>("overview");
   const [name, setName] = useState<string>("");
   const [avatarImage, setAvatarImage] = useState<string>("");

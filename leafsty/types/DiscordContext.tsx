@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import type { Channel } from "stream-chat";
+import ServerSettingsModal from "../components/ServerSettingsModal";
 
 export interface ServerObject {
   id?: string;
@@ -365,6 +366,25 @@ export const DiscordContextProvider = ({
           </form>
         </div>
       )}
+           <ServerSettingsModal
+        server={settingsServer}
+        onClose={() => setSettingsServer(null)}
+        onUpdateServer={(updated) => {
+          const key = String(updated.id || updated.name).toLowerCase();
+          persistServers(
+            customServers.map((s) =>
+              String(s.id || s.name).toLowerCase() === key ? updated : s
+            )
+          );
+          if (
+            activeServer &&
+            String(activeServer.id || activeServer.name).toLowerCase() === key
+          ) {
+            setActiveServerState(updated);
+          }
+        }}
+        onLeaveServer={(key) => leaveServer(key)}
+      />
     </DiscordContext.Provider>
   );
 };
