@@ -33,10 +33,7 @@ export default function ServerSettingsModal({
   onLeaveServer,
 }: ServerSettingsModalProps) {
   const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
-  const client =
-    typeof window !== "undefined" && apiKey
-      ? (StreamChat.getInstance(apiKey) as any)
-      : null;
+
   const [activeTab, setActiveTab] = useState<ServerTab>("overview");
   const [name, setName] = useState<string>("");
   const [avatarImage, setAvatarImage] = useState<string>("");

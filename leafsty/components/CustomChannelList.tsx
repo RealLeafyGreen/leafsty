@@ -858,7 +858,11 @@ export default function CustomChannelList() {
             activeList.map((ch) => {
               const label = getChannelDisplayName(ch, isServerView);
               const isSelected = activeChannel?.id === ch.id;
-              const unreadCount = ch.countUnread?.() || 0;
+              let unreadCount = 0;
+              try {
+                unreadCount =
+                  typeof ch?.countUnread === "function" ? ch.countUnread() : 0;
+              } catch {}
               const isPendingOutgoing =
                 !isServerView &&
                 String(ch?.data?.invite_status || "") === "pending" &&
