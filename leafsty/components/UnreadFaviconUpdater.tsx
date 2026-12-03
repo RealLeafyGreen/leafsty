@@ -157,13 +157,6 @@ export default function UnreadFaviconUpdater({
     const subNotif = client.on("notification.message_new", handleIncoming);
     const subRead = client.on("message.read", handleRead);
     const subMarkRead = client.on("notification.mark_read", handleRead);
-
-    return () => {
-      subNew.unsubscribe();
-      subNotif.unsubscribe();
-      subRead.unsubscribe();
-      subMarkRead.unsubscribe();
-    };
   }, [client]);
 
   useEffect(() => {
