@@ -127,10 +127,10 @@ export default function CustomChannelList() {
           })
             .then((r) => r.json())
             .catch(() => ({ channels: [] })),
-          (client as any)
+            (client as any)
             .queryChannels({
               filter_conditions: {
-                type: "messaging",
+                type: { $in: ["messaging", "team"] },
                 members: { $in: [currentUserId] },
               },
               sort: [{ field: "last_message_at", direction: -1 }],
@@ -139,7 +139,7 @@ export default function CustomChannelList() {
               presence: true,
               limit: 40,
             })
-            .catch(() => ({ channels: [] })),
+            .catch(() => ({ channels: [] })),   
           fetch("/api/users")
             .then((r) => (r.ok ? r.json() : { users: [] }))
             .catch(() => ({ users: [] })),
@@ -267,6 +267,10 @@ export default function CustomChannelList() {
 
                const seenIds = new Set<string>();
         const hydrated: any[] = [];
+        const ctype =
+        item.type ||
+        item.channel?.type ||
+        (item.serverId ? "team" : "messaging");
 
         const fetchedChannels = Array.isArray(streamChannels)
           ? streamChannels
@@ -285,6 +289,10 @@ export default function CustomChannelList() {
             seenIds.add(ch.id);
             hydrateChannelMembers(ch, item?.members);
             hydrated.push(ch);
+            const ctype =
+            item.type ||
+            item.channel?.type ||
+            (item.serverId ? "team" : "messaging");   
           }
         }
 
@@ -380,21 +388,21 @@ export default function CustomChannelList() {
     const slugSrv = srvName.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
     const channelId = `${slugSrv}-${cleanName}-${Date.now().toString(36).slice(-4)}`;
 
-    const newCh = client.channel("messaging", channelId, {
+    const newCh = client.channel("team", channelId, {
       name: cleanName,
       server: srvName,
       serverId: srvName,
       members: [currentUserId],
     } as any);
     await newCh.watch({ state: true });
-
+   
     await fetch("/api/channel", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "create",
-        type: "messaging",
-        channelType: "messaging",
+        type: "team",
+        channelType: "team",
         id: channelId,
         channelId,
         name: cleanName,
@@ -402,7 +410,7 @@ export default function CustomChannelList() {
         userId: currentUserId,
         members: [currentUserId],
       }),
-    }).catch(() => {});
+    }).catch(() => {});   
 
     setChannels((prev) => [newCh, ...prev]);
     setActiveChannel?.(newCh);
@@ -631,7 +639,10 @@ export default function CustomChannelList() {
           ch?.data?.server_id ||
           ""
       ).trim();
-      const isDmChannel = rawId.startsWith("dm-") && !chServerKey;
+      const isDmChannel =
+      (ch?.type || "messaging") === "messaging" &&
+      rawId.startsWith("dm-") &&
+      !chServerKey; 
 
       if (activeSrvKey) {
         if (isDmChannel) continue;
@@ -648,6 +659,7 @@ export default function CustomChannelList() {
       }
 
       if (!isDmChannel) continue;
+      activeChannel.queryMembers({}, { created_at: -1 }, { limit: 100 })
 
       const peerId = getOtherMemberId(ch);
       if (peerId) {

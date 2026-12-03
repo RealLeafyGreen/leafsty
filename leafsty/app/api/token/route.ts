@@ -76,7 +76,7 @@ async function issueUserToken(rawId: string, rawName?: string) {
     const chatApi = (serverClient as any).chat;
     if (chatApi?.getOrCreateChannel) {
       await chatApi.getOrCreateChannel({
-        type: "messaging",
+        type: "team",
         id: "leafsty-leafers-general",
         data: {
           created_by_id: userId,
@@ -90,7 +90,7 @@ async function issueUserToken(rawId: string, rawName?: string) {
       });
       await chatApi
         .updateChannel({
-          type: "messaging",
+          type: "team",
           id: "leafsty-leafers-general",
           add_members: [{ user_id: userId }],
         })
