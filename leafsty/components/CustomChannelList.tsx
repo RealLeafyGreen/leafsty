@@ -278,37 +278,36 @@ export default function CustomChannelList() {
           ? streamChannels.channels
           : [];
 
-        for (const item of fetchedChannels) {
-          const ch = item?.channel
-            ? client.channel(item.channel.type || "messaging", item.channel.id)
-            : item;
-          if (item?.channel && ch) {
-            ch.data = { ...ch.data, ...item.channel };
+          for (const item of fetchedChannels) {
+            const ch = item?.channel
+              ? client.channel(item.channel.type || "messaging", item.channel.id)
+              : item;
+            if (item?.channel && ch) {
+              ch.data = { ...ch.data, ...item.channel };
+            }
+            if (ch?.id && !seenIds.has(ch.id)) {
+              seenIds.add(ch.id);
+              hydrateChannelMembers(ch, item?.members);
+              hydrated.push(ch);
+            }
           }
-          if (ch?.id && !seenIds.has(ch.id)) {
-            seenIds.add(ch.id);
-            hydrateChannelMembers(ch, item?.members);
-            hydrated.push(ch);
+  
+          for (const item of rawList) {
+            const cid = String(item.id || item.channel?.id || "");
+            if (!cid || seenIds.has(cid)) continue;
+            seenIds.add(cid);
+  
             const ctype =
-            item.type ||
-            item.channel?.type ||
-            (item.serverId ? "team" : "messaging");   
+              item.type ||
+              item.channel?.type ||
+              (item.serverId ? "team" : "messaging");
+            const ch = client.channel(ctype, cid);
+            if (item.channel) {
+              ch.data = { ...ch.data, ...item.channel };
+            }
+            hydrateChannelMembers(ch, item.members);
+            hydrated.push(ch);
           }
-        }
-
-        for (const item of rawList) {
-          const cid = String(item.id || item.channel?.id || "");
-          if (!cid || seenIds.has(cid)) continue;
-          seenIds.add(cid);
-
-          const ctype = item.type || item.channel?.type || "messaging";
-          const ch = client.channel(ctype, cid);
-          if (item.channel) {
-            ch.data = { ...ch.data, ...item.channel };
-          }
-          hydrateChannelMembers(ch, item.members);
-          hydrated.push(ch);
-        }
 
         if (!cancelled) {
           setChannels(hydrated);
