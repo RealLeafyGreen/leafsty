@@ -267,10 +267,6 @@ export default function CustomChannelList() {
 
                const seenIds = new Set<string>();
         const hydrated: any[] = [];
-        const ctype =
-        item.type ||
-        item.channel?.type ||
-        (item.serverId ? "team" : "messaging");
 
         const fetchedChannels = Array.isArray(streamChannels)
           ? streamChannels
