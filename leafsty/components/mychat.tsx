@@ -553,10 +553,34 @@ export default function MyChat() {
     };
   }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm]);
 
+  const [serverMembers, setServerMembers] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!activeChannel || isDm || typeof activeChannel.queryMembers !== "function") {
+      setServerMembers([]);
+      return;
+    }
+    let cancelled = false;
+    activeChannel
+      .queryMembers({}, { created_at: -1 }, { limit: 100 })
+      .then((res: any) => {
+        if (!cancelled && Array.isArray(res?.members)) {
+          setServerMembers(res.members);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeChannel, isDm]);
+
   const membersList = useMemo(() => {
-    if (!activeChannel?.state?.members) return [];
+    if (!activeChannel) return [];
+    if (!isDm && serverMembers.length > 0) return serverMembers;
+    if (!activeChannel.state?.members) return [];
     return Object.values(activeChannel.state.members);
-  }, [activeChannel, localMessages.length]);
+  }, [activeChannel, isDm, serverMembers, localMessages.length]);
+
 
   const visibleMessages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
