@@ -144,13 +144,7 @@ export default function ServerSettingsModal({
     img.onerror = () => URL.revokeObjectURL(objectUrl);
     img.src = objectUrl;
   };
-
-  const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
-  const client =
-    typeof window !== "undefined" && apiKey
-      ? (StreamChat.getInstance(apiKey) as any)
-      : null;
-
+  
   const handleSaveOverview = (e: React.FormEvent) => {
     e.preventDefault();
     const updated: ServerObject = {
