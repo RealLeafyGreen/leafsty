@@ -63,14 +63,13 @@ export default function ServerList() {
     try {
       const channels = await (client as any).queryChannels({
         filter_conditions: {
-          type: { $in: ["team", "messaging"] },
           members: { $in: [client.userID] },
         },
         sort: [{ field: "last_message_at", direction: -1 }],
         watch: false,
         state: true,
         limit: 40,
-      });   
+      });    
 
       const inMemoryChannels = Object.values(
         (client as any).activeChannels || {}
@@ -181,7 +180,6 @@ export default function ServerList() {
       try {
         const res = await (client as any).queryChannels({
           filter_conditions: {
-            type: { $in: ["team", "messaging"] },
             members: { $in: [client.userID] },
           },
           limit: 50,

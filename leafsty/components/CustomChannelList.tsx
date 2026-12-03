@@ -130,7 +130,6 @@ export default function CustomChannelList() {
             (client as any)
             .queryChannels({
               filter_conditions: {
-                type: { $in: ["messaging", "team"] },
                 members: { $in: [currentUserId] },
               },
               sort: [{ field: "last_message_at", direction: -1 }],
@@ -565,7 +564,7 @@ export default function CustomChannelList() {
     } catch (error) {
       console.error("Failed to open channel:", error);
       setActiveChannel?.(ch);
-    }
+    }   
   };
 
   const getOtherMemberId = (ch: any) => {
