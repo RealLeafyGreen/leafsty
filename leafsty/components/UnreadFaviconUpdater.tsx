@@ -59,14 +59,16 @@ export default function UnreadFaviconUpdater({
           : 0;
         if (lastReadMs && lastMsgMs && lastMsgMs <= lastReadMs) continue;
 
-        const count =
-          typeof ch.countUnread === "function" ? ch.countUnread() : 0;
+        let count = 0;
+        try {
+          count = typeof ch.countUnread === "function" ? ch.countUnread() : 0;
+        } catch {}
         sum += count || 0;
       }
       setUnreadDmCount(sum);
     };
 
-        const fetchInitialUnreadDms = async () => {
+    const fetchInitialUnreadDms = async () => {
       try {
         const res = await (client as any).queryChannels({
           filter_conditions: {
@@ -97,10 +99,13 @@ export default function UnreadFaviconUpdater({
             continue;
           }
 
-          const unread =
-            typeof ch.countUnread === "function"
-              ? ch.countUnread()
-              : Number(item?.read?.unread_messages || 0);
+          let unread = 0;
+          try {
+            unread =
+              typeof ch.countUnread === "function"
+                ? ch.countUnread()
+                : Number(item?.read?.unread_messages || 0);
+          } catch {}
           sum += unread || 0;
         }
         setUnreadDmCount(sum);
@@ -116,19 +121,6 @@ export default function UnreadFaviconUpdater({
       if (id) markChannelTimestamp(id);
       recalculateFromActive();
     };
-
-    window.addEventListener("leafsty:channel-read", handleLocalRead);
-
-    return () => {
-      subNew.unsubscribe();
-      subNotif.unsubscribe();
-      subRead.unsubscribe();
-      subMarkRead.unsubscribe();
-      window.removeEventListener("leafsty:channel-read", handleLocalRead);
-    };
-
-
-    fetchInitialUnreadDms();
 
     const handleIncoming = (event: any) => {
       const msg = event?.message;
@@ -153,10 +145,19 @@ export default function UnreadFaviconUpdater({
       recalculateFromActive();
     };
 
+    window.addEventListener("leafsty:channel-read", handleLocalRead);
     const subNew = client.on("message.new", handleIncoming);
     const subNotif = client.on("notification.message_new", handleIncoming);
     const subRead = client.on("message.read", handleRead);
     const subMarkRead = client.on("notification.mark_read", handleRead);
+
+    return () => {
+      subNew?.unsubscribe?.();
+      subNotif?.unsubscribe?.();
+      subRead?.unsubscribe?.();
+      subMarkRead?.unsubscribe?.();
+      window.removeEventListener("leafsty:channel-read", handleLocalRead);
+    };
   }, [client]);
 
   useEffect(() => {
