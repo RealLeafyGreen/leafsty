@@ -64,7 +64,6 @@ const DiscordContext = createContext<DiscordContextType>({
   serverContextMenu: null,
   openServerContextMenu: () => {},
   closeServerContextMenu: () => {},
-  closeServerContextMenu: () => {},
   settingsServer: null,
   setSettingsServer: () => {},
 });
