@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { StreamClient } from "@stream-io/node-sdk";
 
-async function issueUserToken(rawId: string) {
+async function issueUserToken(rawId: string, rawName?: string) {
   const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY;
   const apiSecret = process.env.STREAM_API_SECRET;
   if (!apiKey || !apiSecret) {
@@ -58,6 +58,48 @@ async function issueUserToken(rawId: string) {
     }
   }
 
+  // Ensure user exists on Stream before adding to Leafsty Leafers
+  if (!u) {
+    await (serverClient as any)
+      .upsertUsers([
+        {
+          id: userId,
+          name: String(rawName || "").trim() || userId,
+          role: "user",
+        },
+      ])
+      .catch(() => {});
+  }
+
+  // Auto-enroll every user into the shared "Leafsty Leafers" #general channel
+  try {
+    const chatApi = (serverClient as any).chat;
+    if (chatApi?.getOrCreateChannel) {
+      await chatApi.getOrCreateChannel({
+        type: "messaging",
+        id: "leafsty-leafers-general",
+        data: {
+          created_by_id: userId,
+          members: [{ user_id: userId }],
+          custom: {
+            name: "general",
+            server: "Leafsty Leafers",
+            serverId: "leafsty-leafers",
+          },
+        },
+      });
+      await chatApi
+        .updateChannel({
+          type: "messaging",
+          id: "leafsty-leafers-general",
+          add_members: [{ user_id: userId }],
+        })
+        .catch(() => {});
+    }
+  } catch (enrollErr) {
+    console.error("Leafsty Leafers auto-enroll error:", enrollErr);
+  }
+
   const token = serverClient.generateUserToken({ user_id: userId });
   return NextResponse.json({ token, userId });
 }
@@ -65,7 +107,7 @@ async function issueUserToken(rawId: string) {
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
-    return await issueUserToken(body.userId || body.id);
+    return await issueUserToken(body.userId || body.id, body.name);
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || "Could not verify session" },
@@ -77,7 +119,10 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    return await issueUserToken(searchParams.get("userId") || "");
+    return await issueUserToken(
+      searchParams.get("userId") || "",
+      searchParams.get("name") || ""
+    );
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || "Could not verify session" },
