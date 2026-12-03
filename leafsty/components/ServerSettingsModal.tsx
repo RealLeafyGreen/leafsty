@@ -68,11 +68,15 @@ export default function ServerSettingsModal({
     }
 
     const loadServerDetails = async () => {
+      const client =
+        typeof window !== "undefined" && apiKey
+          ? (StreamChat.getInstance(apiKey) as any)
+          : null;
       if (!client?.userID) return;
+
       try {
         const res = await client.queryChannels(
           {
-            type: "messaging",
             members: { $in: [client.userID] },
           },
           [{ field: "last_message_at", direction: -1 }],
@@ -111,10 +115,9 @@ export default function ServerSettingsModal({
     };
 
     loadServerDetails();
-  }, [server, serverKey, client]);
+  }, [server, serverKey, apiKey]);
 
   if (!server) return null;
-
   const handleIconPick = (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
     const img = new window.Image();
@@ -160,6 +163,10 @@ export default function ServerSettingsModal({
 
   const handleCreateChannel = async (e: React.FormEvent) => {
     e.preventDefault();
+    const client =
+      typeof window !== "undefined" && apiKey
+        ? (StreamChat.getInstance(apiKey) as any)
+        : null;
     const clean = newChannelName
       .trim()
       .toLowerCase()
@@ -170,7 +177,7 @@ export default function ServerSettingsModal({
     try {
       const slugSrv = serverKey.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
       const channelId = `${slugSrv}-${clean}-${Date.now().toString(36).slice(-4)}`;
-      const newCh = client.channel("messaging", channelId, {
+      const newCh = client.channel("team", channelId, {
         name: clean,
         server: server.name,
         serverId: serverKey,
@@ -184,8 +191,8 @@ export default function ServerSettingsModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create",
-          type: "messaging",
-          channelType: "messaging",
+          type: "team",
+          channelType: "team",
           id: channelId,
           channelId,
           name: clean,
@@ -202,6 +209,7 @@ export default function ServerSettingsModal({
       setCreatingCh(false);
     }
   };
+
   const navItems: Array<{ id: ServerTab; label: string; icon: React.ReactNode }> = [
     { id: "overview", label: "Overview", icon: <Settings className="w-4 h-4" /> },
     { id: "channels", label: "Channels", icon: <Hash className="w-4 h-4" /> },
@@ -256,7 +264,6 @@ export default function ServerSettingsModal({
             </button>
           )}
         </div>
-
         <div className="flex-1 flex flex-col min-w-0">
           <div className="px-6 py-4 border-b border-emerald-500/15 flex items-center justify-between">
             <div>
@@ -366,7 +373,6 @@ export default function ServerSettingsModal({
                 )}
               </form>
             )}
-
             {activeTab === "channels" && (
               <div className="space-y-4">
                 <form onSubmit={handleCreateChannel} className="flex gap-2">
@@ -411,6 +417,7 @@ export default function ServerSettingsModal({
                 </div>
               </div>
             )}
+
             {activeTab === "invites" && (
               <div className="space-y-3">
                 <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2.5">
