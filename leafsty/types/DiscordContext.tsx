@@ -72,6 +72,7 @@ export const DiscordContextProvider = ({
   const [activeServer, setActiveServerState] = useState<ServerObject | null>(
     null
   );
+  const [settingsServer, setSettingsServer] = useState<ServerObject | null>(null);
   const [activeChannel, setActiveChannel] = useState<Channel | null>(null);
   const [customServers, setCustomServers] = useState<ServerObject[]>([]);
   const [serverContextMenu, setServerContextMenu] =
