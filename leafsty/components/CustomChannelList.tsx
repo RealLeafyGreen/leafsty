@@ -653,7 +653,6 @@ export default function CustomChannelList() {
       }
 
       if (!isDmChannel) continue;
-      activeChannel.queryMembers({}, { created_at: -1 }, { limit: 100 })
 
       const peerId = getOtherMemberId(ch);
       if (peerId) {
