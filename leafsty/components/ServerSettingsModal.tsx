@@ -443,6 +443,51 @@ export default function ServerSettingsModal({
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
+                          <button
+  type="button"
+  onClick={async () => {
+    const client =
+      typeof window !== "undefined" && apiKey
+        ? (StreamChat.getInstance(apiKey) as any)
+        : null;
+    if (!client?.userID) return;
+    if (
+      !window.confirm(
+        "Delete all duplicate #general channels in this server?"
+      )
+    )
+      return;
+
+    const toDelete = channels.filter((item: any) => {
+      const ch = item?.channel || item;
+      const cname = String(ch?.data?.name || ch?.id || "").toLowerCase();
+      return (
+        cname.includes("general") &&
+        String(ch?.id || "") !== "leafsty-leafers-general"
+      );
+    });
+
+    for (const item of toDelete) {
+      const ch = item?.channel || item;
+      await ch.delete?.().catch(() => ch.hide?.().catch(() => {}));
+    }
+
+    setChannels((prev) =>
+      prev.filter((item: any) => {
+        const ch = item?.channel || item;
+        const cname = String(ch?.data?.name || ch?.id || "").toLowerCase();
+        return (
+          !cname.includes("general") ||
+          String(ch?.id || "") === "leafsty-leafers-general"
+        );
+      })
+    );
+    window.dispatchEvent(new Event("leafsty:channels-updated"));
+  }}
+  className="px-3 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/35 border border-red-500/30 text-red-300 text-xs font-extrabold cursor-pointer shrink-0"
+>
+  Purge Old #general
+</button>
                         </div>
                       );
                     })
