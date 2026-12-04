@@ -8,7 +8,7 @@ import {
   ServerObject,
   DEFAULT_LEAFSTY_SERVER,
 } from "../types/DiscordContext";
-import { Plus } from "lucide-react";
+import { Plus, } from "lucide-react";
 
 export default function ServerList() {
   const router = useRouter();

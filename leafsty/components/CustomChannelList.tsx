@@ -24,6 +24,7 @@ import {
   Inbox,
   Settings,
   Users,
+  Trash2,
 } from "lucide-react";
 
 export default function CustomChannelList() {
@@ -410,6 +411,37 @@ export default function CustomChannelList() {
     setActiveChannel?.(newCh);
     window.dispatchEvent(new Event("leafsty:server-updated"));
   };
+
+  const handleDeleteServerChannel = async (ch: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!ch?.id) return;
+    const label = getChannelDisplayName(ch, true);
+    if (!window.confirm(`Delete #${label}? This cannot be undone.`)) return;
+  
+    try {
+      await ch.delete?.().catch(async () => {
+        await ch.hide?.();
+      });
+      await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "delete",
+          type: ch.type || "team",
+          channelType: ch.type || "team",
+          id: ch.id,
+          channelId: ch.id,
+          userId: currentUserId,
+        }),
+      }).catch(() => {});
+    } catch {}
+  
+    if (activeChannel?.id === ch.id) {
+      setActiveChannel?.(null);
+    }
+    setChannels((prev) => prev.filter((c) => c.id !== ch.id));
+    window.dispatchEvent(new Event("leafsty:channels-updated"));
+  };  
 
   const openNewDmModal = async () => {
     setDmTarget("");
@@ -944,6 +976,18 @@ export default function CustomChannelList() {
                       {unreadCount}
                     </span>
                   )}
+
+{isServerView && (
+  <span
+    role="button"
+    tabIndex={0}
+    onClick={(e) => handleDeleteServerChannel(ch, e)}
+    title={`Delete #${label}`}
+    className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-emerald-300/60 hover:text-red-400 hover:bg-red-500/15 transition cursor-pointer"
+  >
+    <Trash2 className="w-3.5 h-3.5" />
+  </span>
+)}
                 </button>
               );
             })

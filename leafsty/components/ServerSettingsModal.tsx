@@ -15,6 +15,7 @@ import {
   Check,
   Image as ImageIcon,
   Shield,
+  Trash2,
 } from "lucide-react";
 
 export interface ServerSettingsModalProps {
@@ -373,7 +374,7 @@ export default function ServerSettingsModal({
                 )}
               </form>
             )}
-            {activeTab === "channels" && (
+                     {activeTab === "channels" && (
               <div className="space-y-4">
                 <form onSubmit={handleCreateChannel} className="flex gap-2">
                   <input
@@ -399,20 +400,53 @@ export default function ServerSettingsModal({
                       No text channels created in this server yet.
                     </div>
                   ) : (
-                    channels.map((ch: any) => (
-                      <div
-                        key={ch.id}
-                        className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/20"
-                      >
-                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-100">
-                          <Hash className="w-4 h-4 text-emerald-400" />
-                          <span>{ch?.data?.name || ch.id}</span>
+                    channels.map((ch: any) => {
+                      const targetCh = ch?.channel || ch;
+                      return (
+                        <div
+                          key={targetCh.id}
+                          className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/20"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-bold text-emerald-100">
+                            <Hash className="w-4 h-4 text-emerald-400" />
+                            <span>{targetCh?.data?.name || targetCh.id}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-mono text-emerald-300/50">
+                              {targetCh.id}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!targetCh?.id) return;
+                                if (
+                                  !window.confirm(
+                                    `Delete #${targetCh?.data?.name || targetCh.id}?`
+                                  )
+                                )
+                                  return;
+                                await targetCh
+                                  .delete?.()
+                                  .catch(() => targetCh.hide?.());
+                                setChannels((prev) =>
+                                  prev.filter(
+                                    (item: any) =>
+                                      (item?.channel || item)?.id !== targetCh.id
+                                  )
+                                );
+                                window.dispatchEvent(
+                                  new Event("leafsty:channels-updated")
+                                );
+                              }}
+                              title="Delete Channel"
+                              className="p-1.5 rounded-lg text-emerald-300/60 hover:text-red-400 hover:bg-red-500/15 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                        <span className="text-[10px] font-mono text-emerald-300/50">
-                          {ch.id}
-                        </span>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
