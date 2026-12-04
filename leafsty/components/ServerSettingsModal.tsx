@@ -10,7 +10,6 @@ import {
   Link2,
   Users,
   Plus,
-  Trash2,
   Copy,
   Check,
   Image as ImageIcon,
