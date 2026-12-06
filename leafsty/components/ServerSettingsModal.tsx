@@ -75,34 +75,62 @@ export default function ServerSettingsModal({
       if (!client?.userID) return;
 
       try {
-        const res = await client.queryChannels(
-          {
-            members: { $in: [client.userID] },
-          },
-          [{ field: "last_message_at", direction: -1 }],
-          { watch: false, state: true, limit: 50 }
-        );
-        const list = Array.isArray(res) ? res : res?.channels || [];
-        const matched = list.filter((item: any) => {
+        const [res, apiRes] = await Promise.all([
+          client
+            .queryChannels(
+              {
+                type: "messaging",
+                members: { $in: [client.userID] },
+              },
+              [{ field: "last_message_at", direction: -1 }],
+              { watch: false, state: true, limit: 50 }
+            )
+            .catch(() => []),
+          fetch("/api/channel", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "list",
+              userId: client.userID,
+              serverId: server.name,
+            }),
+          })
+            .then((r) => r.json())
+            .catch(() => ({ channels: [] })),
+        ]);
+
+        const streamList = Array.isArray(res) ? res : res?.channels || [];
+        const apiList = Array.isArray(apiRes?.channels) ? apiRes.channels : [];
+        const byId = new Map<string, any>();
+
+        for (const item of [...streamList, ...apiList]) {
           const ch = item.channel || item;
+          const cid = String(ch?.id || item?.id || "");
+          if (!cid) continue;
           const chSrv = `${
             ch?.data?.server ||
             ch?.data?.serverId ||
             ch?.data?.custom?.server ||
+            item?.serverId ||
             ""
           }`.toLowerCase();
-          return (
+          const matches =
             chSrv === serverKey.toLowerCase() ||
             chSrv === `${server.name || ""}`.toLowerCase() ||
-            `${ch?.id || ""}`
+            cid
               .toLowerCase()
-              .includes(serverKey.toLowerCase().replace(/\s+/g, "-"))
-          );
-        });
+              .includes(serverKey.toLowerCase().replace(/\s+/g, "-"));
+          if (matches && !byId.has(cid)) {
+            byId.set(cid, item);
+          }
+        }
+
+        const matched = Array.from(byId.values());
         setChannels(matched);
 
         const memberMap = new Map<string, any>();
-        for (const ch of matched) {
+        for (const item of matched) {
+          const ch = item.channel || item;
           for (const m of Object.values(ch?.state?.members || {}) as any[]) {
             const u = m?.user;
             if (u?.id && !memberMap.has(`${u.id}`)) {
@@ -177,7 +205,7 @@ export default function ServerSettingsModal({
     try {
       const slugSrv = serverKey.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
       const channelId = `${slugSrv}-${clean}-${Date.now().toString(36).slice(-4)}`;
-      const newCh = client.channel("team", channelId, {
+      const newCh = client.channel("messaging", channelId, {
         name: clean,
         server: server.name,
         serverId: serverKey,
@@ -191,8 +219,8 @@ export default function ServerSettingsModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create",
-          type: "team",
-          channelType: "team",
+          type: "messaging",
+          channelType: "messaging",
           id: channelId,
           channelId,
           name: clean,
@@ -373,15 +401,15 @@ export default function ServerSettingsModal({
                 )}
               </form>
             )}
-                     {activeTab === "channels" && (
+            {activeTab === "channels" && (
               <div className="space-y-4">
-                <form onSubmit={handleCreateChannel} className="flex gap-2">
+                <form onSubmit={handleCreateChannel} className="flex flex-wrap gap-2">
                   <input
                     type="text"
                     value={newChannelName}
                     onChange={(e) => setNewChannelName(e.target.value)}
                     placeholder="new-channel-name"
-                    className="flex-1 px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+                    className="flex-1 min-w-[160px] px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
                   />
                   <button
                     type="submit"
@@ -390,6 +418,60 @@ export default function ServerSettingsModal({
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Add Channel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const client =
+                        typeof window !== "undefined" && apiKey
+                          ? (StreamChat.getInstance(apiKey) as any)
+                          : null;
+                      if (!client?.userID) return;
+                      if (
+                        !window.confirm(
+                          "Admin Action: Delete all duplicate #general channels?"
+                        )
+                      )
+                        return;
+
+                      await fetch("/api/channel", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "purge-generals",
+                          userId: client.userID,
+                          serverId: serverKey,
+                        }),
+                      }).catch(() => {});
+
+                      for (const item of channels) {
+                        const ch = item?.channel || item;
+                        const cid = String(ch?.id || item?.id || "");
+                        const cname = String(ch?.data?.name || cid).toLowerCase();
+                        if (
+                          cname.includes("general") &&
+                          cid !== "leafsty-leafers-general"
+                        ) {
+                          await ch?.delete?.().catch(() => ch?.hide?.().catch(() => {}));
+                        }
+                      }
+
+                      setChannels((prev) =>
+                        prev.filter((item: any) => {
+                          const ch = item?.channel || item;
+                          const cid = String(ch?.id || item?.id || "");
+                          const cname = String(ch?.data?.name || cid).toLowerCase();
+                          return (
+                            !cname.includes("general") ||
+                            cid === "leafsty-leafers-general"
+                          );
+                        })
+                      );
+                      window.dispatchEvent(new Event("leafsty:channels-updated"));
+                    }}
+                    className="px-3 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/35 border border-red-500/30 text-red-300 text-xs font-extrabold cursor-pointer shrink-0"
+                  >
+                    Purge Old #general
                   </button>
                 </form>
 
@@ -401,36 +483,53 @@ export default function ServerSettingsModal({
                   ) : (
                     channels.map((ch: any) => {
                       const targetCh = ch?.channel || ch;
+                      const cid = String(targetCh?.id || ch?.id || "");
                       return (
                         <div
-                          key={targetCh.id}
+                          key={cid}
                           className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/20"
                         >
                           <div className="flex items-center gap-2 text-xs font-bold text-emerald-100">
                             <Hash className="w-4 h-4 text-emerald-400" />
-                            <span>{targetCh?.data?.name || targetCh.id}</span>
+                            <span>{targetCh?.data?.name || ch?.name || cid}</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-[10px] font-mono text-emerald-300/50">
-                              {targetCh.id}
+                              {cid}
                             </span>
                             <button
                               type="button"
                               onClick={async () => {
-                                if (!targetCh?.id) return;
+                                if (!cid) return;
                                 if (
                                   !window.confirm(
-                                    `Delete #${targetCh?.data?.name || targetCh.id}?`
+                                    `Delete #${targetCh?.data?.name || ch?.name || cid}?`
                                   )
                                 )
                                   return;
+                                const client =
+                                  typeof window !== "undefined" && apiKey
+                                    ? (StreamChat.getInstance(apiKey) as any)
+                                    : null;
                                 await targetCh
-                                  .delete?.()
-                                  .catch(() => targetCh.hide?.());
+                                  ?.delete?.()
+                                  .catch(() => targetCh?.hide?.().catch(() => {}));
+                                await fetch("/api/channel", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "delete",
+                                    id: cid,
+                                    channelId: cid,
+                                    userId: client?.userID,
+                                  }),
+                                }).catch(() => {});
                                 setChannels((prev) =>
                                   prev.filter(
                                     (item: any) =>
-                                      (item?.channel || item)?.id !== targetCh.id
+                                      String(
+                                        (item?.channel || item)?.id || item?.id || ""
+                                      ) !== cid
                                   )
                                 );
                                 window.dispatchEvent(
@@ -443,51 +542,6 @@ export default function ServerSettingsModal({
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
-                          <button
-  type="button"
-  onClick={async () => {
-    const client =
-      typeof window !== "undefined" && apiKey
-        ? (StreamChat.getInstance(apiKey) as any)
-        : null;
-    if (!client?.userID) return;
-    if (
-      !window.confirm(
-        "Delete all duplicate #general channels in this server?"
-      )
-    )
-      return;
-
-    const toDelete = channels.filter((item: any) => {
-      const ch = item?.channel || item;
-      const cname = String(ch?.data?.name || ch?.id || "").toLowerCase();
-      return (
-        cname.includes("general") &&
-        String(ch?.id || "") !== "leafsty-leafers-general"
-      );
-    });
-
-    for (const item of toDelete) {
-      const ch = item?.channel || item;
-      await ch.delete?.().catch(() => ch.hide?.().catch(() => {}));
-    }
-
-    setChannels((prev) =>
-      prev.filter((item: any) => {
-        const ch = item?.channel || item;
-        const cname = String(ch?.data?.name || ch?.id || "").toLowerCase();
-        return (
-          !cname.includes("general") ||
-          String(ch?.id || "") === "leafsty-leafers-general"
-        );
-      })
-    );
-    window.dispatchEvent(new Event("leafsty:channels-updated"));
-  }}
-  className="px-3 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/35 border border-red-500/30 text-red-300 text-xs font-extrabold cursor-pointer shrink-0"
->
-  Purge Old #general
-</button>
                         </div>
                       );
                     })
@@ -496,7 +550,7 @@ export default function ServerSettingsModal({
               </div>
             )}
 
-            {activeTab === "invites" && (
+{activeTab === "invites" && (
               <div className="space-y-3">
                 <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2.5">
                   <div className="text-xs font-extrabold text-white">
