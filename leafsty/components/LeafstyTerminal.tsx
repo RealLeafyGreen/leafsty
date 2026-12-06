@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { Terminal as TerminalIcon, X, Trash2 } from "lucide-react";
+import BadApplePlayer from "./BadApplePlayer";
 
 interface TerminalLine {
   id: string;
@@ -24,11 +25,12 @@ export default function LeafstyTerminal({
 }: LeafstyTerminalProps) {
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
+  const [playingBadApple, setPlayingBadApple] = useState(false);
   const [lines, setLines] = useState<TerminalLine[]>([
     {
       id: "welcome-1",
       type: "out",
-      text: "Leafsty E2EE Developer Shell v1.0 — Type 'help' or run 'curl <url>'.",
+      text: "Leafsty E2EE Developer Shell v1.0 — Type 'help', 'badapple', or 'curl <url>'.",
     },
   ]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -37,12 +39,14 @@ export default function LeafstyTerminal({
   useEffect(() => {
     if (isOpen) {
       setTimeout(() => inputRef.current?.focus(), 50);
+    } else {
+      setPlayingBadApple(false);
     }
   }, [isOpen]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [lines]);
+  }, [lines, playingBadApple]);
 
   if (!isOpen) return null;
 
@@ -64,6 +68,22 @@ export default function LeafstyTerminal({
 
     if (lower === "clear") {
       setLines([]);
+      setPlayingBadApple(false);
+      return;
+    }
+
+    if (lower === "stop") {
+      if (playingBadApple) {
+        setPlayingBadApple(false);
+        pushLine("out", "Stopped Bad Apple!! playback.");
+      } else {
+        pushLine("out", "Nothing is currently playing.");
+      }
+      return;
+    }
+
+    if (lower === "badapple" || lower === "bad-apple" || lower === "bad apple") {
+      setPlayingBadApple(true);
       return;
     }
 
@@ -73,9 +93,11 @@ export default function LeafstyTerminal({
         [
           "Available commands:",
           "  help                     Show this command list",
+          "  badapple                 Play Bad Apple!! ASCII silhouette animation",
+          "  stop                     Stop active terminal animation",
           "  whoami                   Show current authenticated Leafsty user",
           "  channel                  Show active Stream channel ID",
-          "  ping                     Check API latency to ://realleafygreen.com",
+          "  ping                     Check API latency to realleafygreen.com",
           "  curl <url>               Fetch an endpoint (e.g. curl /api/gifs)",
           "  curl -X POST <url> -d '<json>'  Send a JSON POST request",
           "  clear                    Clear terminal output",
@@ -149,11 +171,15 @@ export default function LeafstyTerminal({
       return;
     }
 
-    pushLine("err", `command not found: ${cmd.split(" ")}. Type 'help'.`);
+    pushLine("err", `command not found: ${cmd.split(" ")[0]}. Type 'help'.`);
   };
 
   return (
-    <div className="h-64 shrink-0 bg-[#040f0b] border-t border-emerald-500/30 flex flex-col font-mono text-xs text-emerald-100 z-40">
+    <div
+      className={`${
+        playingBadApple ? "h-[460px]" : "h-64"
+      } transition-all duration-200 shrink-0 bg-[#040f0b] border-t border-emerald-500/30 flex flex-col font-mono text-xs text-emerald-100 z-40`}
+    >
       <div className="px-3 py-1.5 bg-[#061611] border-b border-emerald-500/20 flex items-center justify-between">
         <div className="flex items-center gap-2 text-emerald-300 font-bold">
           <TerminalIcon className="w-3.5 h-3.5 text-emerald-400" />
@@ -162,7 +188,10 @@ export default function LeafstyTerminal({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setLines([])}
+            onClick={() => {
+              setLines([]);
+              setPlayingBadApple(false);
+            }}
             title="Clear Terminal"
             className="p-1 rounded hover:bg-emerald-500/15 text-emerald-300/70 hover:text-emerald-50 cursor-pointer"
           >
@@ -194,6 +223,16 @@ export default function LeafstyTerminal({
             {line.text}
           </pre>
         ))}
+
+        {playingBadApple && (
+          <BadApplePlayer
+            onStop={() => {
+              setPlayingBadApple(false);
+              pushLine("out", "Bad Apple!! playback ended.");
+            }}
+          />
+        )}
+
         <div ref={bottomRef} />
       </div>
 
@@ -213,7 +252,7 @@ export default function LeafstyTerminal({
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={running}
-          placeholder="Type 'help' or 'curl /api/gifs'..."
+          placeholder="Type 'help', 'badapple', or 'curl /api/gifs'..."
           className="flex-1 bg-transparent text-emerald-50 placeholder:text-emerald-300/35 focus:outline-none"
         />
       </form>
