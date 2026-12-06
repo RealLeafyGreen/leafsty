@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Square } from "lucide-react";
+import { Square, Volume2, VolumeX } from "lucide-react";
 
 const ASCII_RAMP = " .:-=+*#%@";
-const COLS = 68;
-const ROWS = 26;
+const COLS = 74;
+const ROWS = 28;
 
-function renderSceneFrame(
+function renderFallbackFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
@@ -15,9 +15,8 @@ function renderSceneFrame(
 ) {
   const scene = Math.floor(t / 4) % 5;
   const st = (t % 4) / 4;
-
-  // Alternate classic Bad Apple black/white inversion between scenes
   const inverted = scene % 2 === 1;
+
   ctx.fillStyle = inverted ? "#ffffff" : "#000000";
   ctx.fillRect(0, 0, w, h);
 
@@ -30,80 +29,61 @@ function renderSceneFrame(
   const cy = h / 2;
 
   if (scene === 0) {
-    // Scene 0: Falling & spinning Apple silhouette
     const dropY = cy + Math.sin(st * Math.PI * 2) * 3;
     const scaleX = Math.cos(t * 3.5);
     ctx.save();
     ctx.translate(cx, dropY);
     ctx.scale(Math.max(0.22, Math.abs(scaleX)), 1);
-
-    // Left & right lobes of apple
     ctx.beginPath();
-    ctx.arc(-4.5, 1, 8.5, 0, Math.PI * 2);
-    ctx.arc(4.5, 1, 8.5, 0, Math.PI * 2);
+    ctx.arc(-5, 1, 9, 0, Math.PI * 2);
+    ctx.arc(5, 1, 9, 0, Math.PI * 2);
     ctx.fill();
-
-    // Stem & leaf
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, -6);
-    ctx.quadraticCurveTo(1, -11, 4, -12);
+    ctx.quadraticCurveTo(1, -12, 4, -13);
     ctx.stroke();
-
     ctx.beginPath();
-    ctx.ellipse(4.5, -10.5, 4, 2, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(5, -11, 4.5, 2.2, -0.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   } else if (scene === 1) {
-    // Scene 1: Rotating Yin-Yang Orb morphing into Reimu silhouette
-    const angle = t * 4.2;
-    const r = 10.5;
+    const r = 11;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(angle);
-
+    ctx.rotate(t * 4.2);
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillStyle = bg;
     ctx.beginPath();
     ctx.arc(0, 0, r - 0.8, -Math.PI / 2, Math.PI / 2);
     ctx.fill();
-
     ctx.fillStyle = fg;
     ctx.beginPath();
     ctx.arc(0, -r / 2, r / 2, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillStyle = bg;
     ctx.beginPath();
     ctx.arc(0, r / 2, r / 2, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.beginPath();
     ctx.arc(0, -r / 2, 1.8, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillStyle = fg;
     ctx.beginPath();
     ctx.arc(0, r / 2, 1.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   } else if (scene === 2) {
-    // Scene 2: Marisa Kirisame witch hat & broomstick flight across moon
     ctx.beginPath();
-    ctx.arc(cx + 12, cy - 3, 9, 0, Math.PI * 2);
+    ctx.arc(cx + 14, cy - 3, 9.5, 0, Math.PI * 2);
     ctx.fill();
-
     const flyX = ((st * 1.4 - 0.2) * w) | 0;
     const bobY = cy + 2 + Math.sin(t * 7) * 2;
-
     ctx.save();
     ctx.translate(flyX, bobY);
     ctx.rotate(-0.18);
-
-    // Broomstick
     ctx.fillStyle = bg;
     ctx.fillRect(-16, 3, 30, 1.6);
     ctx.beginPath();
@@ -112,8 +92,6 @@ function renderSceneFrame(
     ctx.lineTo(-22, 7.5);
     ctx.closePath();
     ctx.fill();
-
-    // Witch hat & cape
     ctx.beginPath();
     ctx.ellipse(0, -5, 9, 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -124,7 +102,6 @@ function renderSceneFrame(
     ctx.lineTo(4, -5);
     ctx.closePath();
     ctx.fill();
-
     ctx.beginPath();
     ctx.moveTo(-2, -3);
     ctx.lineTo(-8, 6);
@@ -133,57 +110,47 @@ function renderSceneFrame(
     ctx.fill();
     ctx.restore();
   } else if (scene === 3) {
-    // Scene 3: Sakuya Izayoi clockwork ring & spinning knives
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
     ctx.stroke();
-
-    // Clock hands
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(t * 2) * 7, cy + Math.sin(t * 2) * 7);
+    ctx.lineTo(cx + Math.cos(t * 2) * 7.5, cy + Math.sin(t * 2) * 7.5);
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(t * 8) * 9.5, cy + Math.sin(t * 8) * 9.5);
+    ctx.lineTo(cx + Math.cos(t * 8) * 10, cy + Math.sin(t * 8) * 10);
     ctx.stroke();
-
-    // Orbiting knives
     for (let i = 0; i < 8; i++) {
       const a = t * 3 + (i * Math.PI) / 4;
-      const kx = cx + Math.cos(a) * 16;
-      const ky = cy + Math.sin(a) * 10;
       ctx.save();
-      ctx.translate(kx, ky);
+      ctx.translate(cx + Math.cos(a) * 18, cy + Math.sin(a) * 11);
       ctx.rotate(a + Math.PI / 2);
       ctx.beginPath();
-      ctx.moveTo(0, -3);
-      ctx.lineTo(1.5, 2);
-      ctx.lineTo(-1.5, 2);
+      ctx.moveTo(0, -3.2);
+      ctx.lineTo(1.6, 2.2);
+      ctx.lineTo(-1.6, 2.2);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
   } else {
-    // Scene 4: Remilia Scarlet bat-wing silhouette & crimson moon
     ctx.beginPath();
-    ctx.arc(cx, cy - 1, 10.5, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 1, 11, 0, Math.PI * 2);
     ctx.fill();
-
     const flap = Math.sin(t * 9) * 3;
     ctx.fillStyle = bg;
-    // Left & right bat wings
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.quadraticCurveTo(cx - 12, cy - 10 + flap, cx - 22, cy - 3 + flap);
-    ctx.lineTo(cx - 15, cy + 4);
+    ctx.quadraticCurveTo(cx - 13, cy - 10 + flap, cx - 24, cy - 3 + flap);
+    ctx.lineTo(cx - 16, cy + 4);
     ctx.lineTo(cx - 8, cy + 2);
     ctx.lineTo(cx - 3, cy + 6);
     ctx.lineTo(cx, cy + 3);
     ctx.lineTo(cx + 3, cy + 6);
     ctx.lineTo(cx + 8, cy + 2);
-    ctx.lineTo(cx + 15, cy + 4);
-    ctx.lineTo(cx + 22, cy - 3 + flap);
-    ctx.quadraticCurveTo(cx + 12, cy - 10 + flap, cx, cy);
+    ctx.lineTo(cx + 16, cy + 4);
+    ctx.lineTo(cx + 24, cy - 3 + flap);
+    ctx.quadraticCurveTo(cx + 13, cy - 10 + flap, cx, cy);
     ctx.fill();
   }
 }
@@ -191,6 +158,10 @@ function renderSceneFrame(
 export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
   const [asciiFrame, setAsciiFrame] = useState("");
   const [elapsed, setElapsed] = useState(0);
+  const [usingVideo, setUsingVideo] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const startRef = useRef<number>(Date.now());
 
   useEffect(() => {
@@ -200,10 +171,44 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
 
+    const video = document.createElement("video");
+    video.src = "/badapple.mp4";
+    video.crossOrigin = "anonymous";
+    video.playsInline = true;
+    video.loop = true;
+    video.muted = false;
+    videoRef.current = video;
+
+    let videoReady = false;
+
+    const handleCanPlay = () => {
+      videoReady = true;
+      setUsingVideo(true);
+      video.play().catch(() => {
+        video.muted = true;
+        setMuted(true);
+        video.play().catch(() => {});
+      });
+    };
+
+    const handleVideoError = () => {
+      videoReady = false;
+      setUsingVideo(false);
+    };
+
+    video.addEventListener("canplay", handleCanPlay);
+    video.addEventListener("error", handleVideoError);
+    video.load();
+
     const tick = () => {
-      const t = (Date.now() - startRef.current) / 1000;
-      setElapsed(t);
-      renderSceneFrame(ctx, COLS, ROWS, t);
+      if (videoReady && !video.paused && !video.ended && video.readyState >= 2) {
+        setElapsed(video.currentTime);
+        ctx.drawImage(video, 0, 0, COLS, ROWS);
+      } else {
+        const t = (Date.now() - startRef.current) / 1000;
+        setElapsed(t);
+        renderFallbackFrame(ctx, COLS, ROWS, t);
+      }
 
       const imgData = ctx.getImageData(0, 0, COLS, ROWS).data;
       const lines: string[] = [];
@@ -211,7 +216,11 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
         let row = "";
         for (let x = 0; x < COLS; x++) {
           const idx = (y * COLS + x) * 4;
-          const lum = imgData[idx] / 255;
+          const lum =
+            (0.299 * imgData[idx] +
+              0.587 * imgData[idx + 1] +
+              0.114 * imgData[idx + 2]) /
+            255;
           const charIdx = Math.min(
             ASCII_RAMP.length - 1,
             Math.floor(lum * ASCII_RAMP.length)
@@ -227,7 +236,10 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     const interval = setInterval(tick, 1000 / 24);
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c")) {
+      if (
+        e.key === "Escape" ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c")
+      ) {
         e.preventDefault();
         onStop();
       }
@@ -237,25 +249,56 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     return () => {
       clearInterval(interval);
       window.removeEventListener("keydown", onKey);
+      video.removeEventListener("canplay", handleCanPlay);
+      video.removeEventListener("error", handleVideoError);
+      video.pause();
+      video.src = "";
+      videoRef.current = null;
     };
   }, [onStop]);
 
+  const toggleMute = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = !v.muted;
+    setMuted(v.muted);
+  };
+
   return (
     <div className="my-2 rounded-xl bg-[#030d0a] border border-emerald-500/35 p-3 font-mono select-none">
-      <div className="flex items-center justify-between text-[11px] text-emerald-300 mb-2">
-        <span className="font-extrabold">
-          🍎 Bad Apple!! — Touhou ASCII Render ({elapsed.toFixed(1)}s · 24 FPS)
+      <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-300 mb-2">
+        <span className="font-extrabold truncate">
+          🍎 Bad Apple!! —{" "}
+          {usingVideo ? "PV Video -> ASCII" : "Touhou ASCII Synth"} (
+          {elapsed.toFixed(1)}s · 24 FPS)
         </span>
-        <button
-          type="button"
-          onClick={onStop}
-          className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-500/30 text-red-300 font-bold inline-flex items-center gap-1 cursor-pointer"
-        >
-          <Square className="w-3 h-3 fill-current" />
-          <span>Stop (Esc)</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {usingVideo && (
+            <button
+              type="button"
+              onClick={toggleMute}
+              title={muted ? "Unmute Audio" : "Mute Audio"}
+              className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+            >
+              {muted ? (
+                <VolumeX className="w-3 h-3 text-red-300" />
+              ) : (
+                <Volume2 className="w-3 h-3 text-emerald-300" />
+              )}
+              <span>{muted ? "Muted" : "Audio"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onStop}
+            className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-500/30 text-red-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Square className="w-3 h-3 fill-current" />
+            <span>Stop (Esc)</span>
+          </button>
+        </div>
       </div>
-      <pre className="text-[9px] sm:text-[11px] leading-[1.05] text-emerald-300 overflow-x-auto whitespace-pre">
+      <pre className="text-[8.5px] sm:text-[10.5px] leading-[1.05] text-emerald-300 overflow-x-auto whitespace-pre">
         {asciiFrame}
       </pre>
     </div>
