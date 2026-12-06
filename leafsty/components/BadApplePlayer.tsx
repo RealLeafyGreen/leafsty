@@ -152,7 +152,7 @@ function renderSynthFrame(
     ctx.beginPath();
     ctx.moveTo(vcx, vcy);
     ctx.lineTo(vcx + Math.cos(t * 2) * 7.5, vcy + Math.sin(t * 2) * 7.5);
-    ctx.moveTo(cx, cy);
+    ctx.moveTo(vcx, vcy);
     ctx.lineTo(vcx + Math.cos(t * 8) * 10, vcy + Math.sin(t * 8) * 10);
     ctx.stroke();
     for (let i = 0; i < 8; i++) {
