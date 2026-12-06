@@ -1,13 +1,42 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Square, Volume2, VolumeX } from "lucide-react";
+import {
+  Play,
+  Pause,
+  Square,
+  Volume2,
+  VolumeX,
+  Sparkles,
+  Contrast,
+} from "lucide-react";
 
 const ASCII_RAMP = " .:-=+*#%@";
-const COLS = 74;
-const ROWS = 28;
+const ASCII_COLS = 76;
+const ASCII_ROWS = 28;
 
-function renderFallbackFrame(
+// Braille mode packs 2x4 pixels per character -> 148x104 effective resolution!
+const BRAILLE_CHAR_COLS = 74;
+const BRAILLE_CHAR_ROWS = 26;
+const BRAILLE_PX_W = BRAILLE_CHAR_COLS * 2;
+const BRAILLE_PX_H = BRAILLE_CHAR_ROWS * 4;
+
+// Bit offsets for Unicode Braille 2x4 dot matrix
+const BRAILLE_MAP = [
+  [0x01, 0x08],
+  [0x02, 0x10],
+  [0x04, 0x20],
+  [0x40, 0x80],
+];
+
+function formatTime(sec: number) {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
+
+function renderSynthFrame(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
@@ -25,14 +54,20 @@ function renderFallbackFrame(
   ctx.fillStyle = fg;
   ctx.strokeStyle = fg;
 
-  const cx = w / 2;
-  const cy = h / 2;
+  const scale = w / 76;
+
+  ctx.save();
+  ctx.scale(scale, scale);
+  const vw = w / scale;
+  const vh = h / scale;
+  const vcx = vw / 2;
+  const vcy = vh / 2;
 
   if (scene === 0) {
-    const dropY = cy + Math.sin(st * Math.PI * 2) * 3;
+    const dropY = vcy + Math.sin(st * Math.PI * 2) * 3;
     const scaleX = Math.cos(t * 3.5);
     ctx.save();
-    ctx.translate(cx, dropY);
+    ctx.translate(vcx, dropY);
     ctx.scale(Math.max(0.22, Math.abs(scaleX)), 1);
     ctx.beginPath();
     ctx.arc(-5, 1, 9, 0, Math.PI * 2);
@@ -50,7 +85,7 @@ function renderFallbackFrame(
   } else if (scene === 1) {
     const r = 11;
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(vcx, vcy);
     ctx.rotate(t * 4.2);
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -77,10 +112,10 @@ function renderFallbackFrame(
     ctx.restore();
   } else if (scene === 2) {
     ctx.beginPath();
-    ctx.arc(cx + 14, cy - 3, 9.5, 0, Math.PI * 2);
+    ctx.arc(vcx + 14, vcy - 3, 9.5, 0, Math.PI * 2);
     ctx.fill();
-    const flyX = ((st * 1.4 - 0.2) * w) | 0;
-    const bobY = cy + 2 + Math.sin(t * 7) * 2;
+    const flyX = ((st * 1.4 - 0.2) * vw) | 0;
+    const bobY = vcy + 2 + Math.sin(t * 7) * 2;
     ctx.save();
     ctx.translate(flyX, bobY);
     ctx.rotate(-0.18);
@@ -112,18 +147,18 @@ function renderFallbackFrame(
   } else if (scene === 3) {
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(cx, cy, 11.5, 0, Math.PI * 2);
+    ctx.arc(vcx, vcy, 11.5, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
+    ctx.moveTo(vcx, vcy);
+    ctx.lineTo(vcx + Math.cos(t * 2) * 7.5, vcy + Math.sin(t * 2) * 7.5);
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(t * 2) * 7.5, cy + Math.sin(t * 2) * 7.5);
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(t * 8) * 10, cy + Math.sin(t * 8) * 10);
+    ctx.lineTo(vcx + Math.cos(t * 8) * 10, vcy + Math.sin(t * 8) * 10);
     ctx.stroke();
     for (let i = 0; i < 8; i++) {
       const a = t * 3 + (i * Math.PI) / 4;
       ctx.save();
-      ctx.translate(cx + Math.cos(a) * 18, cy + Math.sin(a) * 11);
+      ctx.translate(vcx + Math.cos(a) * 18, vcy + Math.sin(a) * 11);
       ctx.rotate(a + Math.PI / 2);
       ctx.beginPath();
       ctx.moveTo(0, -3.2);
@@ -135,39 +170,52 @@ function renderFallbackFrame(
     }
   } else {
     ctx.beginPath();
-    ctx.arc(cx, cy - 1, 11, 0, Math.PI * 2);
+    ctx.arc(vcx, vcy - 1, 11, 0, Math.PI * 2);
     ctx.fill();
     const flap = Math.sin(t * 9) * 3;
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.quadraticCurveTo(cx - 13, cy - 10 + flap, cx - 24, cy - 3 + flap);
-    ctx.lineTo(cx - 16, cy + 4);
-    ctx.lineTo(cx - 8, cy + 2);
-    ctx.lineTo(cx - 3, cy + 6);
-    ctx.lineTo(cx, cy + 3);
-    ctx.lineTo(cx + 3, cy + 6);
-    ctx.lineTo(cx + 8, cy + 2);
-    ctx.lineTo(cx + 16, cy + 4);
-    ctx.lineTo(cx + 24, cy - 3 + flap);
-    ctx.quadraticCurveTo(cx + 13, cy - 10 + flap, cx, cy);
+    ctx.moveTo(vcx, vcy);
+    ctx.quadraticCurveTo(vcx - 13, vcy - 10 + flap, vcx - 24, vcy - 3 + flap);
+    ctx.lineTo(vcx - 16, vcy + 4);
+    ctx.lineTo(vcx - 8, vcy + 2);
+    ctx.lineTo(vcx - 3, vcy + 6);
+    ctx.lineTo(vcx, vcy + 3);
+    ctx.lineTo(vcx + 3, vcy + 6);
+    ctx.lineTo(vcx + 8, vcy + 2);
+    ctx.lineTo(vcx + 16, vcy + 4);
+    ctx.lineTo(vcx + 24, vcy - 3 + flap);
+    ctx.quadraticCurveTo(vcx + 13, vcy - 10 + flap, vcx, vcy);
     ctx.fill();
   }
+  ctx.restore();
 }
 
 export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
-  const [asciiFrame, setAsciiFrame] = useState("");
+  const [frameText, setFrameText] = useState("");
   const [elapsed, setElapsed] = useState(0);
+  const [duration, setDuration] = useState(0);
   const [usingVideo, setUsingVideo] = useState(false);
+  const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [hdBraille, setHdBraille] = useState(true);
+  const [monochrome, setMonochrome] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const startRef = useRef<number>(Date.now());
+  const hdRef = useRef(hdBraille);
+  const pausedRef = useRef(paused);
+
+  useEffect(() => {
+    hdRef.current = hdBraille;
+  }, [hdBraille]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
   useEffect(() => {
     const canvas = document.createElement("canvas");
-    canvas.width = COLS;
-    canvas.height = ROWS;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
 
@@ -180,15 +228,23 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     videoRef.current = video;
 
     let videoReady = false;
+    let rafId = 0;
+    let lastRenderMs = 0;
+
+    const handleLoadedMeta = () => {
+      if (Number.isFinite(video.duration)) setDuration(video.duration);
+    };
 
     const handleCanPlay = () => {
       videoReady = true;
       setUsingVideo(true);
-      video.play().catch(() => {
-        video.muted = true;
-        setMuted(true);
-        video.play().catch(() => {});
-      });
+      if (!pausedRef.current) {
+        video.play().catch(() => {
+          video.muted = true;
+          setMuted(true);
+          video.play().catch(() => {});
+        });
+      }
     };
 
     const handleVideoError = () => {
@@ -196,44 +252,86 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       setUsingVideo(false);
     };
 
+    video.addEventListener("loadedmetadata", handleLoadedMeta);
     video.addEventListener("canplay", handleCanPlay);
     video.addEventListener("error", handleVideoError);
     video.load();
 
-    const tick = () => {
-      if (videoReady && !video.paused && !video.ended && video.readyState >= 2) {
+    const renderLoop = (now: number) => {
+      rafId = requestAnimationFrame(renderLoop);
+      if (now - lastRenderMs < 1000 / 30) return;
+      lastRenderMs = now;
+
+      if (pausedRef.current && videoReady) return;
+
+      const isHd = hdRef.current;
+      const w = isHd ? BRAILLE_PX_W : ASCII_COLS;
+      const h = isHd ? BRAILLE_PX_H : ASCII_ROWS;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+
+      if (videoReady && video.readyState >= 2) {
         setElapsed(video.currentTime);
-        ctx.drawImage(video, 0, 0, COLS, ROWS);
-      } else {
+        ctx.drawImage(video, 0, 0, w, h);
+      } else if (!pausedRef.current) {
         const t = (Date.now() - startRef.current) / 1000;
         setElapsed(t);
-        renderFallbackFrame(ctx, COLS, ROWS, t);
+        renderSynthFrame(ctx, w, h, t);
       }
 
-      const imgData = ctx.getImageData(0, 0, COLS, ROWS).data;
-      const lines: string[] = [];
-      for (let y = 0; y < ROWS; y++) {
-        let row = "";
-        for (let x = 0; x < COLS; x++) {
-          const idx = (y * COLS + x) * 4;
-          const lum =
-            (0.299 * imgData[idx] +
-              0.587 * imgData[idx + 1] +
-              0.114 * imgData[idx + 2]) /
-            255;
-          const charIdx = Math.min(
-            ASCII_RAMP.length - 1,
-            Math.floor(lum * ASCII_RAMP.length)
-          );
-          row += ASCII_RAMP[charIdx];
+      const imgData = ctx.getImageData(0, 0, w, h).data;
+
+      if (isHd) {
+        const lines: string[] = [];
+        for (let cy = 0; cy < BRAILLE_CHAR_ROWS; cy++) {
+          let row = "";
+          for (let cx = 0; cx < BRAILLE_CHAR_COLS; cx++) {
+            let mask = 0;
+            for (let dy = 0; dy < 4; dy++) {
+              for (let dx = 0; dx < 2; dx++) {
+                const px = cx * 2 + dx;
+                const py = cy * 4 + dy;
+                const idx = (py * w + px) * 4;
+                const lum =
+                  0.299 * imgData[idx] +
+                  0.587 * imgData[idx + 1] +
+                  0.114 * imgData[idx + 2];
+                if (lum > 122) {
+                  mask |= BRAILLE_MAP[dy][dx];
+                }
+              }
+            }
+            row += String.fromCharCode(0x2800 + mask);
+          }
+          lines.push(row);
         }
-        lines.push(row);
+        setFrameText(lines.join("\n"));
+      } else {
+        const lines: string[] = [];
+        for (let y = 0; y < h; y++) {
+          let row = "";
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const lum =
+              (0.299 * imgData[idx] +
+                0.587 * imgData[idx + 1] +
+                0.114 * imgData[idx + 2]) /
+              255;
+            const charIdx = Math.min(
+              ASCII_RAMP.length - 1,
+              Math.floor(lum * ASCII_RAMP.length)
+            );
+            row += ASCII_RAMP[charIdx];
+          }
+          lines.push(row);
+        }
+        setFrameText(lines.join("\n"));
       }
-      setAsciiFrame(lines.join("\n"));
     };
 
-    tick();
-    const interval = setInterval(tick, 1000 / 24);
+    rafId = requestAnimationFrame(renderLoop);
 
     const onKey = (e: KeyboardEvent) => {
       if (
@@ -247,8 +345,9 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     window.addEventListener("keydown", onKey);
 
     return () => {
-      clearInterval(interval);
+      cancelAnimationFrame(rafId);
       window.removeEventListener("keydown", onKey);
+      video.removeEventListener("loadedmetadata", handleLoadedMeta);
       video.removeEventListener("canplay", handleCanPlay);
       video.removeEventListener("error", handleVideoError);
       video.pause();
@@ -256,6 +355,17 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       videoRef.current = null;
     };
   }, [onStop]);
+  const togglePlayPause = () => {
+    const v = videoRef.current;
+    setPaused((prev) => {
+      const next = !prev;
+      if (v && usingVideo) {
+        if (next) v.pause();
+        else v.play().catch(() => {});
+      }
+      return next;
+    });
+  };
 
   const toggleMute = () => {
     const v = videoRef.current;
@@ -264,43 +374,116 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     setMuted(v.muted);
   };
 
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const nextTime = Number(e.target.value);
+    setElapsed(nextTime);
+    if (videoRef.current && usingVideo) {
+      videoRef.current.currentTime = nextTime;
+    }
+  };
+
   return (
-    <div className="my-2 rounded-xl bg-[#030d0a] border border-emerald-500/35 p-3 font-mono select-none">
-      <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-300 mb-2">
-        <span className="font-extrabold truncate">
-          🍎 Bad Apple!! —{" "}
-          {usingVideo ? "PV Video -> ASCII" : "Touhou ASCII Synth"} (
-          {elapsed.toFixed(1)}s · 24 FPS)
-        </span>
+    <div
+      className={`my-2 rounded-2xl border p-3.5 font-mono select-none shadow-2xl transition-colors ${
+        monochrome
+          ? "bg-black border-white/25 text-white"
+          : "bg-[#030d0a] border-emerald-500/35 text-emerald-300"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+          <span className="font-extrabold truncate">
+            Bad Apple!! — {usingVideo ? "PV Stream" : "Touhou Synth"} ·{" "}
+            {formatTime(elapsed)}
+            {usingVideo && duration > 0 ? ` / ${formatTime(duration)}` : ""}
+          </span>
+        </div>
+
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={togglePlayPause}
+            title={paused ? "Resume" : "Pause"}
+            className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-current/25 font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+            <span>{paused ? "Play" : "Pause"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHdBraille((v) => !v)}
+            title="Switch between 2x4 Braille HD and Classic ASCII"
+            className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-current/25 font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Sparkles className="w-3 h-3" />
+            <span>{hdBraille ? "Braille HD" : "ASCII"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMonochrome((v) => !v)}
+            title="Toggle Pure B&W / Emerald CRT"
+            className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-current/25 font-bold inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Contrast className="w-3 h-3" />
+            <span>{monochrome ? "B&W" : "Emerald"}</span>
+          </button>
+
           {usingVideo && (
             <button
               type="button"
               onClick={toggleMute}
-              title={muted ? "Unmute Audio" : "Mute Audio"}
-              className="px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-200 font-bold inline-flex items-center gap-1 cursor-pointer"
+              title={muted ? "Unmute" : "Mute"}
+              className="px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-current/25 font-bold inline-flex items-center gap-1 cursor-pointer"
             >
               {muted ? (
-                <VolumeX className="w-3 h-3 text-red-300" />
+                <VolumeX className="w-3 h-3 text-red-400" />
               ) : (
-                <Volume2 className="w-3 h-3 text-emerald-300" />
+                <Volume2 className="w-3 h-3" />
               )}
-              <span>{muted ? "Muted" : "Audio"}</span>
             </button>
           )}
+
           <button
             type="button"
             onClick={onStop}
-            className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-500/30 text-red-300 font-bold inline-flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-500/35 text-red-300 font-bold inline-flex items-center gap-1 cursor-pointer"
           >
             <Square className="w-3 h-3 fill-current" />
-            <span>Stop (Esc)</span>
+            <span>Stop</span>
           </button>
         </div>
       </div>
-      <pre className="text-[8.5px] sm:text-[10.5px] leading-[1.05] text-emerald-300 overflow-x-auto whitespace-pre">
-        {asciiFrame}
-      </pre>
+
+      <div className="flex justify-center overflow-x-auto py-1">
+        <pre
+          className={`text-[9px] sm:text-[11px] leading-[1.02] tracking-[0.02em] whitespace-pre ${
+            monochrome
+              ? "text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.25)]"
+              : "text-emerald-300 drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]"
+          }`}
+        >
+          {frameText}
+        </pre>
+      </div>
+
+      {usingVideo && duration > 0 && (
+        <div className="mt-2.5 flex items-center gap-2 text-[10px] opacity-80">
+          <span>{formatTime(elapsed)}</span>
+          <input
+            type="range"
+            min={0}
+            max={duration}
+            step={0.1}
+            value={elapsed}
+            onChange={handleSeek}
+            className="flex-1 h-1 accent-emerald-400 cursor-pointer"
+          />
+          <span>{formatTime(duration)}</span>
+        </div>
+      )}
     </div>
   );
 }
