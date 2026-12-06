@@ -86,6 +86,116 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, id: cId });
     }
 
+    if (action === "delete") {
+      const cType = String(body?.channelType || body?.type || "messaging");
+      const cId = String(body?.channelId || body?.id || "").trim();
+      if (!cId) {
+        return NextResponse.json(
+          { error: "Missing channelId" },
+          { status: 400 }
+        );
+      }
+
+      const chatApi = (serverClient as any).chat;
+      try {
+        if (typeof chatApi.deleteChannels === "function") {
+          await chatApi.deleteChannels({
+            cids: [`${cType}:${cId}`],
+            hard_delete: true,
+          });
+        } else {
+          await chatApi.channel(cType, cId).delete({ hard_delete: true });
+        }
+      } catch {
+        // Fallback: try deleting across both messaging and team types
+        for (const fallbackType of ["messaging", "team"]) {
+          await chatApi
+            .channel(fallbackType, cId)
+            .delete({ hard_delete: true })
+            .catch(() => {});
+        }
+      }
+
+      return NextResponse.json({ ok: true, deletedId: cId });
+    }
+
+    if (action === "purge-generals") {
+      const reqUserId = String(body?.userId || "").trim().toLowerCase();
+      if (!reqUserId) {
+        return NextResponse.json({ error: "Missing userId" }, { status: 400 });
+      }
+
+      const chatApi = (serverClient as any).chat;
+      const cidsToDelete: string[] = [];
+
+      for (const cType of ["messaging", "team"]) {
+        const res = await chatApi
+          .queryChannels({
+            filter_conditions: {
+              type: cType,
+              members: { $in: [reqUserId] },
+            },
+            limit: 100,
+          })
+          .catch(() => ({ channels: [] }));
+
+        const items = Array.isArray(res) ? res : res?.channels || [];
+        for (const item of items) {
+          const ch = item?.channel || item;
+          const cid = String(ch?.id || "");
+          const cname = String(
+            ch?.name || ch?.custom?.name || ch?.data?.name || cid
+          ).toLowerCase();
+          const srv = String(
+            ch?.server ||
+              ch?.serverId ||
+              ch?.custom?.server ||
+              ch?.custom?.serverId ||
+              ""
+          ).toLowerCase();
+
+          if (!cid || cid.startsWith("dm-")) continue;
+          if (cid === "leafsty-leafers-general") continue;
+          if (
+            cname.includes("general") &&
+            (srv.includes("leafsty") || cid.includes("leafsty-leafers"))
+          ) {
+            cidsToDelete.push(`${cType}:${cid}`);
+          }
+        }
+      }
+
+      if (cidsToDelete.length > 0) {
+        if (typeof chatApi.deleteChannels === "function") {
+          await chatApi
+            .deleteChannels({ cids: cidsToDelete, hard_delete: true })
+            .catch(async () => {
+              for (const fullCid of cidsToDelete) {
+                const [t, id] = fullCid.split(":");
+                await chatApi
+                  .channel(t, id)
+                  .delete({ hard_delete: true })
+                  .catch(() => {});
+              }
+            });
+        } else {
+          for (const fullCid of cidsToDelete) {
+            const [t, id] = fullCid.split(":");
+            await chatApi
+              .channel(t, id)
+              .delete({ hard_delete: true })
+              .catch(() => {});
+          }
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        purgedCount: cidsToDelete.length,
+        purged: cidsToDelete,
+      });
+    }
+
     const userId = String(body?.userId || "");
     if (!userId) {
       return NextResponse.json({ error: "Missing userId" }, { status: 400 });
