@@ -141,10 +141,9 @@ export default function LeafstyCallStage({
       </section>
     );
   }
-
   if (!videoClient || !call) {
     return (
-      <section className="fixed inset-0 md:left-[312px] z-40 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-2">
+      <section className="fixed inset-0 md:left-[312px] z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-2">
         <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
         <p className="text-xs font-bold text-emerald-300">
           Connecting encrypted call...
@@ -498,7 +497,7 @@ function LeafstyCallRoomUI({
   }
 
   return (
-    <section className="fixed inset-0 md:left-[312px] z-40 flex flex-col justify-between bg-[#07110d] text-white p-4 sm:p-5 overflow-hidden">
+    <section className="fixed inset-0 md:left-[312px] z-50 flex flex-col justify-between bg-[#07110d] text-white p-4 sm:p-5 overflow-hidden">
       <ParticipantsAudio participants={remoteParticipants} />
 
       <header className="flex items-center justify-between gap-2">
