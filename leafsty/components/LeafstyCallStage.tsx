@@ -171,7 +171,6 @@ export default function LeafstyCallStage({
     </StreamVideo>
   );
 }
-
 function LeafstyCallRoomUI({
   call,
   currentUserId,
@@ -210,6 +209,45 @@ function LeafstyCallRoomUI({
   const hasOngoingScreenShare = useHasOngoingScreenShare();
 
   const [playedJoinSound, setPlayedJoinSound] = useState(false);
+
+  const remotePeer =
+    Array.isArray(remoteParticipants) && remoteParticipants.length > 0
+      ? remoteParticipants[0]
+      : null;
+  const peerConnected = Boolean(remotePeer);
+  const micOn = !isMicMuted;
+  const camOn = !isCamMuted;
+  const sharingScreen = screenStatus === "enabled";
+
+  useEffect(() => {
+    if (peerConnected && !playedJoinSound) {
+      setPlayedJoinSound(true);
+      playSoundFile("join.wav", { volume: 0.75 });
+    }
+  }, [peerConnected, playedJoinSound]);
+
+  // Detect any participant (remote first, then local) actively sharing their screen
+  const hasScreenTrack = (p: any) =>
+    Boolean(
+      p?.screenShareStream ||
+        (Array.isArray(p?.publishedTracks) &&
+          p.publishedTracks.some(
+            (t: any) =>
+              t === 3 ||
+              t === "3" ||
+              String(t).toLowerCase().includes("screen")
+          ))
+    );
+
+  const remoteScreenSharer = (remoteParticipants || []).find((p: any) =>
+    hasScreenTrack(p)
+  );
+  const activeScreenSharer =
+    remoteScreenSharer ||
+    (hasScreenTrack(localParticipant) || sharingScreen
+      ? localParticipant
+      : null) ||
+    (hasOngoingScreenShare ? remotePeer || localParticipant : null);
 
   const pipWindowRef = React.useRef<Window | null>(null);
 
@@ -258,7 +296,8 @@ function LeafstyCallRoomUI({
         vid.muted = true;
         vid.playsInline = true;
         vid.srcObject = activeStream;
-        vid.style.cssText = "width:100%;height:100%;object-fit:contain;background:#000;";
+        vid.style.cssText =
+          "width:100%;height:100%;object-fit:contain;background:#000;";
         stage.appendChild(vid);
       } else {
         const label = remotePeer?.name || peerName || roomLabel || "Call";
@@ -329,46 +368,6 @@ function LeafstyCallRoomUI({
       }
     };
   }, [openDiscordPipPopout]);
-
-  const remotePeer =
-    Array.isArray(remoteParticipants) && remoteParticipants.length > 0
-      ? remoteParticipants[0]
-      : null;
-  const peerConnected = Boolean(remotePeer);
-  const micOn = !isMicMuted;
-  const camOn = !isCamMuted;
-  const sharingScreen = screenStatus === "enabled";
-
-  useEffect(() => {
-    if (peerConnected && !playedJoinSound) {
-      setPlayedJoinSound(true);
-      playSoundFile("join.wav", { volume: 0.75 });
-    }
-  }, [peerConnected, playedJoinSound]);
-
-  // Detect any participant (remote first, then local) actively sharing their screen
-  const hasScreenTrack = (p: any) =>
-    Boolean(
-      p?.screenShareStream ||
-        (Array.isArray(p?.publishedTracks) &&
-          p.publishedTracks.some(
-            (t: any) =>
-              t === 3 ||
-              t === "3" ||
-              String(t).toLowerCase().includes("screen")
-          ))
-    );
-
-  const remoteScreenSharer = (remoteParticipants || []).find((p: any) =>
-    hasScreenTrack(p)
-  );
-  const activeScreenSharer =
-    remoteScreenSharer ||
-    (hasScreenTrack(localParticipant) || sharingScreen
-      ? localParticipant
-      : null) ||
-    (hasOngoingScreenShare ? remotePeer || localParticipant : null);
-
   const localHasCam = Boolean(localParticipant?.videoStream || camOn);
   const remoteHasCam = Boolean(
     remotePeer?.videoStream ||
@@ -406,6 +405,7 @@ function LeafstyCallRoomUI({
       </div>
     </div>
   );
+
   // Floating Picture-in-Picture bar when browsing other servers/channels
   if (minimized) {
     return (
@@ -423,16 +423,26 @@ function LeafstyCallRoomUI({
                 : "Voice Connected"}
             </p>
           </div>
-          {onToggleMinimize && (
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={onToggleMinimize}
-              title="Return to Call Stage"
-              className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 cursor-pointer shrink-0"
+              onClick={openDiscordPipPopout}
+              title="Pop Out Floating Window"
+              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 cursor-pointer"
             >
-              <Maximize2 className="w-4 h-4" />
+              <PictureInPicture2 className="w-3.5 h-3.5" />
             </button>
-          )}
+            {onToggleMinimize && (
+              <button
+                type="button"
+                onClick={onToggleMinimize}
+                title="Return to Call Stage"
+                className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 cursor-pointer"
+              >
+                <Maximize2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-2">
@@ -479,7 +489,7 @@ function LeafstyCallRoomUI({
         <div className="flex items-center gap-2 shrink-0">
           <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">
             <ShieldCheck className="w-3.5 h-3.5" /> E2EE Call
-          </span>          
+          </span>
           <button
             type="button"
             onClick={openDiscordPipPopout}
