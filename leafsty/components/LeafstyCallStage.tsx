@@ -115,6 +115,25 @@ export default function LeafstyCallStage({
 
         await createdCall.join({ create: true });
 
+        try {
+          await (createdCall as any).updatePublishOptions?.({
+            video: {
+              maxBitrate: 2500000,
+              maxFramerate: 30,
+              scaleResolutionDownBy: 1,
+            },
+          });
+          const localStream = (createdCall.camera as any)?.state?.mediaStream;
+          const videoTrack = localStream?.getVideoTracks?.()?.[0];
+          if (videoTrack?.applyConstraints) {
+            await videoTrack.applyConstraints({
+              width: { ideal: 1280, max: 1920 },
+              height: { ideal: 720, max: 1080 },
+              frameRate: { ideal: 30 },
+            });
+          }
+        } catch {}
+
         if (!active) {
           await createdCall.leave().catch(() => {});
           return;
@@ -684,11 +703,12 @@ function LeafstyCallRoomUI({
         )}
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 min-h-[130px] min-w-0">
           <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[130px] min-w-0">
-            {localParticipant && localHasCam ? (
+          {localParticipant && localHasCam ? (
               <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
                 <ParticipantView
                   participant={localParticipant}
                   trackType="videoTrack"
+                  videoDimension={{ width: 1280, height: 720 }}
                   muteAudio
                   ParticipantViewUI={null}
                 />
@@ -712,12 +732,13 @@ function LeafstyCallRoomUI({
             {remotePeer ? (
               remoteHasCam ? (
                 <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
-                  <ParticipantView
-                    participant={remotePeer}
-                    trackType="videoTrack"
-                    muteAudio
-                    ParticipantViewUI={null}
-                  />
+                                 <ParticipantView
+                  participant={remotePeer}
+                  trackType="videoTrack"
+                  videoDimension={{ width: 1280, height: 720 }}
+                  muteAudio
+                  ParticipantViewUI={null}
+                />
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-3">
