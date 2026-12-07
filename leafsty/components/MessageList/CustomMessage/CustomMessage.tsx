@@ -213,8 +213,7 @@ export default function CustomMessage({
   const senderName = msgUser.name || senderId || "LeafyUser";
   const senderImage = msgUser.image || "";
   const isOwn = senderId === currentUserId;
-  const ADMIN_IDS = ["realleafygreen", "leafygreen", "jomkos", "lock",];
-const isAdmin = ADMIN_IDS.includes(currentUserId.toLowerCase());
+  const isAdmin = isLeafstyAdmin(userId);
 
 const [isBlocked, setIsBlocked] = useState<boolean>(() => {
   try {

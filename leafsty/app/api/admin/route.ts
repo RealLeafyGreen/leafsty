@@ -1,13 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { StreamClient } from "@stream-io/node-sdk";
 
-const ADMIN_USER_IDS = new Set([
-  "leafygreen",
-  "realleafygreen",
-  "jomkos",
-  "lock",
-]);
-
 function isServerAdmin(userId: string, userName = ""): boolean {
   return [userId, userName]
     .map((v) => String(v || "").trim().toLowerCase())

@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { StreamChat } from "stream-chat";
 import { ServerObject } from "../types/DiscordContext";
+import { isLeafstyAdmin } from "@/lib/admins";
 import {
   X,
   Settings,

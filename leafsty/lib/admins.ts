@@ -1,0 +1,12 @@
+export const LEAFSTY_ADMIN_IDS = new Set<string>([
+    "realleafygreen",
+    "leafygreen",
+    "jomkos",
+    "lock",
+  ]);
+  
+  export function isLeafstyAdmin(userId?: string | null): boolean {
+    if (!userId) return false;
+    return LEAFSTY_ADMIN_IDS.has(String(userId).trim().toLowerCase());
+  }
+  
