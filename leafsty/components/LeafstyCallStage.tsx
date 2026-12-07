@@ -100,14 +100,15 @@ export default function LeafstyCallStage({
 
         await createdCall.microphone.enable().catch(() => {});
         if (startWithVideo) {
-          await createdCall.camera
-            .enable({
+          await (createdCall.camera as any)
+            .setConstraints?.({
               facingMode: "user",
               width: { ideal: 1280, max: 1920 },
               height: { ideal: 720, max: 1080 },
               frameRate: { ideal: 30 },
-            } as any)
-            .catch(() => createdCall?.camera.enable().catch(() => {}));
+            })
+            ?.catch(() => {});
+          await createdCall.camera.enable().catch(() => {});
         } else {
           await createdCall.camera.disable().catch(() => {});
         }
@@ -749,32 +750,33 @@ function LeafstyCallRoomUI({
         </button>
 
         <button
-       type="button"
-       onClick={async () => {
-         if (camOn) {
-           await camera.disable().catch(() => {});
-         } else {
-           await camera
-             .enable({
-               facingMode: "user",
-               width: { ideal: 1280, max: 1920 },
-               height: { ideal: 720, max: 1080 },
-               frameRate: { ideal: 30 },
-             } as any)
-             .catch(() => camera.toggle().catch(() => {}));
-         }
-       }}
-       title={camOn ? "Turn Off Camera" : "Turn On Camera"}
-       className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${
-         camOn ? "bg-emerald-600" : "bg-white/10"
-       }`}
-     >
-       {camOn ? (
-         <Video className="w-5 h-5" />
-       ) : (
-         <VideoOff className="w-5 h-5" />
-       )}
-     </button>
+          type="button"
+          onClick={async () => {
+            if (camOn) {
+              await camera.disable().catch(() => {});
+            } else {
+              await (camera as any)
+                .setConstraints?.({
+                  facingMode: "user",
+                  width: { ideal: 1280, max: 1920 },
+                  height: { ideal: 720, max: 1080 },
+                  frameRate: { ideal: 30 },
+                })
+                ?.catch(() => {});
+              await camera.enable().catch(() => {});
+            }
+          }}
+          title={camOn ? "Turn Off Camera" : "Turn On Camera"}
+          className={`w-12 h-12 rounded-full flex items-center justify-center cursor-pointer ${
+            camOn ? "bg-emerald-600" : "bg-white/10"
+          }`}
+        >
+          {camOn ? (
+            <Video className="w-5 h-5" />
+          ) : (
+            <VideoOff className="w-5 h-5" />
+          )}
+        </button>
 
         <button
           type="button"
