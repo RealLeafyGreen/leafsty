@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { StreamClient } from "@stream-io/node-sdk";
+import { ADMIN_USER_IDS } from "@/lib/admins";
 
 function isServerAdmin(userId: string, userName = ""): boolean {
   return [userId, userName]

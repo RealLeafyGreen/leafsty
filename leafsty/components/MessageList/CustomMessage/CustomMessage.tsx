@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../../../types/DiscordContext";
 import * as e2ee from "../../../lib/e2ee";
+import { isLeafstyAdmin } from "../../../lib/admins";
 import VoiceNotePlayer from "../VoiceNotePlayer";
 import PollCard from "../PollCard";
 import YouTubeEmbedCard, {
@@ -213,7 +214,7 @@ export default function CustomMessage({
   const senderName = msgUser.name || senderId || "LeafyUser";
   const senderImage = msgUser.image || "";
   const isOwn = senderId === currentUserId;
-  const isAdmin = isLeafstyAdmin(userId);
+  const isAdmin = isLeafstyAdmin(currentUserId);
 
 const [isBlocked, setIsBlocked] = useState<boolean>(() => {
   try {
