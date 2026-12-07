@@ -7,6 +7,7 @@ import * as e2ee from "../../../lib/e2ee";
 import { isLeafstyAdmin } from "../../../lib/admins";
 import VoiceNotePlayer from "../VoiceNotePlayer";
 import PollCard from "../PollCard";
+import { leafstyConfirm } from "../../LeafstyDialog";
 import YouTubeEmbedCard, {
   extractYouTubeId,
   extractYouTubeUrl,
@@ -297,7 +298,12 @@ const handleSubmitReport = async (e: React.FormEvent) => {
 };
 
 const handleDeleteMessage = async () => {
-  if (!await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })("Delete this message?")) return;
+  const ok = await leafstyConfirm({
+    title: "Delete Message",
+    danger: true,
+    message: "Are you sure you want to permanently delete this message?",
+  });
+  if (!ok) return;
   try {
     await client?.deleteMessage?.(message.id);
   } catch {}
@@ -305,12 +311,12 @@ const handleDeleteMessage = async () => {
 
 const handleAdminDeleteUser = async () => {
   if (!senderId || !isAdmin) return;
-  if (
-    !await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(
-      `Admin Action: Permanently delete user @${senderName} and their messages?`
-    )
-  )
-    return;
+  const ok = await leafstyConfirm({
+    title: "Delete User Account",
+    danger: true,
+    message: `Admin Action: Permanently delete user @${senderName} and their messages?`,
+  });
+  if (!ok) return;
   const res = await fetch("/api/moderation", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

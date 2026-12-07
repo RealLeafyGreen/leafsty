@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { StreamChat } from "stream-chat";
 import { ServerObject } from "../types/DiscordContext";
 import { isLeafstyAdmin } from "@/lib/admins";
+import { leafstyConfirm } from "./LeafstyDialog";
 import {
   X,
   Settings,
@@ -428,12 +429,13 @@ export default function ServerSettingsModal({
                           ? (StreamChat.getInstance(apiKey) as any)
                           : null;
                       if (!client?.userID) return;
-                      if (
-                        !await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(
-                          "Admin Action: Delete all duplicate #general channels?"
-                        )
-                      )
-                        return;
+                      const ok = await leafstyConfirm({
+                        title: "Purge Duplicate #general",
+                        danger: true,
+                        message:
+                          "Admin Action: Delete all duplicate #general channels?",
+                      });
+                      if (!ok) return;
 
                       await fetch("/api/channel", {
                         method: "POST",
@@ -502,12 +504,14 @@ export default function ServerSettingsModal({
                               type="button"
                               onClick={async () => {
                                 if (!cid) return;
-                                if (
-                                  !await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(
-                                    `Delete #${targetCh?.data?.name || ch?.name || cid}?`
-                                  )
-                                )
-                                  return;
+                                const ok = await leafstyConfirm({
+                                  title: "Delete Channel",
+                                  danger: true,
+                                  message: `Delete #${
+                                    targetCh?.data?.name || ch?.name || cid
+                                  }?`,
+                                });
+                                if (!ok) return;
                                 const client =
                                   typeof window !== "undefined" && apiKey
                                     ? (StreamChat.getInstance(apiKey) as any)

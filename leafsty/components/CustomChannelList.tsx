@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../types/DiscordContext";
 import FriendsModal from "./FriendsModal";
+import { leafstyConfirm } from "./LeafstyDialog";
 import {
   LeafstyPresence,
   LeafstyStatusDot,
@@ -416,8 +417,12 @@ export default function CustomChannelList() {
     e.stopPropagation();
     if (!ch?.id) return;
     const label = getChannelDisplayName(ch, true);
-    if (!await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(`Delete #${label}? This cannot be undone.`)) return;
-  
+    const ok = await leafstyConfirm({
+      title: "Delete Channel",
+      danger: true,
+      message: `Delete #${label}?`,
+    });
+    if (!ok) return;
     try {
       await ch.delete?.().catch(async () => {
         await ch.hide?.();
