@@ -1014,13 +1014,18 @@ export default function MyChat() {
                   await targetCh.watch?.().catch(() => {});
                   discordCtx?.setActiveChannel?.(targetCh);
                 }
+                const alertAny = alert as any;
                 setCallMinimized(false);
                 setActiveCall({
                   channel: targetCh,
-                  video: Boolean(alert.video),
-                  roomLabel: alert.channelName || alert.callerName || "Call",
-                  peerName: alert.callerName,
-                  peerImage: alert.callerImage,
+                  video: Boolean(alertAny.video ?? alertAny.isVideo),
+                  roomLabel:
+                    alertAny.channelName ||
+                    alertAny.roomLabel ||
+                    alertAny.callerName ||
+                    "Call",
+                  peerName: alertAny.callerName,
+                  peerImage: alertAny.callerImage || alertAny.fromImage,
                 });
               }}
             />
