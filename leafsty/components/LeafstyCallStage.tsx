@@ -461,59 +461,68 @@ function LeafstyCallRoomUI({
       </div>
     </div>
   );
-
   const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
-
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      if (!dragOffsetRef.current) return;
-      const maxX = Math.max(8, window.innerWidth - 310);
-      const maxY = Math.max(8, window.innerHeight - 115);
-      const nextX = Math.min(
-        maxX,
-        Math.max(8, e.clientX - dragOffsetRef.current.dx)
-      );
-      const nextY = Math.min(
-        maxY,
-        Math.max(8, e.clientY - dragOffsetRef.current.dy)
-      );
-      setPipPos({ x: nextX, y: nextY });
-    };
-
-    const onPointerUp = () => {
-      dragOffsetRef.current = null;
-    };
-
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-    };
-  }, []);
-
-  const dragOffsetRef = React.useRef<{ dx: number; dy: number } | null>(null);
+  const dragStateRef = React.useRef<{
+    pointerId: number;
+    dx: number;
+    dy: number;
+    w: number;
+    h: number;
+  } | null>(null);
 
   const handleStartPipDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button")) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    dragOffsetRef.current = {
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    el.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      pointerId: e.pointerId,
       dx: e.clientX - rect.left,
       dy: e.clientY - rect.top,
+      w: rect.width,
+      h: rect.height,
     };
+  };
+
+  const handleMovePipDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const maxX = Math.max(8, window.innerWidth - drag.w - 8);
+    const maxY = Math.max(8, window.innerHeight - drag.h - 8);
+    const nextX = Math.min(maxX, Math.max(8, e.clientX - drag.dx));
+    const nextY = Math.min(maxY, Math.max(8, e.clientY - drag.dy));
+    setPipPos({ x: nextX, y: nextY });
+  };
+
+  const handleEndPipDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {}
+    dragStateRef.current = null;
   };
 
   if (minimized) {
     return (
       <div
         onPointerDown={handleStartPipDrag}
+        onPointerMove={handleMovePipDrag}
+        onPointerUp={handleEndPipDrag}
+        onPointerCancel={handleEndPipDrag}
         style={
           pipPos
-            ? { left: `${pipPos.x}px`, top: `${pipPos.y}px` }
+            ? {
+                left: `${pipPos.x}px`,
+                top: `${pipPos.y}px`,
+                right: "auto",
+                bottom: "auto",
+              }
             : { right: "16px", bottom: "16px" }
         }
-        className="fixed z-50 w-72 sm:w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white cursor-grab active:cursor-grabbing touch-none select-none"
+        className="fixed z-[90] w-72 sm:w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white cursor-grab active:cursor-grabbing touch-none select-none"
       >
+        <ParticipantsAudio participants={remoteParticipants} />
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -523,7 +532,7 @@ function LeafstyCallRoomUI({
             <p className="text-[11px] text-emerald-300/80 truncate">
               {peerConnected
                 ? `Connected · ${remotePeer?.name || peerName || "Peer"}`
-                : "Voice Connected"}
+                : "Voice Connected · Drag to move"}
             </p>
           </div>
           <div className="flex items-center gap-1 shrink-0">
