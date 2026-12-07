@@ -462,7 +462,6 @@ function LeafstyCallRoomUI({
   );
 
   const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
-  const dragOffsetRef = React.useRef<{ dx: number; dy: number } | null>(null);
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
@@ -492,44 +491,7 @@ function LeafstyCallRoomUI({
     };
   }, []);
 
-  const handleStartPipDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest("button")) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    dragOffsetRef.current = {
-      dx: e.clientX - rect.left,
-      dy: e.clientY - rect.top,
-    };
-  };
-  const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
   const dragOffsetRef = React.useRef<{ dx: number; dy: number } | null>(null);
-
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      if (!dragOffsetRef.current) return;
-      const maxX = Math.max(8, window.innerWidth - 310);
-      const maxY = Math.max(8, window.innerHeight - 115);
-      const nextX = Math.min(
-        maxX,
-        Math.max(8, e.clientX - dragOffsetRef.current.dx)
-      );
-      const nextY = Math.min(
-        maxY,
-        Math.max(8, e.clientY - dragOffsetRef.current.dy)
-      );
-      setPipPos({ x: nextX, y: nextY });
-    };
-
-    const onPointerUp = () => {
-      dragOffsetRef.current = null;
-    };
-
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-    };
-  }, []);
 
   const handleStartPipDrag = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button")) return;
