@@ -129,7 +129,7 @@ export default function LeafstyCallStage({
 
   if (errorText) {
     return (
-      <section className="fixed inset-0 md:left-[312px] z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-3">
+      <section className="fixed top-0 bottom-0 left-0 md:left-[312px] right-0 z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-3">
         <p className="text-sm font-bold text-red-400">{errorText}</p>
         <button
           type="button"
@@ -141,9 +141,10 @@ export default function LeafstyCallStage({
       </section>
     );
   }
+
   if (!videoClient || !call) {
     return (
-      <section className="fixed inset-0 md:left-[312px] z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-2">
+      <section className="fixed top-0 bottom-0 left-0 md:left-[312px] right-0 z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-2">
         <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
         <p className="text-xs font-bold text-emerald-300">
           Connecting encrypted call...
@@ -248,21 +249,14 @@ function LeafstyCallRoomUI({
       : null) ||
     (hasOngoingScreenShare ? remotePeer || localParticipant : null);
 
-    const [pipPref, setPipPref] = useState<"ask" | "allow" | "deny">(() => {
-      try {
-        const saved = localStorage.getItem("leafsty_auto_pip");
-        if (saved === "allow" || saved === "deny") return saved;
-      } catch {}
-      return "ask";
-    });
-  
-    const savePipPref = (choice: "allow" | "deny") => {
-      setPipPref(choice);
-      try {
-        localStorage.setItem("leafsty_auto_pip", choice);
-      } catch {}
-    };  
-  
+  const [pipPref, setPipPref] = useState<"ask" | "allow" | "deny">(() => {
+    try {
+      const saved = localStorage.getItem("leafsty_auto_pip");
+      if (saved === "allow" || saved === "deny") return saved;
+    } catch {}
+    return "ask";
+  });
+
   const pipWindowRef = React.useRef<Window | null>(null);
 
   const openDiscordPipPopout = React.useCallback(async () => {
@@ -313,13 +307,13 @@ function LeafstyCallRoomUI({
         vid.style.cssText =
           "width:100%;height:100%;object-fit:contain;background:#000;";
         stage.appendChild(vid);
+        vid.play().catch(() => {});
       } else {
         const label = remotePeer?.name || peerName || roomLabel || "Call";
         stage.innerHTML = `<div style="width:52px;height:52px;border-radius:999px;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;">${label
           .charAt(0)
           .toUpperCase()}</div>`;
       }
-
       const controls = pipWin.document.createElement("div");
       controls.style.cssText =
         "display:flex;align-items:center;justify-content:center;gap:10px;";
@@ -364,6 +358,13 @@ function LeafstyCallRoomUI({
     call,
     onLeave,
   ]);
+
+  const savePipPref = (choice: "allow" | "deny") => {
+    setPipPref(choice);
+    try {
+      localStorage.setItem("leafsty_auto_pip", choice);
+    } catch {}
+  };
 
   useEffect(() => {
     const onVisChange = () => {
@@ -429,10 +430,9 @@ function LeafstyCallRoomUI({
     </div>
   );
 
-  // Floating Picture-in-Picture bar when browsing other servers/channels
   if (minimized) {
     return (
-      <div className="fixed bottom-4 right-4 z-50 w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white">
+      <div className="fixed bottom-4 right-4 z-50 w-72 sm:w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white">
         <ParticipantsAudio participants={remoteParticipants} />
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="min-w-0">
@@ -495,13 +495,12 @@ function LeafstyCallRoomUI({
       </div>
     );
   }
-
   return (
-    <section className="fixed inset-0 md:left-[312px] z-50 flex flex-col justify-between bg-[#07110d] text-white p-4 sm:p-5 overflow-hidden">
+    <section className="fixed top-0 bottom-0 left-0 md:left-[312px] right-0 z-50 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">
       <ParticipantsAudio participants={remoteParticipants} />
 
-      <header className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
+      <header className="flex items-center justify-between gap-2 min-w-0">
+        <div className="min-w-0 flex-1">
           <h3 className="text-sm font-extrabold truncate">{roomLabel}</h3>
           <p className="text-xs text-emerald-400 truncate">
             {peerConnected
@@ -509,10 +508,26 @@ function LeafstyCallRoomUI({
               : "Ringing peer..."}
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">
             <ShieldCheck className="w-3.5 h-3.5" /> E2EE Call
           </span>
+          {pipPref !== "ask" && (
+            <button
+              type="button"
+              onClick={() =>
+                savePipPref(pipPref === "allow" ? "deny" : "allow")
+              }
+              title="Toggle Auto-PiP on tab switch"
+              className={`px-2 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer border ${
+                pipPref === "allow"
+                  ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
+                  : "bg-white/5 border-white/10 text-zinc-400"
+              }`}
+            >
+              Auto-PiP: {pipPref === "allow" ? "On" : "Off"}
+            </button>
+          )}
           <button
             type="button"
             onClick={openDiscordPipPopout}
@@ -522,64 +537,48 @@ function LeafstyCallRoomUI({
             <PictureInPicture2 className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Pop Out</span>
           </button>
-          {pipPref !== "ask" && (
-         <button
-           type="button"
-           onClick={() => savePipPref(pipPref === "allow" ? "deny" : "allow")}
-           title="Toggle Auto-PiP on tab switch"
-           className={`px-2 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer border ${
-             pipPref === "allow"
-               ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
-               : "bg-white/5 border-white/10 text-zinc-400"
-           }`}
-         >
-           Auto-PiP: {pipPref === "allow" ? "On" : "Off"}
-         </button>
-       )}
           {onToggleMinimize && (
             <button
               type="button"
               onClick={onToggleMinimize}
-              title="Minimize Call & Browse Servers"
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              title="Minimize Call & Browse Servers/DMs"
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/30 text-emerald-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Minimize2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Minimize</span>
+              <span>Minimize</span>
             </button>
           )}
         </div>
-        </header>
+      </header>
 
-   {pipPref === "ask" && (
-     <div className="mt-2 px-3.5 py-2 rounded-2xl bg-[#0d261e] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
-       <div className="flex items-center gap-2 text-emerald-100">
-         <PictureInPicture2 className="w-4 h-4 text-emerald-400 shrink-0" />
-         <span>
-           Auto-popout call when switching tabs?
-         </span>
-       </div>
-       <div className="flex items-center gap-2 shrink-0">
-         <button
-           type="button"
-           onClick={() => savePipPref("deny")}
-           className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-emerald-200 font-bold cursor-pointer"
-         >
-           Never
-         </button>
-         <button
-           type="button"
-           onClick={() => savePipPref("allow")}
-           className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer"
-         >
-           Always Allow
-         </button>
-       </div>
-     </div>
-   )}
+      {pipPref === "ask" && (
+        <div className="mt-2 px-3.5 py-2 rounded-2xl bg-[#0d261e] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-emerald-100">
+            <PictureInPicture2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>Auto-popout call when switching tabs?</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => savePipPref("deny")}
+              className="px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/15 text-emerald-200 font-bold cursor-pointer"
+            >
+              Never
+            </button>
+            <button
+              type="button"
+              onClick={() => savePipPref("allow")}
+              className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer"
+            >
+              Always Allow
+            </button>
+          </div>
+        </div>
+      )}
 
-   <main className="flex-1 flex flex-col gap-3 my-3 min-h-0 overflow-hidden">
+      <main className="flex-1 flex flex-col gap-3 my-3 min-h-0 min-w-0 overflow-hidden">
         {activeScreenSharer && (
-          <div className="relative flex-[2] min-h-[200px] rounded-3xl bg-black border border-emerald-500/35 overflow-hidden flex items-center justify-center">
+          <div className="relative flex-[2] min-h-[180px] min-w-0 rounded-3xl bg-black border border-emerald-500/35 overflow-hidden flex items-center justify-center">
             <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-contain">
               <ParticipantView
                 participant={activeScreenSharer}
@@ -595,9 +594,8 @@ function LeafstyCallRoomUI({
             </span>
           </div>
         )}
-
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 min-h-[140px]">
-          <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[140px]">
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 min-h-[130px] min-w-0">
+          <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[130px] min-w-0">
             {localParticipant && localHasCam ? (
               <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
                 <ParticipantView
@@ -622,7 +620,7 @@ function LeafstyCallRoomUI({
             </span>
           </article>
 
-          <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[140px]">
+          <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[130px] min-w-0">
             {remotePeer ? (
               remoteHasCam ? (
                 <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
@@ -660,7 +658,7 @@ function LeafstyCallRoomUI({
         </div>
       </main>
 
-      <footer className="flex items-center justify-center gap-3 pb-1">
+      <footer className="flex items-center justify-center gap-3 pb-1 shrink-0">
         <button
           type="button"
           onClick={() => microphone.toggle().catch(() => {})}

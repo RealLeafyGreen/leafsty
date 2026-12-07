@@ -631,7 +631,7 @@ export default function MyChat() {
 
       <div
         className={`flex h-full max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:transition-transform max-md:duration-200 ${
-          mobileSidebarOpen || !activeChannel
+          (mobileSidebarOpen || !activeChannel) && !(activeCall && !callMinimized)
             ? "max-md:translate-x-0"
             : "max-md:-translate-x-full"
         }`}
@@ -983,6 +983,7 @@ export default function MyChat() {
           }}
         />
       )}
+      
       {typeof document !== "undefined" &&
         createPortal(
           <>
