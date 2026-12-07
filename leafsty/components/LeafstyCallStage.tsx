@@ -129,7 +129,7 @@ export default function LeafstyCallStage({
 
   if (errorText) {
     return (
-      <section className="fixed top-0 bottom-0 left-0 md:left-[312px] right-0 z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-3">
+      <section className="absolute inset-0 z-40 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">  
         <p className="text-sm font-bold text-red-400">{errorText}</p>
         <button
           type="button"
@@ -144,8 +144,8 @@ export default function LeafstyCallStage({
 
   if (!videoClient || !call) {
     return (
-      <section className="fixed top-0 bottom-0 left-0 md:left-[312px] right-0 z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-2">
-        <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
+      <section className="absolute inset-0 z-40 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">
+   <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
         <p className="text-xs font-bold text-emerald-300">
           Connecting encrypted call...
         </p>
@@ -496,9 +496,8 @@ function LeafstyCallRoomUI({
     );
   }
   return (
-    <section className="fixed top-0 bottom-0 left-0 md:left-[312px] right-0 z-50 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">
-      <ParticipantsAudio participants={remoteParticipants} />
-
+    <section className="absolute inset-0 z-40 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">
+    <ParticipantsAudio participants={remoteParticipants} />
       <header className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-extrabold truncate">{roomLabel}</h3>

@@ -640,7 +640,7 @@ export default function MyChat() {
         <CustomChannelList />
       </div>
 
-      <main className="flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
+      <main className="relative flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
         {!activeChannel ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0a1d17]">
             <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-4">
@@ -958,32 +958,32 @@ export default function MyChat() {
           </>
         )}
 
-        <LeafstyTerminal
-          isOpen={showTerminal}
-          onClose={() => setShowTerminal(false)}
-          currentUserId={currentUserId}
-          activeChannelId={activeChannel?.id}
-        />
-      </main>
+<LeafstyTerminal
+       isOpen={showTerminal}
+       onClose={() => setShowTerminal(false)}
+       currentUserId={currentUserId}
+       activeChannelId={activeChannel?.id}
+     />
 
-      {activeCall && (
-        <LeafstyCallStage
-          channel={activeCall.channel}
-          currentUserId={currentUserId}
-          currentUserImage={(client?.user as any)?.image}
-          peerName={activeCall.peerName}
-          peerImage={activeCall.peerImage}
-          roomLabel={activeCall.roomLabel}
-          startWithVideo={activeCall.video}
-          minimized={callMinimized}
-          onToggleMinimize={() => setCallMinimized((v) => !v)}
-          onLeave={() => {
-            setActiveCall(null);
-            setCallMinimized(false);
-          }}
-        />
-      )}
-      
+     {activeCall && (
+       <LeafstyCallStage
+         channel={activeCall.channel}
+         currentUserId={currentUserId}
+         currentUserImage={(client?.user as any)?.image}
+         peerName={activeCall.peerName}
+         peerImage={activeCall.peerImage}
+         roomLabel={activeCall.roomLabel}
+         startWithVideo={activeCall.video}
+         minimized={callMinimized}
+         onToggleMinimize={() => setCallMinimized((v) => !v)}
+         onLeave={() => {
+           setActiveCall(null);
+           setCallMinimized(false);
+         }}
+       />
+     )}
+   </main>
+
       {typeof document !== "undefined" &&
         createPortal(
           <>
