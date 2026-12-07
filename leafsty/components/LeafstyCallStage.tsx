@@ -708,7 +708,6 @@ function LeafstyCallRoomUI({
                 <ParticipantView
                   participant={localParticipant}
                   trackType="videoTrack"
-                  videoDimension={{ width: 1280, height: 720 }}
                   muteAudio
                   ParticipantViewUI={null}
                 />
@@ -735,7 +734,6 @@ function LeafstyCallRoomUI({
                                  <ParticipantView
                   participant={remotePeer}
                   trackType="videoTrack"
-                  videoDimension={{ width: 1280, height: 720 }}
                   muteAudio
                   ParticipantViewUI={null}
                 />
