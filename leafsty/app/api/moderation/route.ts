@@ -44,6 +44,34 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, reported: true });
     }
 
+    if (action === "delete-message") {
+        const messageId = String(body?.messageId || "").trim();
+        const senderId = String(body?.senderId || "").trim().toLowerCase();
+        if (!messageId) {
+          return NextResponse.json(
+            { error: "Missing messageId" },
+            { status: 400 }
+          );
+        }
+  
+        const isOwner = Boolean(senderId) && userId === senderId;
+        const isAdmin = isLeafstyAdmin(userId);
+        if (!isOwner && !isAdmin) {
+          return NextResponse.json(
+            { error: "Not authorized to delete this message" },
+            { status: 403 }
+          );
+        }
+  
+        if (serverClient) {
+          await (serverClient as any).chat
+            .deleteMessage({ id: messageId, hard: true })
+            .catch(() => {});
+        }
+  
+        return NextResponse.json({ ok: true, deletedMessageId: messageId });
+      }  
+
     if (action === "delete-user") {
       const isSelf = userId === targetUserId;
       const isAdmin = isLeafstyAdmin(userId);

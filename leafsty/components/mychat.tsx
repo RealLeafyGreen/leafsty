@@ -400,6 +400,15 @@ export default function MyChat() {
     activeChannel?.on?.("typing.stop", handleTypingStop);
     const clientSub = client?.on?.(handleClientEvent);
     window.addEventListener("leafsty:message-sent", handleSent);
+    const handleLocalDeleted = (e: any) => {
+      const delId = e?.detail?.id;
+      if (delId) {
+        setLocalMessages((prev) =>
+          prev.filter((m) => String(m.id) !== String(delId))
+        );
+      }
+    };
+    window.addEventListener("leafsty:message-deleted", handleLocalDeleted);
     window.addEventListener("focus", markActiveRead);
     document.addEventListener("visibilitychange", markActiveRead);
 

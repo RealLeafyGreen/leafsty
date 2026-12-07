@@ -304,9 +304,27 @@ const handleDeleteMessage = async () => {
     message: "Are you sure you want to permanently delete this message?",
   });
   if (!ok) return;
+
+  const msgId = String(message.id || "");
+  window.dispatchEvent(
+    new CustomEvent("leafsty:message-deleted", { detail: { id: msgId } })
+  );
+
   try {
-    await client?.deleteMessage?.(message.id);
+    await client?.deleteMessage?.(msgId);
   } catch {}
+
+  await fetch("/api/moderation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "delete-message",
+      userId: currentUserId,
+      targetUserId: senderId || currentUserId,
+      senderId,
+      messageId: msgId,
+    }),
+  }).catch(() => {});
 };
 
 const handleAdminDeleteUser = async () => {

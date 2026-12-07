@@ -566,9 +566,7 @@ export default function CustomMessageComposer({
     window.dispatchEvent(
       new CustomEvent("leafsty:message-sent", { detail: optimisticMsg })
     );
-        window.dispatchEvent(
-      new CustomEvent("leafsty:message-sent", { detail: optimisticMsg })
-    );
+
     window.dispatchEvent(
       new CustomEvent("leafsty:lan-send", { detail: optimisticMsg })
     );
