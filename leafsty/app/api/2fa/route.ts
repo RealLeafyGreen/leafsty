@@ -163,8 +163,8 @@ export async function POST(req: Request) {
         }
   
         const queryRes = await serverClient.queryUsers({
-          filter_conditions: { id: userId },
-        });
+            payload: { filter_conditions: { id: userId } },
+          });    
         const existingUser: any = queryRes?.users?.[0];
         const custom: any = existingUser?.custom || existingUser || {};
   
@@ -215,8 +215,8 @@ export async function POST(req: Request) {
         }
   
         const queryRes = await serverClient.queryUsers({
-          filter_conditions: { id: userId },
-        });
+            payload: { filter_conditions: { id: userId } },
+          });    
         const existingUser: any = queryRes?.users?.[0];
         const custom: any = existingUser?.custom || existingUser || {};
   
@@ -313,8 +313,8 @@ export async function POST(req: Request) {
         }
   
         const queryRes = await serverClient.queryUsers({
-          filter_conditions: { id: userId },
-        });
+            payload: { filter_conditions: { id: userId } },
+          });    
         const existingUser: any = queryRes?.users?.[0];
         const custom: any = existingUser?.custom || existingUser || {};
         const method = custom.twoFactorMethod === "email" ? "email" : "totp";
