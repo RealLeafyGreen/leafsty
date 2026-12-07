@@ -7,6 +7,7 @@ import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import ServerList from "./ServerList";
 import CustomChannelList from "./CustomChannelList";
+import LeafstyDialogHost from "./LeafstyDialog";
 import LeafstyNewsModal from "./LeafstyNewsModal";
 import CustomMessage, { ReplyTarget } from "./MessageList/CustomMessage/CustomMessage";
 import CustomMessageComposer from "./MessageList/MessageComposer/MessageComposer";
@@ -1094,6 +1095,8 @@ export default function MyChat() {
               onClose={() => setShowNews(false)}
               currentUserId={currentUserId}
             />
+
+<LeafstyDialogHost />
 
             {msgMenu && (
               <div
