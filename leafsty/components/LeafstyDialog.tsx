@@ -17,21 +17,21 @@ type DialogListener = (req: DialogRequest) => void;
 const listeners = new Set<DialogListener>();
 
 export function leafstyConfirm(options: {
-  title: string;
-  message: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
-  danger?: boolean;
-}): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (listeners.size === 0) {
-      resolve(await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(options.message));
-      return;
-    }
-    const req: DialogRequest = { ...options, resolve };
-    listeners.forEach((fn) => fn(req));
-  });
-}
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
+    danger?: boolean;
+  }): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (listeners.size === 0) {
+        resolve(window.confirm(options.message));
+        return;
+      }
+      const req: DialogRequest = { ...options, resolve };
+      listeners.forEach((fn) => fn(req));
+    });
+  }  
 
 export function leafstyAlert(options: {
   title: string;
