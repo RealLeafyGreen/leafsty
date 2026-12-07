@@ -416,7 +416,7 @@ export default function CustomChannelList() {
     e.stopPropagation();
     if (!ch?.id) return;
     const label = getChannelDisplayName(ch, true);
-    if (!window.confirm(`Delete #${label}? This cannot be undone.`)) return;
+    if (!await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(`Delete #${label}? This cannot be undone.`)) return;
   
     try {
       await ch.delete?.().catch(async () => {

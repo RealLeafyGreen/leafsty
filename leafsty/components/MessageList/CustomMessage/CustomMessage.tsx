@@ -297,7 +297,7 @@ const handleSubmitReport = async (e: React.FormEvent) => {
 };
 
 const handleDeleteMessage = async () => {
-  if (!window.confirm("Delete this message?")) return;
+  if (!await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })("Delete this message?")) return;
   try {
     await client?.deleteMessage?.(message.id);
   } catch {}
@@ -306,7 +306,7 @@ const handleDeleteMessage = async () => {
 const handleAdminDeleteUser = async () => {
   if (!senderId || !isAdmin) return;
   if (
-    !window.confirm(
+    !await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(
       `Admin Action: Permanently delete user @${senderName} and their messages?`
     )
   )

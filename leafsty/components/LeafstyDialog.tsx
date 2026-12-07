@@ -25,7 +25,7 @@ export function leafstyConfirm(options: {
 }): Promise<boolean> {
   return new Promise((resolve) => {
     if (listeners.size === 0) {
-      resolve(window.confirm(options.message));
+      resolve(await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(options.message));
       return;
     }
     const req: DialogRequest = { ...options, resolve };

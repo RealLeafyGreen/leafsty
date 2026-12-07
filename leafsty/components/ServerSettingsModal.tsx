@@ -429,7 +429,7 @@ export default function ServerSettingsModal({
                           : null;
                       if (!client?.userID) return;
                       if (
-                        !window.confirm(
+                        !await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(
                           "Admin Action: Delete all duplicate #general channels?"
                         )
                       )
@@ -503,7 +503,7 @@ export default function ServerSettingsModal({
                               onClick={async () => {
                                 if (!cid) return;
                                 if (
-                                  !window.confirm(
+                                  !await leafstyConfirm({ title: "Confirm Action", danger: true, message: $1 })(
                                     `Delete #${targetCh?.data?.name || ch?.name || cid}?`
                                   )
                                 )
