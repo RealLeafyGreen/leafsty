@@ -517,9 +517,6 @@ export default function HomePage() {
   const finalizeOrChallenge2fa = async (userObj: SavedUser, rawProfile: any) => {
     const custom = rawProfile?.custom || rawProfile || {};
     const enabled = Boolean(custom.twoFactorEnabled);
-    if (!enabled) {
-      await finalizeOrChallenge2fa(userObj, { ...data?.user, ...fullProfile });
-    }
 
     const method: "totp" | "email" =
       custom.twoFactorMethod === "email" ? "email" : "totp";
