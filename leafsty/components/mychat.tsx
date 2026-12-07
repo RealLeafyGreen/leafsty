@@ -641,23 +641,7 @@ export default function MyChat() {
       </div>
 
       <main className="flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
-        {activeCall && !callMinimized ? (
-          <LeafstyCallStage
-            channel={activeCall.channel}
-            currentUserId={currentUserId}
-            currentUserImage={(client?.user as any)?.image}
-            peerName={activeCall.peerName}
-            peerImage={activeCall.peerImage}
-            roomLabel={activeCall.roomLabel}
-            startWithVideo={activeCall.video}
-            minimized={false}
-            onToggleMinimize={() => setCallMinimized(true)}
-            onLeave={() => {
-              setActiveCall(null);
-              setCallMinimized(false);
-            }}
-          />
-        ) : !activeChannel ? (
+        {!activeChannel ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0a1d17]">
             <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-4">
               L
@@ -798,6 +782,7 @@ export default function MyChat() {
                 </div>
               </div>
             </header>
+
             <div className="flex-1 flex min-h-0">
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
                 <Channel channel={activeChannel}>
@@ -841,7 +826,7 @@ export default function MyChat() {
                         </div>
                       )}
 
-                      {visibleMessages.map((msg: any) => (
+{visibleMessages.map((msg: any) => (
                         <div
                           key={msg.id}
                           onContextMenuCapture={(e) => {
@@ -899,6 +884,7 @@ export default function MyChat() {
                   </div>
                 </Channel>
               </div>
+
               {showMembers && (
                 <aside className="w-60 h-full border-l border-emerald-500/15 bg-[#081914] p-3 overflow-y-auto shrink-0 hidden lg:block">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/70 mb-3 px-1">
@@ -978,7 +964,7 @@ export default function MyChat() {
         />
       </main>
 
-      {activeCall && callMinimized && (
+      {activeCall && (
         <LeafstyCallStage
           channel={activeCall.channel}
           currentUserId={currentUserId}
@@ -987,8 +973,8 @@ export default function MyChat() {
           peerImage={activeCall.peerImage}
           roomLabel={activeCall.roomLabel}
           startWithVideo={activeCall.video}
-          minimized={true}
-          onToggleMinimize={() => setCallMinimized(false)}
+          minimized={callMinimized}
+          onToggleMinimize={() => setCallMinimized((v) => !v)}
           onLeave={() => {
             setActiveCall(null);
             setCallMinimized(false);
