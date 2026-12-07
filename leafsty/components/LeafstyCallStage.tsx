@@ -355,9 +355,6 @@ function LeafstyCallRoomUI({
     const onVisChange = () => {
       if (document.visibilityState === "hidden") {
         openDiscordPipPopout();
-      } else if (pipWindowRef.current && !pipWindowRef.current.closed) {
-        pipWindowRef.current.close();
-        pipWindowRef.current = null;
       }
     };
     document.addEventListener("visibilitychange", onVisChange);
@@ -374,7 +371,7 @@ function LeafstyCallRoomUI({
       }
     };
   }, []);
-  
+
   const localHasCam = Boolean(localParticipant?.videoStream || camOn);
   const remoteHasCam = Boolean(
     remotePeer?.videoStream ||
