@@ -21,6 +21,9 @@ import {
   X,
   FileText,
   Download,
+  Ban,
+  Flag,
+  Trash2,
 } from "lucide-react";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "👀", "💀"];
@@ -210,6 +213,117 @@ export default function CustomMessage({
   const senderName = msgUser.name || senderId || "LeafyUser";
   const senderImage = msgUser.image || "";
   const isOwn = senderId === currentUserId;
+  const ADMIN_IDS = ["realleafygreen", "leafygreen", "jomkos", "lock",];
+const isAdmin = ADMIN_IDS.includes(currentUserId.toLowerCase());
+
+const [isBlocked, setIsBlocked] = useState<boolean>(() => {
+  try {
+    const list: string[] = JSON.parse(
+      localStorage.getItem("leafsty_blocked_users") || "[]"
+    );
+    return Boolean(senderId) && list.includes(senderId.toLowerCase());
+  } catch {
+    return false;
+  }
+});
+const [showBlockedMsg, setShowBlockedMsg] = useState(false);
+const [showReportModal, setShowReportModal] = useState(false);
+const [reportReason, setReportReason] = useState("Harassment or bullying");
+const [reportDetails, setReportDetails] = useState("");
+const [reportSubmitting, setReportSubmitting] = useState(false);
+
+useEffect(() => {
+  const syncBlocked = () => {
+    try {
+      const list: string[] = JSON.parse(
+        localStorage.getItem("leafsty_blocked_users") || "[]"
+      );
+      setIsBlocked(Boolean(senderId) && list.includes(senderId.toLowerCase()));
+    } catch {}
+  };
+  window.addEventListener("leafsty:blocked-updated", syncBlocked);
+  return () =>
+    window.removeEventListener("leafsty:blocked-updated", syncBlocked);
+}, [senderId]);
+
+const handleToggleBlockUser = async () => {
+  if (!senderId || isOwn) return;
+  const targetLower = senderId.toLowerCase();
+  const nextBlocked = !isBlocked;
+  try {
+    const prev: string[] = JSON.parse(
+      localStorage.getItem("leafsty_blocked_users") || "[]"
+    );
+    const next = nextBlocked
+      ? Array.from(new Set([...prev, targetLower]))
+      : prev.filter((id) => id !== targetLower);
+    localStorage.setItem("leafsty_blocked_users", JSON.stringify(next));
+    setIsBlocked(nextBlocked);
+    window.dispatchEvent(new Event("leafsty:blocked-updated"));
+  } catch {}
+
+  await fetch("/api/moderation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: nextBlocked ? "block" : "unblock",
+      userId: currentUserId,
+      targetUserId: targetLower,
+    }),
+  }).catch(() => {});
+};
+
+const handleSubmitReport = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!senderId || reportSubmitting) return;
+  setReportSubmitting(true);
+  try {
+    await fetch("/api/moderation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "report",
+        userId: currentUserId,
+        targetUserId: senderId.toLowerCase(),
+        reason: reportReason,
+        details: reportDetails.trim(),
+      }),
+    });
+    setShowReportModal(false);
+    setReportDetails("");
+  } finally {
+    setReportSubmitting(false);
+  }
+};
+
+const handleDeleteMessage = async () => {
+  if (!window.confirm("Delete this message?")) return;
+  try {
+    await client?.deleteMessage?.(message.id);
+  } catch {}
+};
+
+const handleAdminDeleteUser = async () => {
+  if (!senderId || !isAdmin) return;
+  if (
+    !window.confirm(
+      `Admin Action: Permanently delete user @${senderName} and their messages?`
+    )
+  )
+    return;
+  const res = await fetch("/api/moderation", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "delete-user",
+      userId: currentUserId,
+      targetUserId: senderId.toLowerCase(),
+    }),
+  });
+  if (res.ok) {
+    window.dispatchEvent(new Event("leafsty:channels-updated"));
+  }
+};
 
   const rawText = typeof message?.text === "string" ? message.text : "";
   const cidParts = String(message?.cid || "").split(":");
@@ -281,6 +395,33 @@ export default function CustomMessage({
   }, [message?.id, message?.reaction_counts, message?.own_reactions]);
 
   if (!message) return null;
+
+  if (isBlocked && !isOwn && !showBlockedMsg) {
+    return (
+      <div className="px-3 py-1.5 my-0.5 rounded-xl bg-[#081914]/70 border border-emerald-500/15 flex items-center justify-between text-[11px] text-emerald-300/60">
+        <span className="inline-flex items-center gap-1.5">
+          <Ban className="w-3.5 h-3.5 text-amber-400/80" />
+          <span>Message from blocked user @{senderName}</span>
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowBlockedMsg(true)}
+            className="hover:text-emerald-200 underline cursor-pointer"
+          >
+            Show
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleBlockUser}
+            className="text-amber-300 hover:underline font-bold cursor-pointer"
+          >
+            Unblock
+          </button>
+        </div>
+      </div>
+    );
+  }  
 
   const formattedDateTime = formatMessageDateTime(
     message.created_at ??
@@ -618,6 +759,53 @@ const firstUrl = !youtubeVideoId ? extractFirstUrl(displayBody) : null;
                 <Pencil className="w-3.5 h-3.5" />
               </button>
             )}
+                     {!isOwn && senderId && (
+           <>
+             <button
+               type="button"
+               onClick={handleToggleBlockUser}
+               title={isBlocked ? `Unblock ${senderName}` : `Block ${senderName}`}
+               className={`p-1 rounded cursor-pointer ${
+                 isBlocked
+                   ? "text-amber-300 bg-amber-500/15"
+                   : "text-emerald-300/75 hover:text-amber-300 hover:bg-amber-500/15"
+               }`}
+             >
+               <Ban className="w-3.5 h-3.5" />
+             </button>
+
+             <button
+               type="button"
+               onClick={() => setShowReportModal(true)}
+               title={`Report ${senderName}`}
+               className="p-1 rounded text-emerald-300/75 hover:text-orange-300 hover:bg-orange-500/15 cursor-pointer"
+             >
+               <Flag className="w-3.5 h-3.5" />
+             </button>
+           </>
+         )}
+
+         {(isOwn || isAdmin) && (
+           <button
+             type="button"
+             onClick={handleDeleteMessage}
+             title="Delete Message"
+             className="p-1 rounded text-emerald-300/75 hover:text-red-300 hover:bg-red-500/15 cursor-pointer"
+           >
+             <Trash2 className="w-3.5 h-3.5" />
+           </button>
+         )}
+
+         {!isOwn && isAdmin && senderId && (
+           <button
+             type="button"
+             onClick={handleAdminDeleteUser}
+             title={`Admin: Delete User @${senderName}`}
+             className="px-1.5 py-0.5 rounded bg-red-500/15 hover:bg-red-500/30 text-[10px] font-extrabold text-red-300 cursor-pointer"
+           >
+             Ban/Del
+           </button>
+         )}
           </div>
         </div>
 
@@ -875,6 +1063,31 @@ const firstUrl = !youtubeVideoId ? extractFirstUrl(displayBody) : null;
                   </div>
                 );
               }
+              const isGif =
+              mime === "image/gif" || /\.gif(\?|$)/i.test(titleLower);
+ 
+            if (isGif) {
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() =>
+                    setPreviewMedia({
+                      kind: "image",
+                      url: fileHref,
+                      title: att?.title || "Animated GIF",
+                    })
+                  }
+                  className="block rounded-2xl overflow-hidden border border-emerald-500/25 hover:border-emerald-400/60 transition bg-[#061410] cursor-zoom-in"
+                >
+                  <img
+                    src={fileHref}
+                    alt={att?.title || "GIF"}
+                    className="max-w-xs sm:max-w-sm max-h-72 object-contain"
+                  />
+                </button>
+              );
+            }
 
               const isFileCard =
                 att?.type === "file" || (!imgSrc && Boolean(att?.asset_url));
@@ -1057,6 +1270,82 @@ const firstUrl = !youtubeVideoId ? extractFirstUrl(displayBody) : null;
           </div>
         </div>
       )}
+
+{showReportModal && (
+     <div
+       onClick={() => setShowReportModal(false)}
+       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+     >
+       <form
+         onClick={(e) => e.stopPropagation()}
+         onSubmit={handleSubmitReport}
+         className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/30 p-5 text-emerald-50 shadow-2xl space-y-3.5"
+       >
+         <div className="flex items-center justify-between">
+           <div className="flex items-center gap-2">
+             <Flag className="w-4 h-4 text-orange-400" />
+             <h3 className="text-sm font-extrabold text-white">
+               Report @{senderName}
+             </h3>
+           </div>
+           <button
+             type="button"
+             onClick={() => setShowReportModal(false)}
+             className="p-1 rounded-lg text-emerald-300/70 hover:text-white cursor-pointer"
+           >
+             <X className="w-4 h-4" />
+           </button>
+         </div>
+
+         <div>
+           <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+             Reason
+           </label>
+           <select
+             value={reportReason}
+             onChange={(e) => setReportReason(e.target.value)}
+             className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 focus:outline-none focus:border-emerald-400"
+           >
+             <option value="Harassment or bullying">Harassment or bullying</option>
+             <option value="Spam or scam links">Spam or scam links</option>
+             <option value="Inappropriate or NSFW content">Inappropriate or NSFW content</option>
+             <option value="Hate speech or threats">Hate speech or threats</option>
+             <option value="Other">Other</option>
+           </select>
+         </div>
+
+         <div>
+           <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+             Additional Details (Optional)
+           </label>
+           <textarea
+             rows={3}
+             value={reportDetails}
+             onChange={(e) => setReportDetails(e.target.value)}
+             placeholder="Describe what happened..."
+             className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400 resize-none"
+           />
+         </div>
+
+         <div className="flex items-center justify-end gap-2 pt-1">
+           <button
+             type="button"
+             onClick={() => setShowReportModal(false)}
+             className="px-3.5 py-1.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs font-bold text-emerald-200 cursor-pointer"
+           >
+             Cancel
+           </button>
+           <button
+             type="submit"
+             disabled={reportSubmitting}
+             className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+           >
+             {reportSubmitting ? "Submitting..." : "Submit Report"}
+           </button>
+         </div>
+       </form>
+     </div>
+   )}
     </div>
   );
 }

@@ -5,6 +5,7 @@ const ADMIN_USER_IDS = new Set([
   "leafygreen",
   "realleafygreen",
   "jomkos",
+  "lock",
 ]);
 
 function isServerAdmin(userId: string, userName = ""): boolean {

@@ -2,6 +2,7 @@ const ADMIN_USER_IDS = new Set([
   "leafygreen",
   "realleafygreen",
   "jomkos",
+  "lock",
 ]);
 
 export function isLeafstyAdmin(
