@@ -1458,7 +1458,7 @@ const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
                         1. Scan this QR code in Google Authenticator, Authy, or Apple Passwords (or copy the setup key):
                       </div>
                       <div className="flex flex-col sm:flex-row items-center gap-4">
-                        <img
+                      <img
                           src={`https://qrserver.com{encodeURIComponent(
                             totpSetup.otpauthUrl
                           )}`}
