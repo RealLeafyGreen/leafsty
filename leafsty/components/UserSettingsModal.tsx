@@ -22,8 +22,13 @@ import {
   Volume2,
   Video,
   Image as ImageIcon,
+  ShieldCheck,
+  Mail,
+  KeyRound,
+  Copy,
+  Trash2,
 } from "lucide-react";
-
+import { leafstyConfirm } from "./LeafstyDialog";
 import { LEAFSTY_SOCIAL_PLATFORMS } from "../utils/leafstySocials";
 import { SocialBrandIcon } from "./SocialBrandIcon";
 
@@ -173,6 +178,33 @@ export default function UserSettingsModal({
     error: string | null;
     success: boolean;
   }>({ loading: false, error: null, success: false });
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean>(() =>
+  Boolean(sourceUser?.custom?.twoFactorEnabled || sourceUser?.twoFactorEnabled)
+);
+const [twoFactorMethod, setTwoFactorMethod] = useState<"totp" | "email">(() =>
+  (sourceUser?.custom?.twoFactorMethod || sourceUser?.twoFactorMethod) === "email"
+    ? "email"
+    : "totp"
+);
+const [twoFactorStep, setTwoFactorStep] = useState<"idle" | "setup-totp" | "setup-email" | "disable">("idle");
+const [totpSetup, setTotpSetup] = useState<{
+  secret: string;
+  otpauthUrl: string;
+  backupCodes: string[];
+} | null>(null);
+const [twoFactorEmail, setTwoFactorEmail] = useState<string>(
+  String(
+    sourceUser?.custom?.twoFactorEmail ||
+      sourceUser?.googleEmail ||
+      sourceUser?.custom?.googleEmail ||
+      ""
+  )
+);
+const [emailCodeSentTo, setEmailCodeSentTo] = useState<string>("");
+const [twoFactorCodeInput, setTwoFactorCodeInput] = useState("");
+const [savedBackupCodes, setSavedBackupCodes] = useState<string[]>([]);
+const [twoFactorBusy, setTwoFactorBusy] = useState(false);
+const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
 
   const [testingMic, setTestingMic] = useState(false);
   const [micBars, setMicBars] = useState<number[]>(Array(24).fill(8));
@@ -214,6 +246,12 @@ export default function UserSettingsModal({
 
     const applyUserToForm = (u: any) => {
       const merged = { ...sourceUser, ...savedLocal, ...(u || {}) };
+      const custom = merged?.custom || merged || {};
+      setTwoFactorEnabled(Boolean(custom.twoFactorEnabled));
+      setTwoFactorMethod(custom.twoFactorMethod === "email" ? "email" : "totp");
+      if (custom.twoFactorEmail && !twoFactorEmail) {
+        setTwoFactorEmail(String(custom.twoFactorEmail));
+      }
       const resolvedDisplay =
         (merged.displayName && merged.displayName !== userId
           ? merged.displayName
@@ -1297,8 +1335,464 @@ export default function UserSettingsModal({
                     Connect Google
                   </button>
                 </div>
-              </div>
+                                {/* Two-Factor Authentication (Authenticator App OR Email Code) */}
+                                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-extrabold text-white flex items-center gap-2">
+                          <span>Two-Factor Authentication (2FA)</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              twoFactorEnabled
+                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                                : "bg-white/5 text-emerald-300/60"
+                            }`}
+                          >
+                            {twoFactorEnabled
+                              ? `Enabled (${twoFactorMethod === "email" ? "Email Code" : "Authenticator App"})`
+                              : "Off"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-emerald-300/70 mt-0.5">
+                          Protect your account at sign-in with an Authenticator App 6-digit code or an Email OTP code.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
+                  {twoFactorError && (
+                    <div className="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
+                      {twoFactorError}
+                    </div>
+                  )}
+
+                  {savedBackupCodes.length > 0 && (
+                    <div className="p-3.5 rounded-xl bg-[#061410] border border-amber-400/35 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-amber-300">
+                          Save Your One-Time Recovery Backup Codes
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(savedBackupCodes.join("\n"));
+                            setSavedBanner(true);
+                            setTimeout(() => setSavedBanner(false), 2000);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>Copy All</span>
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 font-mono text-xs text-emerald-100">
+                        {savedBackupCodes.map((bc) => (
+                          <div
+                            key={bc}
+                            className="px-2 py-1 rounded bg-[#0d261e] border border-emerald-500/20 text-center"
+                          >
+                            {bc}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {!twoFactorEnabled && twoFactorStep === "idle" && (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={twoFactorBusy}
+                        onClick={async () => {
+                          setTwoFactorBusy(true);
+                          setTwoFactorError(null);
+                          try {
+                            const res = await fetch("/api/2fa", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ action: "setup-totp", userId }),
+                            });
+                            const data = await res.json();
+                            if (!res.ok) throw new Error(data?.error || "Setup failed");
+                            setTotpSetup({
+                              secret: data.secret,
+                              otpauthUrl: data.otpauthUrl,
+                              backupCodes: data.backupCodes || [],
+                            });
+                            setTwoFactorCodeInput("");
+                            setTwoFactorStep("setup-totp");
+                          } catch (err: any) {
+                            setTwoFactorError(err?.message || "Could not start 2FA setup");
+                          } finally {
+                            setTwoFactorBusy(false);
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>Enable Authenticator App</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTwoFactorError(null);
+                          setTwoFactorCodeInput("");
+                          setEmailCodeSentTo("");
+                          setTwoFactorStep("setup-email");
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-[#061410] hover:bg-emerald-500/15 border border-emerald-500/30 text-emerald-100 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Enable Email Code 2FA</span>
+                      </button>
+                    </div>
+                  )}
+                  {twoFactorStep === "setup-totp" && totpSetup && (
+                    <div className="p-3.5 rounded-xl bg-[#061410] border border-emerald-500/25 space-y-3">
+                      <div className="text-xs font-bold text-emerald-100">
+                        1. Scan this QR code in Google Authenticator, Authy, or Apple Passwords (or copy the setup key):
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-center gap-4">
+                        <img
+                          src={`https://qrserver.com{encodeURIComponent(
+                            totpSetup.otpauthUrl
+                          )}`}
+                          alt="2FA QR Code"
+                          className="w-32 h-32 rounded-xl bg-white p-1.5 shrink-0"
+                        />
+                        <div className="space-y-2 min-w-0 flex-1">
+                          <div className="text-[11px] uppercase tracking-wider font-bold text-emerald-400/80">
+                            Manual Setup Key
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <code className="px-2.5 py-1.5 rounded-lg bg-[#0d261e] border border-emerald-500/25 text-xs font-mono text-emerald-200 break-all">
+                              {totpSetup.secret}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => navigator.clipboard?.writeText(totpSetup.secret)}
+                              className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 cursor-pointer shrink-0"
+                              title="Copy Setup Key"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-xs font-bold text-emerald-100">
+                        2. Enter the 6-digit code shown in your app to activate:
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          maxLength={6}
+                          value={twoFactorCodeInput}
+                          onChange={(e) =>
+                            setTwoFactorCodeInput(e.target.value.replace(/\D/g, ""))
+                          }
+                          placeholder="000000"
+                          className="w-36 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/30 text-center font-mono text-sm font-extrabold tracking-widest text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={twoFactorBusy || twoFactorCodeInput.length !== 6}
+                          onClick={async () => {
+                            setTwoFactorBusy(true);
+                            setTwoFactorError(null);
+                            try {
+                              const res = await fetch("/api/2fa", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "enable",
+                                  method: "totp",
+                                  userId,
+                                  secret: totpSetup.secret,
+                                  code: twoFactorCodeInput,
+                                  backupCodes: totpSetup.backupCodes,
+                                }),
+                              });
+                              const data = await res.json();
+                              if (!res.ok) throw new Error(data?.error || "Verification failed");
+                              setTwoFactorEnabled(true);
+                              setTwoFactorMethod("totp");
+                              setSavedBackupCodes(totpSetup.backupCodes);
+                              setTwoFactorStep("idle");
+                              setTotpSetup(null);
+                            } catch (err: any) {
+                              setTwoFactorError(err?.message || "Invalid code");
+                            } finally {
+                              setTwoFactorBusy(false);
+                            }
+                          }}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          {twoFactorBusy ? "Verifying..." : "Verify & Enable"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTwoFactorStep("idle");
+                            setTotpSetup(null);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold text-emerald-200 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {twoFactorStep === "setup-email" && (
+                    <div className="p-3.5 rounded-xl bg-[#061410] border border-emerald-500/25 space-y-3">
+                      <div className="text-xs font-bold text-emerald-100">
+                        Enter the email address where Leafsty should send your 6-digit sign-in codes:
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          type="email"
+                          value={twoFactorEmail}
+                          onChange={(e) => setTwoFactorEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className="flex-1 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={twoFactorBusy || !twoFactorEmail.includes("@")}
+                          onClick={async () => {
+                            setTwoFactorBusy(true);
+                            setTwoFactorError(null);
+                            try {
+                              const res = await fetch("/api/2fa", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "send-email-code",
+                                  userId,
+                                  email: twoFactorEmail.trim(),
+                                }),
+                              });
+                              const data = await res.json();
+                              if (!res.ok) throw new Error(data?.error || "Failed to send email");
+                              setEmailCodeSentTo(data?.maskedEmail || twoFactorEmail.trim());
+                            } catch (err: any) {
+                              setTwoFactorError(err?.message || "Failed to send email code");
+                            } finally {
+                              setTwoFactorBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shrink-0"
+                        >
+                          {twoFactorBusy ? "Sending..." : emailCodeSentTo ? "Resend Code" : "Send 6-Digit Code"}
+                        </button>
+                      </div>
+
+                      {emailCodeSentTo && (
+                        <div className="space-y-2 pt-1">
+                          <div className="text-xs text-emerald-300">
+                            Code sent to <span className="font-bold">{emailCodeSentTo}</span>. Enter it below:
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              maxLength={6}
+                              value={twoFactorCodeInput}
+                              onChange={(e) =>
+                                setTwoFactorCodeInput(e.target.value.replace(/\D/g, ""))
+                              }
+                              placeholder="000000"
+                              className="w-36 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/30 text-center font-mono text-sm font-extrabold tracking-widest text-white"
+                            />
+                            <button
+                              type="button"
+                              disabled={twoFactorBusy || twoFactorCodeInput.length !== 6}
+                              onClick={async () => {
+                                setTwoFactorBusy(true);
+                                setTwoFactorError(null);
+                                try {
+                                  const res = await fetch("/api/2fa", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      action: "enable",
+                                      method: "email",
+                                      userId,
+                                      email: twoFactorEmail.trim(),
+                                      code: twoFactorCodeInput,
+                                    }),
+                                  });
+                                  const data = await res.json();
+                                  if (!res.ok) throw new Error(data?.error || "Invalid code");
+                                  setTwoFactorEnabled(true);
+                                  setTwoFactorMethod("email");
+                                  setSavedBackupCodes(data?.backupCodes || []);
+                                  setTwoFactorStep("idle");
+                                } catch (err: any) {
+                                  setTwoFactorError(err?.message || "Invalid email code");
+                                } finally {
+                                  setTwoFactorBusy(false);
+                                }
+                              }}
+                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+                            >
+                              Verify & Enable
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setTwoFactorStep("idle")}
+                          className="text-xs font-bold text-emerald-300/75 hover:text-white cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {twoFactorEnabled && twoFactorStep === "idle" && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTwoFactorCodeInput("");
+                          setTwoFactorError(null);
+                          setTwoFactorStep("disable");
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-extrabold cursor-pointer"
+                      >
+                        Disable Two-Factor Authentication
+                      </button>
+                    </div>
+                  )}
+
+                  {twoFactorEnabled && twoFactorStep === "disable" && (
+                    <div className="p-3.5 rounded-xl bg-[#061410] border border-red-500/30 space-y-2.5">
+                      <div className="text-xs text-red-200 font-bold">
+                        Enter your current 6-digit 2FA code or a recovery backup code to disable 2FA:
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={twoFactorCodeInput}
+                          onChange={(e) => setTwoFactorCodeInput(e.target.value)}
+                          placeholder="123456 or ABCD-EF12"
+                          className="w-40 px-3 py-2 rounded-xl bg-[#0d261e] border border-red-500/30 text-center font-mono text-xs font-bold text-white"
+                        />
+                        {twoFactorMethod === "email" && (
+                          <button
+                            type="button"
+                            disabled={twoFactorBusy}
+                            onClick={async () => {
+                              setTwoFactorBusy(true);
+                              await fetch("/api/2fa", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "send-email-code",
+                                  userId,
+                                }),
+                              }).catch(() => {});
+                              setTwoFactorBusy(false);
+                            }}
+                            className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold text-emerald-200 cursor-pointer"
+                          >
+                            Send Email Code
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={twoFactorBusy || !twoFactorCodeInput.trim()}
+                          onClick={async () => {
+                            setTwoFactorBusy(true);
+                            setTwoFactorError(null);
+                            try {
+                              const res = await fetch("/api/2fa", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "disable",
+                                  userId,
+                                  code: twoFactorCodeInput.trim(),
+                                }),
+                              });
+                              const data = await res.json();
+                              if (!res.ok) throw new Error(data?.error || "Could not disable 2FA");
+                              setTwoFactorEnabled(false);
+                              setSavedBackupCodes([]);
+                              setTwoFactorStep("idle");
+                            } catch (err: any) {
+                              setTwoFactorError(err?.message || "Invalid code");
+                            } finally {
+                              setTwoFactorBusy(false);
+                            }
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          Confirm Disable
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTwoFactorStep("idle")}
+                          className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold text-emerald-200 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Self-Delete Account (Google Play Compliance) */}
+                <div className="p-4 rounded-2xl bg-red-950/20 border border-red-500/25 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-extrabold text-red-300">
+                      Delete Account
+                    </div>
+                    <div className="text-xs text-red-200/70">
+                      Permanently delete your Leafsty account, profile, and message history.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await leafstyConfirm({
+                        title: "Delete Your Leafsty Account",
+                        danger: true,
+                        confirmLabel: "Permanently Delete",
+                        message:
+                          "This action cannot be undone. Your profile and messages will be permanently deleted.",
+                      });
+                      if (!ok) return;
+                      await fetch("/api/moderation", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "delete-user",
+                          userId,
+                          targetUserId: userId,
+                        }),
+                      }).catch(() => {});
+                      try {
+                        localStorage.removeItem("leafsty_user");
+                      } catch {}
+                      if (onLogout) onLogout();
+                      else window.location.reload();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Account</span>
+                  </button>
+                </div>
+              </div>
             )}
 
             {(activeTab === "privacy" ||
