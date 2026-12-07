@@ -344,7 +344,7 @@ function LeafstyCallRoomUI({
   }
 
   return (
-    <section className="flex-1 flex flex-col justify-between bg-[#07110d] text-white p-4 sm:p-5 overflow-hidden">
+    <section className="fixed inset-0 md:left-[312px] z-40 flex flex-col justify-between bg-[#07110d] text-white p-4 sm:p-5 overflow-hidden">
       <ParticipantsAudio participants={remoteParticipants} />
 
       <header className="flex items-center justify-between gap-2">

@@ -667,13 +667,13 @@ export default function MyChat() {
           </div>
         ) : (
           <>
-            <header className="h-14 px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
+                    <header className="h-14 px-3 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-2 shrink-0 overflow-hidden">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button
                   type="button"
                   onClick={() => setMobileSidebarOpen(true)}
                   title="Channels & DMs"
-                  className="p-2 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
+                  className="p-1.5 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
                 >
                   <Menu className="w-5 h-5" />
                 </button>
@@ -690,17 +690,19 @@ export default function MyChat() {
                 ) : (
                   <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
                 )}
-                <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate">
+                <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-[60px]">
                   {channelTitle}
                 </h2>
-                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
+                <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
                   <Lock className="w-2.5 h-2.5" />
                   <span>E2EE</span>
                 </span>
-                <InstallAppButton />
+                <div className="hidden xl:block shrink-0">
+                  <InstallAppButton />
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
+              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button
                   type="button"
                   onClick={() => startOrToggleCall(false)}
                   title="Voice Call"
