@@ -262,10 +262,7 @@ function LeafstyCallRoomUI({
       try {
         localStorage.setItem("leafsty_auto_pip", choice);
       } catch {}
-      if (choice === "allow") {
-        openDiscordPipPopout();
-      }
-    };
+    };  
   
   const pipWindowRef = React.useRef<Window | null>(null);
 
@@ -371,7 +368,12 @@ function LeafstyCallRoomUI({
 
   useEffect(() => {
     const onVisChange = () => {
-      if (document.visibilityState === "hidden" && pipPref === "allow") {
+      if (
+        document.visibilityState === "hidden" &&
+        document.hidden &&
+        !document.hasFocus() &&
+        pipPref === "allow"
+      ) {
         openDiscordPipPopout();
       }
     };
