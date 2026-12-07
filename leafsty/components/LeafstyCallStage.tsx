@@ -363,11 +363,18 @@ function LeafstyCallRoomUI({
     document.addEventListener("visibilitychange", onVisChange);
     return () => {
       document.removeEventListener("visibilitychange", onVisChange);
-      if (pipWindowRef.current && !pipWindowRef.current.closed) {
-        pipWindowRef.current.close();
-      }
     };
   }, [openDiscordPipPopout]);
+
+  useEffect(() => {
+    return () => {
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        pipWindowRef.current.close();
+        pipWindowRef.current = null;
+      }
+    };
+  }, []);
+  
   const localHasCam = Boolean(localParticipant?.videoStream || camOn);
   const remoteHasCam = Boolean(
     remotePeer?.videoStream ||
