@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Maximize2,
   Minimize2,
+  PictureInPicture2,
 } from "lucide-react";
 import { playSoundFile } from "../utils/leafstySounds";
 
@@ -210,6 +211,125 @@ function LeafstyCallRoomUI({
 
   const [playedJoinSound, setPlayedJoinSound] = useState(false);
 
+  const pipWindowRef = React.useRef<Window | null>(null);
+
+  const openDiscordPipPopout = React.useCallback(async () => {
+    try {
+      const docPip = (window as any).documentPictureInPicture;
+      if (!docPip?.requestWindow) return;
+
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        pipWindowRef.current.focus();
+        return;
+      }
+
+      const pipWin: Window = await docPip.requestWindow({
+        width: 340,
+        height: 230,
+      });
+      pipWindowRef.current = pipWin;
+
+      pipWin.document.title = `${roomLabel} — Leafsty Call`;
+      pipWin.document.body.style.cssText =
+        "margin:0;background:#071410;color:#ecfdf5;font-family:system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden;user-select:none;";
+
+      const container = pipWin.document.createElement("div");
+      container.style.cssText =
+        "flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:12px;gap:8px;";
+
+      const header = pipWin.document.createElement("div");
+      header.style.cssText =
+        "display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:800;";
+      header.innerHTML = `<span style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:999px;background:#34d399;display:inline-block;"></span>${roomLabel}</span><span style="font-size:10px;color:#6ee7b7;">E2EE PiP</span>`;
+
+      const stage = pipWin.document.createElement("div");
+      stage.style.cssText =
+        "flex:1;border-radius:14px;background:#0d1c16;border:1px solid rgba(16,185,129,0.25);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;";
+
+      const activeStream =
+        (activeScreenSharer as any)?.screenShareStream ||
+        (remotePeer as any)?.videoStream ||
+        (localParticipant as any)?.videoStream ||
+        null;
+
+      if (activeStream) {
+        const vid = pipWin.document.createElement("video");
+        vid.autoplay = true;
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.srcObject = activeStream;
+        vid.style.cssText = "width:100%;height:100%;object-fit:contain;background:#000;";
+        stage.appendChild(vid);
+      } else {
+        const label = remotePeer?.name || peerName || roomLabel || "Call";
+        stage.innerHTML = `<div style="width:52px;height:52px;border-radius:999px;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;">${label
+          .charAt(0)
+          .toUpperCase()}</div>`;
+      }
+
+      const controls = pipWin.document.createElement("div");
+      controls.style.cssText =
+        "display:flex;align-items:center;justify-content:center;gap:10px;";
+
+      const muteBtn = pipWin.document.createElement("button");
+      muteBtn.textContent = micOn ? "Mute" : "Unmute";
+      muteBtn.style.cssText =
+        "flex:1;padding:7px 10px;border-radius:10px;border:1px solid rgba(16,185,129,0.3);background:#0d261e;color:#ecfdf5;font-size:11px;font-weight:800;cursor:pointer;";
+      muteBtn.onclick = async () => {
+        await microphone.toggle().catch(() => {});
+        muteBtn.textContent =
+          muteBtn.textContent === "Mute" ? "Unmute" : "Mute";
+      };
+
+      const endBtn = pipWin.document.createElement("button");
+      endBtn.textContent = "Leave Call";
+      endBtn.style.cssText =
+        "padding:7px 12px;border-radius:10px;border:none;background:#dc2626;color:#fff;font-size:11px;font-weight:800;cursor:pointer;";
+      endBtn.onclick = async () => {
+        playSoundFile("leave.wav", { volume: 0.75 });
+        await call.leave().catch(() => {});
+        pipWin.close();
+        onLeave();
+      };
+
+      controls.append(muteBtn, endBtn);
+      container.append(header, stage, controls);
+      pipWin.document.body.appendChild(container);
+
+      pipWin.addEventListener("pagehide", () => {
+        pipWindowRef.current = null;
+      });
+    } catch {}
+  }, [
+    roomLabel,
+    activeScreenSharer,
+    remotePeer,
+    localParticipant,
+    peerName,
+    micOn,
+    microphone,
+    call,
+    onLeave,
+  ]);
+
+  useEffect(() => {
+    const onVisChange = () => {
+      if (document.visibilityState === "hidden") {
+        openDiscordPipPopout();
+      } else if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        pipWindowRef.current.close();
+        pipWindowRef.current = null;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisChange);
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        pipWindowRef.current.close();
+      }
+    };
+  }, [openDiscordPipPopout]);
+
   const remotePeer =
     Array.isArray(remoteParticipants) && remoteParticipants.length > 0
       ? remoteParticipants[0]
@@ -359,7 +479,16 @@ function LeafstyCallRoomUI({
         <div className="flex items-center gap-2 shrink-0">
           <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-300">
             <ShieldCheck className="w-3.5 h-3.5" /> E2EE Call
-          </span>
+          </span>          
+          <button
+            type="button"
+            onClick={openDiscordPipPopout}
+            title="Pop Out Floating Call Window"
+            className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <PictureInPicture2 className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Pop Out</span>
+          </button>
           {onToggleMinimize && (
             <button
               type="button"
