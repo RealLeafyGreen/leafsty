@@ -6,7 +6,7 @@ import MyChat from "../components/mychat";
 import { StreamChat } from "stream-chat";
 import LandingPage from "../components/landingPage";
 import { DiscordContextProvider } from "../types/DiscordContext";
-import { Lock, Eye, EyeOff, ArrowRight, RotateCcw } from "lucide-react";
+import { Lock, Eye, EyeOff, ArrowRight, RotateCcw, ShieldCheck, Mail } from "lucide-react";
 import LeafstyLoader from "../components/LeafstyLoader"
 import LeafstyContextMenu from "../components/LeafstyContextMenu";
 import LeafstySoundManager from "../components/LeafstySoundManager";
@@ -394,6 +394,12 @@ export default function HomePage() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
+  const [pending2fa, setPending2fa] = useState<{
+    userObj: SavedUser;
+    method: "totp" | "email";
+    maskedEmail?: string;
+  } | null>(null);
+  const [twoFactorCode, setTwoFactorCode] = useState("");
 
   useEffect(() => {
     try {
@@ -506,6 +512,70 @@ export default function HomePage() {
     };
 
     window.addEventListener("message", onMessage);
+  };
+
+  const finalizeOrChallenge2fa = async (userObj: SavedUser, rawProfile: any) => {
+    const custom = rawProfile?.custom || rawProfile || {};
+    const enabled = Boolean(custom.twoFactorEnabled);
+    if (!enabled) {
+      await finalizeOrChallenge2fa(userObj, { ...data?.user, ...fullProfile });
+    }
+
+    const method: "totp" | "email" =
+      custom.twoFactorMethod === "email" ? "email" : "totp";
+    let maskedEmail: string | undefined = undefined;
+
+    if (method === "email") {
+      const mailRes = await fetch("/api/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send-email-code",
+          userId: userObj.id,
+        }),
+      });
+      const mailData = await mailRes.json().catch(() => ({}));
+      maskedEmail = mailData?.maskedEmail;
+      setAuthNotice(
+        maskedEmail
+          ? `We sent a 6-digit code to ${maskedEmail}.`
+          : "We sent a 6-digit verification code to your email."
+      );
+    }
+
+    setTwoFactorCode("");
+    setPending2fa({ userObj, method, maskedEmail });
+  };
+
+  const handleVerify2faSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pending2fa || !twoFactorCode.trim()) return;
+    try {
+      setSubmitting(true);
+      setAuthError(null);
+      const res = await fetch("/api/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
+          userId: pending2fa.userObj.id,
+          code: twoFactorCode.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.error || "Invalid verification code");
+      }
+
+      localStorage.setItem("leafsty_user", JSON.stringify(pending2fa.userObj));
+      setCurrentUser(pending2fa.userObj);
+      setPending2fa(null);
+      setTwoFactorCode("");
+    } catch (err: any) {
+      setAuthError(err?.message || "Invalid verification code");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleLogout = useCallback(() => {
@@ -622,8 +692,7 @@ export default function HomePage() {
         image: fullProfile?.image || data?.user?.image,
       };
 
-      localStorage.setItem("leafsty_user", JSON.stringify(userObj));
-      setCurrentUser(userObj);
+      await finalizeOrChallenge2fa(userObj, data.user);
     } catch (err: any) {
       const cleanErr = String(err?.message || "Could not sign in")
         .replace(/stream error(\s*code\s*\d+:)?/gi, "")
@@ -653,6 +722,116 @@ export default function HomePage() {
         onStart={() => setShowAuth(true)}
         onLogin={() => setShowAuth(true)}
       />
+    );
+  }
+
+  if (pending2fa) {
+    return (
+      <div className="min-h-screen w-screen flex items-center justify-center bg-[#071410] text-emerald-50 p-4">
+        <div className="w-full max-w-md rounded-3xl bg-[#081914] border border-emerald-500/25 p-7 shadow-2xl space-y-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center">
+                {pending2fa.method === "email" ? (
+                  <Mail className="w-5 h-5" />
+                ) : (
+                  <ShieldCheck className="w-5 h-5" />
+                )}
+              </div>
+              <div>
+                <h1 className="text-lg font-extrabold text-white">
+                  Two-Factor Verification
+                </h1>
+                <p className="text-xs text-emerald-300/75">
+                  {pending2fa.method === "email"
+                    ? `Enter the 6-digit code sent to ${pending2fa.maskedEmail || "your email"}`
+                    : "Enter the 6-digit code from your Authenticator App"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPending2fa(null);
+                setTwoFactorCode("");
+                setAuthError(null);
+                setAuthNotice(null);
+              }}
+              className="text-xs font-bold text-emerald-300/70 hover:text-white cursor-pointer"
+            >
+              ← Back
+            </button>
+          </div>
+
+          <form onSubmit={handleVerify2faSubmit} className="space-y-4">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1.5">
+                6-Digit Code or Recovery Backup Code
+              </label>
+              <input
+                type="text"
+                value={twoFactorCode}
+                onChange={(e) => setTwoFactorCode(e.target.value)}
+                placeholder="123456 or ABCD-EF12"
+                autoFocus
+                className="w-full px-4 py-3 rounded-xl bg-[#0d261e] border border-emerald-500/30 text-center text-lg font-extrabold tracking-widest text-white placeholder:text-emerald-300/35 focus:outline-none focus:border-emerald-400"
+              />
+            </div>
+
+            {authError && (
+              <div className="px-3.5 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
+                {authError}
+              </div>
+            )}
+
+            {authNotice && (
+              <div className="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-xs text-emerald-200">
+                {authNotice}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting || !twoFactorCode.trim()}
+              className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition cursor-pointer shadow-lg"
+            >
+              <span>{submitting ? "Verifying..." : "Verify & Sign In"}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            {pending2fa.method === "email" && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  setSubmitting(true);
+                  setAuthError(null);
+                  try {
+                    const res = await fetch("/api/2fa", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "send-email-code",
+                        userId: pending2fa.userObj.id,
+                      }),
+                    });
+                    const d = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(d?.error || "Failed to resend");
+                    setAuthNotice(`Sent a fresh code to ${d?.maskedEmail || "your email"}.`);
+                  } catch (err: any) {
+                    setAuthError(err?.message || "Could not resend code");
+                  } finally {
+                    setSubmitting(false);
+                  }
+                }}
+                className="w-full py-2 rounded-xl bg-[#0d261e] hover:bg-emerald-500/15 border border-emerald-500/25 text-xs font-bold text-emerald-200 cursor-pointer"
+              >
+                Resend Email Code
+              </button>
+            )}
+          </form>
+        </div>
+      </div>
     );
   }
 
