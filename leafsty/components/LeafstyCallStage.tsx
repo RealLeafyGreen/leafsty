@@ -454,10 +454,96 @@ function LeafstyCallRoomUI({
     </div>
   );
 
+  const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
+  const dragOffsetRef = React.useRef<{ dx: number; dy: number } | null>(null);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragOffsetRef.current) return;
+      const maxX = Math.max(8, window.innerWidth - 310);
+      const maxY = Math.max(8, window.innerHeight - 115);
+      const nextX = Math.min(
+        maxX,
+        Math.max(8, e.clientX - dragOffsetRef.current.dx)
+      );
+      const nextY = Math.min(
+        maxY,
+        Math.max(8, e.clientY - dragOffsetRef.current.dy)
+      );
+      setPipPos({ x: nextX, y: nextY });
+    };
+
+    const onPointerUp = () => {
+      dragOffsetRef.current = null;
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
+
+  const handleStartPipDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragOffsetRef.current = {
+      dx: e.clientX - rect.left,
+      dy: e.clientY - rect.top,
+    };
+  };
+  const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
+  const dragOffsetRef = React.useRef<{ dx: number; dy: number } | null>(null);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragOffsetRef.current) return;
+      const maxX = Math.max(8, window.innerWidth - 310);
+      const maxY = Math.max(8, window.innerHeight - 115);
+      const nextX = Math.min(
+        maxX,
+        Math.max(8, e.clientX - dragOffsetRef.current.dx)
+      );
+      const nextY = Math.min(
+        maxY,
+        Math.max(8, e.clientY - dragOffsetRef.current.dy)
+      );
+      setPipPos({ x: nextX, y: nextY });
+    };
+
+    const onPointerUp = () => {
+      dragOffsetRef.current = null;
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, []);
+
+  const handleStartPipDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragOffsetRef.current = {
+      dx: e.clientX - rect.left,
+      dy: e.clientY - rect.top,
+    };
+  };
+
   if (minimized) {
     return (
-      <div className="fixed bottom-4 right-4 z-50 w-72 sm:w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white">
-        <ParticipantsAudio participants={remoteParticipants} />
+      <div
+        onPointerDown={handleStartPipDrag}
+        style={
+          pipPos
+            ? { left: `${pipPos.x}px`, top: `${pipPos.y}px` }
+            : { right: "16px", bottom: "16px" }
+        }
+        className="fixed z-50 w-72 sm:w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white cursor-grab active:cursor-grabbing touch-none select-none"
+      >
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
