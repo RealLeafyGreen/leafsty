@@ -129,7 +129,7 @@ export default function LeafstyCallStage({
 
   if (errorText) {
     return (
-      <section className="fixed inset-0 md:left-[312px] z-40 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-3">
+      <section className="fixed inset-0 md:left-[312px] z-50 flex flex-col items-center justify-center bg-[#07110d] text-white p-6 gap-3">
         <p className="text-sm font-bold text-red-400">{errorText}</p>
         <button
           type="button"
