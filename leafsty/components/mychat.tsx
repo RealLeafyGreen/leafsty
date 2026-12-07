@@ -51,8 +51,13 @@ export default function MyChat() {
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
   const [activeCall, setActiveCall] = useState<{
-    startWithVideo: boolean;
+    channel: any;
+    video: boolean;
+    roomLabel: string;
+    peerName?: string;
+    peerImage?: string;
   } | null>(null);
+  const [callMinimized, setCallMinimized] = useState(false);
   const [targetUserMenu, setTargetUserMenu] = useState<{
     user: ContextTargetUser;
     position: { x: number; y: number };
@@ -95,7 +100,6 @@ export default function MyChat() {
       window.removeEventListener("leafsty:close-create-server", closeModal);
     };
   }, []);
-
   useEffect(() => {
     if (activeChannel?.id) setMobileSidebarOpen(false);
   }, [activeChannel?.id]);
@@ -194,7 +198,15 @@ export default function MyChat() {
     setSearchQuery("");
     setMsgMenu(null);
     setTargetUserMenu(null);
-    setActiveCall(null);
+    setActiveCall((prev) => {
+      if (!prev) return null;
+      if (activeChannel?.id && prev.channel?.id === activeChannel.id) {
+        setCallMinimized(false);
+      } else {
+        setCallMinimized(true);
+      }
+      return prev;
+    });
     setTypingUsers({});
     if (!activeChannel) {
       setLocalMessages([]);
@@ -276,7 +288,6 @@ export default function MyChat() {
         } catch {}
       }
     })();
-
     const syncFromChannel = (event?: any) => {
       const stateMsgs = Array.isArray(activeChannel?.state?.messages)
         ? [...activeChannel.state.messages]
@@ -512,7 +523,7 @@ export default function MyChat() {
     return !activeChannel.data?.name && membersCount <= 2;
   }, [activeChannel, activeServer]);
 
-    const { channelTitle, peerImage } = useMemo(() => {
+  const { channelTitle, peerImage } = useMemo(() => {
     if (!activeChannel) return { channelTitle: "", peerImage: undefined };
     const membersObj = activeChannel.state?.members || {};
     const other: any = Object.values(membersObj).find(
@@ -580,8 +591,6 @@ export default function MyChat() {
     if (!activeChannel.state?.members) return [];
     return Object.values(activeChannel.state.members);
   }, [activeChannel, isDm, serverMembers, localMessages.length]);
-
-
   const visibleMessages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return localMessages;
@@ -591,54 +600,23 @@ export default function MyChat() {
   }, [localMessages, searchQuery]);
 
   const startOrToggleCall = (withVideo: boolean) => {
-    setActiveCall((prev: any) => {
-      const next =
-        prev && Boolean(prev.startWithVideo) === withVideo
-          ? null
-          : { startWithVideo: withVideo };
-
-      if (next && activeChannel?.id) {
-        const callerName =
-          (client?.user as any)?.displayName ||
-          (client?.user as any)?.name ||
-          currentUserId;
-        const roomLabel = channelTitle || String(activeChannel.id);
-
-        fetch("/api/messages", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            channelType: String(activeChannel.type || "messaging"),
-            channelId: String(activeChannel.id),
-            userId: currentUserId,
-            text: `📞 Started a ${withVideo ? "video" : "voice"} call`,
-            attachments: [
-              {
-                type: "leafsty_call",
-                withVideo,
-                callerId: currentUserId,
-                callerName,
-                roomLabel,
-              },
-            ],
-          }),
-        }).catch(() => {});
-
-        try {
-          const bc = new BroadcastChannel("leafsty-global-calls");
-          bc.postMessage({
-            type: "ring",
-            channelId: String(activeChannel.id),
-            channelType: String(activeChannel.type || "messaging"),
-            callerId: currentUserId,
-            callerName,
-            roomLabel,
-            withVideo,
-          });
-          bc.close();
-        } catch {}
+    if (!activeChannel) return;
+    setActiveCall((prev) => {
+      if (prev && prev.channel?.id === activeChannel.id) {
+        if (prev.video === withVideo && !callMinimized) {
+          return null;
+        }
+        setCallMinimized(false);
+        return { ...prev, video: withVideo };
       }
-      return next;
+      setCallMinimized(false);
+      return {
+        channel: activeChannel,
+        video: withVideo,
+        roomLabel: isDm ? channelTitle : `#${channelTitle}`,
+        peerName: isDm ? channelTitle : undefined,
+        peerImage: isDm ? peerImage : undefined,
+      };
     });
   };
 
@@ -663,7 +641,23 @@ export default function MyChat() {
       </div>
 
       <main className="flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
-        {!activeChannel ? (
+        {activeCall && !callMinimized ? (
+          <LeafstyCallStage
+            channel={activeCall.channel}
+            currentUserId={currentUserId}
+            currentUserImage={(client?.user as any)?.image}
+            peerName={activeCall.peerName}
+            peerImage={activeCall.peerImage}
+            roomLabel={activeCall.roomLabel}
+            startWithVideo={activeCall.video}
+            minimized={false}
+            onToggleMinimize={() => setCallMinimized(true)}
+            onLeave={() => {
+              setActiveCall(null);
+              setCallMinimized(false);
+            }}
+          />
+        ) : !activeChannel ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0a1d17]">
             <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-4">
               L
@@ -727,7 +721,7 @@ export default function MyChat() {
                   onClick={() => startOrToggleCall(false)}
                   title="Voice Call"
                   className={`p-2 rounded-lg transition cursor-pointer ${
-                    activeCall && !activeCall.startWithVideo
+                    activeCall && !activeCall.video
                       ? "bg-emerald-600 text-white"
                       : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
                   }`}
@@ -739,7 +733,7 @@ export default function MyChat() {
                   onClick={() => startOrToggleCall(true)}
                   title="Video Call"
                   className={`p-2 rounded-lg transition cursor-pointer ${
-                    activeCall && activeCall.startWithVideo
+                    activeCall && activeCall.video
                       ? "bg-emerald-600 text-white"
                       : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
                   }`}
@@ -804,20 +798,6 @@ export default function MyChat() {
                 </div>
               </div>
             </header>
-
-            {activeCall && (
-              <LeafstyCallStage
-                channel={activeChannel}
-                currentUserId={currentUserId}
-                currentUserImage={(client?.user as any)?.image}
-                peerName={isDm ? channelTitle : undefined}
-                peerImage={peerImage}
-                roomLabel={channelTitle}
-                startWithVideo={activeCall.startWithVideo}
-                onLeave={() => setActiveCall(null)}
-              />
-            )}
-
             <div className="flex-1 flex min-h-0">
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
                 <Channel channel={activeChannel}>
@@ -904,9 +884,9 @@ export default function MyChat() {
                         <span className="font-semibold">
                           {(() => {
                             const names = Object.values(typingUsers);
-                            if (names.length === 1) return `${names} is typing...`;
-                            if (names.length === 2) return `${names} and ${names} are typing...`;
-                            return `${names} and ${names.length - 1} others are typing...`;
+                            if (names.length === 1) return `${names[0]} is typing...`;
+                            if (names.length === 2) return `${names[0]} and ${names[1]} are typing...`;
+                            return `${names[0]} and ${names.length - 1} others are typing...`;
                           })()}
                         </span>
                       </div>
@@ -998,6 +978,23 @@ export default function MyChat() {
         />
       </main>
 
+      {activeCall && callMinimized && (
+        <LeafstyCallStage
+          channel={activeCall.channel}
+          currentUserId={currentUserId}
+          currentUserImage={(client?.user as any)?.image}
+          peerName={activeCall.peerName}
+          peerImage={activeCall.peerImage}
+          roomLabel={activeCall.roomLabel}
+          startWithVideo={activeCall.video}
+          minimized={true}
+          onToggleMinimize={() => setCallMinimized(false)}
+          onLeave={() => {
+            setActiveCall(null);
+            setCallMinimized(false);
+          }}
+        />
+      )}
       {typeof document !== "undefined" &&
         createPortal(
           <>
@@ -1005,18 +1002,26 @@ export default function MyChat() {
             <IncomingCallBanner
               currentUserId={currentUserId}
               activeCallChannelId={
-                activeCall ? String(activeChannel?.id || "") : null
+                activeCall ? String(activeCall.channel?.id || "") : null
               }
               onAccept={async (alert: IncomingCallAlert) => {
+                let targetCh = activeChannel;
                 if (client && alert.channelId) {
-                  const targetCh = client.channel(
+                  targetCh = client.channel(
                     alert.channelType || "messaging",
                     alert.channelId
                   );
                   await targetCh.watch?.().catch(() => {});
                   discordCtx?.setActiveChannel?.(targetCh);
                 }
-                setActiveCall({ startWithVideo: alert.withVideo });
+                setCallMinimized(false);
+                setActiveCall({
+                  channel: targetCh,
+                  video: Boolean(alert.video),
+                  roomLabel: alert.channelName || alert.callerName || "Call",
+                  peerName: alert.callerName,
+                  peerImage: alert.callerImage,
+                });
               }}
             />
             {showCreateServerModal && (
@@ -1145,7 +1150,7 @@ export default function MyChat() {
                 >
                   View Profile Card
                 </button>
-                             {String(msgMenu.msg.user?.id) === currentUserId && (
+                {String(msgMenu.msg.user?.id) === currentUserId && (
                   <button
                     type="button"
                     onClick={async () => {
