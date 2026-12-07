@@ -129,7 +129,19 @@ export default function LeafstyCallStage({
 
   if (errorText) {
     return (
-      <section className="absolute inset-0 z-40 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">  
+      <section
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 40,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "12px",
+        }}
+        className="bg-[#07110d] text-white p-6"
+      >
         <p className="text-sm font-bold text-red-400">{errorText}</p>
         <button
           type="button"
@@ -144,8 +156,20 @@ export default function LeafstyCallStage({
 
   if (!videoClient || !call) {
     return (
-      <section className="absolute inset-0 z-40 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">
-   <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
+      <section
+        style={{
+          position: "absolute",
+          inset: 0,
+          zIndex: 40,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: "10px",
+        }}
+        className="bg-[#07110d] text-white p-6"
+      >
+        <div className="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
         <p className="text-xs font-bold text-emerald-300">
           Connecting encrypted call...
         </p>
