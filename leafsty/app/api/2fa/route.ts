@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { StreamClient } from "@stream-io/node-sdk";
+import nodemailer from "nodemailer";
 
 const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
 const apiSecret = process.env.STREAM_API_SECRET || "";
@@ -87,42 +88,42 @@ function generateEmailOtp(): string {
 }
 
 async function sendVerificationEmail(toEmail: string, code: string) {
-  const resendKey = process.env.RESEND_API_KEY || "";
+  const host = (process.env.SMTP_HOST || "https://gmail.com").trim();
+  const port = Number(process.env.SMTP_PORT || 465);
+  const user = (process.env.SMTP_USER || "").trim();
+  const pass = (process.env.SMTP_PASS || "").replace(/\s+/g, "").trim();
   const fromEmail =
-    process.env.LEAFSTY_FROM_EMAIL || "Leafsty Security <onboarding@resend.dev>";
+    process.env.LEAFSTY_FROM_EMAIL || `Leafsty Security <${user}>`;
 
-  if (!resendKey) {
-    console.warn(`[LEAFSTY 2FA EMAIL OTP -> ${toEmail}]: ${code}`);
-    return { sent: false, fallbackLogged: true };
+  if (!user || !pass) {
+    throw new Error(
+      "Missing SMTP_USER or SMTP_PASS in Vercel environment variables."
+    );
   }
 
-  const res = await fetch("https://resend.com", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${resendKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: fromEmail,
-      to: [toEmail],
-      subject: `Your Leafsty Verification Code: ${code}`,
-      html: `
-        <div style="font-family:system-ui,sans-serif;background:#071410;color:#ecfdf5;padding:24px;border-radius:16px;max-width:420px;">
-          <h2 style="margin:0 0 8px;color:#34d399;">Leafsty Two-Factor Verification</h2>
-          <p style="margin:0 0 16px;font-size:14px;color:#a7f3d0;">Enter this 6-digit code to verify your Leafsty account (expires in 10 minutes):</p>
-          <div style="font-size:28px;font-weight:900;letter-spacing:6px;background:#0d261e;border:1px solid #10b981;padding:12px 16px;border-radius:12px;text-align:center;color:#ffffff;">
-            ${code}
-          </div>
-          <p style="margin:16px 0 0;font-size:12px;color:#6ee7b7;">If you didn't request this code, someone may be trying to sign in to your account.</p>
-        </div>
-      `,
-    }),
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass },
   });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "Email send failed");
-    throw new Error(errText);
-  }
+  await transporter.sendMail({
+    from: fromEmail,
+    to: toEmail,
+    subject: `Your Leafsty Verification Code: ${code}`,
+    html: `
+      <div style="font-family:system-ui,sans-serif;background:#071410;color:#ecfdf5;padding:24px;border-radius:16px;max-width:420px;">
+        <h2 style="margin:0 0 8px;color:#34d399;">Leafsty Two-Factor Verification</h2>
+        <p style="margin:0 0 16px;font-size:14px;color:#a7f3d0;">Enter this 6-digit code to verify your Leafsty account (expires in 10 minutes):</p>
+        <div style="font-size:28px;font-weight:900;letter-spacing:6px;background:#0d261e;border:1px solid #10b981;padding:12px 16px;border-radius:12px;text-align:center;color:#ffffff;">
+          ${code}
+        </div>
+        <p style="margin:16px 0 0;font-size:12px;color:#6ee7b7;">If you didn't request this code, someone may be trying to sign in to your account.</p>
+      </div>
+    `,
+  });
+
   return { sent: true, fallbackLogged: false };
 }
 
