@@ -28,22 +28,20 @@ export async function POST(req: Request) {
     const chat = (serverClient as any).chat;
     const cleanSlug = rawCode.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
 
-    // Find all channels belonging to this server (matching serverId, server name, inviteCode, or slug prefix)
+    // Query all server channels (both "team" and "messaging", excluding DMs)
     const chRes = await chat
-      .queryChannels(
-        { type: "team" },
-        { created_at: -1 },
-        { limit: 100, state: true }
-      )
+      .queryChannels({}, { created_at: -1 }, { limit: 150, state: true })
       .catch(() => ({ channels: [] }));
 
-    const allTeamChannels: any[] = Array.isArray(chRes?.channels)
+    const allChannels: any[] = Array.isArray(chRes?.channels)
       ? chRes.channels
       : [];
 
-    const matchingChannels = allTeamChannels.filter((c: any) => {
+    const matchingChannels = allChannels.filter((c: any) => {
       const data = c?.channel || c?.data || {};
       const cid = String(data.id || c?.id || "").toLowerCase();
+      if (!cid || cid.startsWith("dm-") || cid.startsWith("gdm-")) return false;
+
       const srvName = String(data.server || data.serverId || "").trim();
       const srvSlug = srvName.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
       const invCode = String(data.inviteCode || "").trim();
@@ -69,7 +67,6 @@ export async function POST(req: Request) {
       firstData.server || firstData.serverId || rawCode;
     const serverIcon = firstData.serverImage || firstData.image || "";
 
-    // Collect unique members across all channels in this server
     const memberSet = new Set<string>();
     for (const c of matchingChannels) {
       const members = c?.members || [];
@@ -101,12 +98,12 @@ export async function POST(req: Request) {
         );
       }
 
-      // Add user to every channel in the server
       for (const c of matchingChannels) {
         const data = c?.channel || c?.data || {};
         const cid = String(data.id || c?.id || "");
+        const ctype = String(data.type || c?.type || "team");
         if (!cid) continue;
-        const ch = chat.channel("team", cid);
+        const ch = chat.channel(ctype, cid);
         await ch.addMembers([userId]).catch(() => {});
       }
 

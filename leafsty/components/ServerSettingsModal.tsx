@@ -77,15 +77,14 @@ export default function ServerSettingsModal({
       if (!client?.userID) return;
 
       try {
-        const [res, apiRes] = await Promise.all([
+        const [res, apiRes, usersRes] = await Promise.all([
           client
             .queryChannels(
               {
-                type: "messaging",
                 members: { $in: [client.userID] },
               },
               [{ field: "last_message_at", direction: -1 }],
-              { watch: false, state: true, limit: 50 }
+              { watch: false, state: true, limit: 60 }
             )
             .catch(() => []),
           fetch("/api/channel", {
@@ -99,7 +98,15 @@ export default function ServerSettingsModal({
           })
             .then((r) => r.json())
             .catch(() => ({ channels: [] })),
+          fetch("/api/users")
+            .then((r) => (r.ok ? r.json() : { users: [] }))
+            .catch(() => ({ users: [] })),
         ]);
+
+        const userDir = new Map<string, any>();
+        for (const u of usersRes?.users || []) {
+          if (u?.id) userDir.set(String(u.id).toLowerCase(), u);
+        }
 
         const streamList = Array.isArray(res) ? res : res?.channels || [];
         const apiList = Array.isArray(apiRes?.channels) ? apiRes.channels : [];
@@ -108,7 +115,7 @@ export default function ServerSettingsModal({
         for (const item of [...streamList, ...apiList]) {
           const ch = item.channel || item;
           const cid = String(ch?.id || item?.id || "");
-          if (!cid) continue;
+          if (!cid || cid.startsWith("dm-") || cid.startsWith("gdm-")) continue;
           const chSrv = `${
             ch?.data?.server ||
             ch?.data?.serverId ||
@@ -116,12 +123,15 @@ export default function ServerSettingsModal({
             item?.serverId ||
             ""
           }`.toLowerCase();
+          const slugKey = serverKey.toLowerCase().replace(/\s+/g, "-");
+          const slugName = `${server.name || ""}`
+            .toLowerCase()
+            .replace(/\s+/g, "-");
           const matches =
             chSrv === serverKey.toLowerCase() ||
             chSrv === `${server.name || ""}`.toLowerCase() ||
-            cid
-              .toLowerCase()
-              .includes(serverKey.toLowerCase().replace(/\s+/g, "-"));
+            (slugKey && cid.toLowerCase().startsWith(`${slugKey}-`)) ||
+            (slugName && cid.toLowerCase().startsWith(`${slugName}-`));
           if (matches && !byId.has(cid)) {
             byId.set(cid, item);
           }
@@ -133,13 +143,68 @@ export default function ServerSettingsModal({
         const memberMap = new Map<string, any>();
         for (const item of matched) {
           const ch = item.channel || item;
-          for (const m of Object.values(ch?.state?.members || {}) as any[]) {
-            const u = m?.user;
-            if (u?.id && !memberMap.has(`${u.id}`)) {
-              memberMap.set(`${u.id}`, u);
+          // 1. Collect from channel state.members or item.members
+          const rawMembers = Array.isArray(item.members)
+            ? item.members
+            : Object.values(ch?.state?.members || {});
+          for (const m of rawMembers as any[]) {
+            const uid = String(m?.user?.id || m?.user_id || "");
+            if (!uid) continue;
+            const dir = userDir.get(uid.toLowerCase()) || {};
+            const u = m?.user || { id: uid };
+            if (!memberMap.has(uid.toLowerCase())) {
+              memberMap.set(uid.toLowerCase(), {
+                ...dir,
+                ...u,
+                id: uid,
+                name:
+                  u.displayName ||
+                  u.name ||
+                  dir.displayName ||
+                  dir.name ||
+                  uid,
+                image: u.image || dir.image || "",
+              });
             }
           }
+
+          // 2. Also query Stream directly if queryMembers is available
+          if (typeof ch?.queryMembers === "function") {
+            try {
+              const qm = await ch.queryMembers({}, { created_at: -1 }, { limit: 100 });
+              for (const m of qm?.members || []) {
+                const uid = String(m?.user?.id || m?.user_id || "");
+                if (!uid || memberMap.has(uid.toLowerCase())) continue;
+                const dir = userDir.get(uid.toLowerCase()) || {};
+                const u = m?.user || { id: uid };
+                memberMap.set(uid.toLowerCase(), {
+                  ...dir,
+                  ...u,
+                  id: uid,
+                  name:
+                    u.displayName ||
+                    u.name ||
+                    dir.displayName ||
+                    dir.name ||
+                    uid,
+                  image: u.image || dir.image || "",
+                });
+              }
+            } catch {}
+          }
         }
+
+        // Fallback: for the official default server, include registered directory users if channel members haven't synced
+        if (memberMap.size === 0 && isDefaultServer) {
+          for (const [uid, u] of userDir.entries()) {
+            memberMap.set(uid, {
+              ...u,
+              id: u.id || uid,
+              name: u.displayName || u.name || uid,
+            });
+          }
+        }
+
         setMembers(Array.from(memberMap.values()));
       } catch {}
     };
