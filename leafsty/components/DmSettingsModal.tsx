@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   X,
   Users,
@@ -34,47 +34,12 @@ export default function DmSettingsModal({
   onLeaveOrCloseChannel,
 }: DmSettingsModalProps) {
   const [groupName, setGroupName] = useState("");
-  const [groupImage, setGroupImage] = useState("");
-const [savingImage, setSavingImage] = useState(false);
-const groupIconInputRef = React.useRef<HTMLInputElement | null>(null);
-
-const handleGroupIconFile = (file?: File) => {
-  if (!file || !file.type.startsWith("image/")) return;
-  if (file.type === "image/gif") {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") setGroupImage(reader.result);
-    };
-    reader.readAsDataURL(file);
-    return;
-  }
-  const img = new Image();
-  const url = URL.createObjectURL(file);
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 256;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const minSide = Math.min(img.width, img.height);
-    ctx.drawImage(
-      img,
-      (img.width - minSide) / 2,
-      (img.height - minSide) / 2,
-      minSide,
-      minSide,
-      0,
-      0,
-      256,
-      256
-    );
-    setGroupImage(canvas.toDataURL("image/webp", 0.85));
-  };
-  img.onerror = () => URL.revokeObjectURL(url);
-  img.src = url;
-};
   const [savingName, setSavingName] = useState(false);
+
+  const [groupImage, setGroupImage] = useState("");
+  const [savingImage, setSavingImage] = useState(false);
+  const groupIconInputRef = useRef<HTMLInputElement | null>(null);
+
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
 
@@ -90,6 +55,7 @@ const handleGroupIconFile = (file?: File) => {
   useEffect(() => {
     if (!isOpen || !channel) return;
     setGroupName(String(channel.data?.name || ""));
+    setGroupImage(String(channel.data?.image || ""));
     setAddUsername("");
     setErrorText(null);
     setSavedNotice(null);
@@ -111,33 +77,41 @@ const handleGroupIconFile = (file?: File) => {
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
-  const handleSaveGroupName = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = groupName.trim();
-    if (!trimmed || !isGroupDm) return;
-    setSavingName(true);
-    setErrorText(null);
-    try {
-      const res = await fetch("/api/channel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update",
-          channelType: channel.type || "messaging",
-          channelId: channel.id,
-          name: trimmed,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Could not update group name");
-      if (channel.data) channel.data.name = trimmed;
-      window.dispatchEvent(new Event("leafsty:channels-updated"));
-      flashNotice("Group name updated!");
-    } catch (err: any) {
-      setErrorText(err?.message || "Could not update group name");
-    } finally {
-      setSavingName(false);
+  const handleGroupIconFile = (file?: File) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    if (file.type === "image/gif") {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") setGroupImage(reader.result);
+      };
+      reader.readAsDataURL(file);
+      return;
     }
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const minSide = Math.min(img.width, img.height);
+      ctx.drawImage(
+        img,
+        (img.width - minSide) / 2,
+        (img.height - minSide) / 2,
+        minSide,
+        minSide,
+        0,
+        0,
+        256,
+        256
+      );
+      setGroupImage(canvas.toDataURL("image/webp", 0.85));
+    };
+    img.onerror = () => URL.revokeObjectURL(url);
+    img.src = url;
   };
 
   const handleSaveGroupImage = async (e: React.FormEvent) => {
@@ -166,6 +140,35 @@ const handleGroupIconFile = (file?: File) => {
       setErrorText(err?.message || "Could not update group icon");
     } finally {
       setSavingImage(false);
+    }
+  };
+
+  const handleSaveGroupName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = groupName.trim();
+    if (!trimmed || !isGroupDm) return;
+    setSavingName(true);
+    setErrorText(null);
+    try {
+      const res = await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          channelType: channel.type || "messaging",
+          channelId: channel.id,
+          name: trimmed,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Could not update group name");
+      if (channel.data) channel.data.name = trimmed;
+      window.dispatchEvent(new Event("leafsty:channels-updated"));
+      flashNotice("Group name updated!");
+    } catch (err: any) {
+      setErrorText(err?.message || "Could not update group name");
+    } finally {
+      setSavingName(false);
     }
   };
 
@@ -249,7 +252,8 @@ const handleGroupIconFile = (file?: File) => {
     window.dispatchEvent(new Event("leafsty:channels-updated"));
     onClose();
     onLeaveOrCloseChannel?.();
-  };  return (
+  };
+  return (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -260,8 +264,14 @@ const handleGroupIconFile = (file?: File) => {
       >
         <div className="px-6 py-4 border-b border-emerald-500/15 bg-[#061410] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center">
-              {isGroupDm ? (
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center overflow-hidden">
+              {isGroupDm && groupImage ? (
+                <img
+                  src={groupImage}
+                  alt="Group Icon"
+                  className="w-full h-full object-cover"
+                />
+              ) : isGroupDm ? (
                 <Users className="w-4 h-4" />
               ) : (
                 <ShieldCheck className="w-4 h-4" />
@@ -302,59 +312,82 @@ const handleGroupIconFile = (file?: File) => {
             </div>
           )}
 
-{isGroupDm && (
-  <form onSubmit={handleSaveGroupImage} className="space-y-2">
-    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80">
-      Group Icon / Avatar
-    </label>
-    <div className="flex items-center gap-3">
-      <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
-        {groupImage ? (
-          <img
-            src={groupImage}
-            alt="Group Icon"
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          <Users className="w-5 h-5" />
-        )}
-      </div>
-      <input
-        ref={groupIconInputRef}
-        type="file"
-        accept="image/*"
-        onChange={(e) => {
-          handleGroupIconFile(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-        className="hidden"
-      />
-      <input
-        type="text"
-        value={groupImage}
-        onChange={(e) => setGroupImage(e.target.value)}
-        placeholder="Image URL or click + to upload"
-        className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
-      />
-      <button
-        type="button"
-        onClick={() => groupIconInputRef.current?.click()}
-        title="Upload Image or GIF"
-        className="p-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 cursor-pointer shrink-0"
-      >
-        <Plus className="w-4 h-4" />
-      </button>
-      <button
-        type="submit"
-        disabled={savingImage}
-        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shrink-0"
-      >
-        {savingImage ? "..." : "Save"}
-      </button>
-    </div>
-  </form>
-)}
+          {isGroupDm && (
+            <form onSubmit={handleSaveGroupImage} className="space-y-2">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80">
+                Group Icon / Avatar
+              </label>
+              <div className="flex items-center gap-2.5">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
+                  {groupImage ? (
+                    <img
+                      src={groupImage}
+                      alt="Preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Users className="w-5 h-5" />
+                  )}
+                </div>
+                <input
+                  ref={groupIconInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    handleGroupIconFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                  className="hidden"
+                />
+                <input
+                  type="text"
+                  value={groupImage}
+                  onChange={(e) => setGroupImage(e.target.value)}
+                  placeholder="Image URL or click +"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => groupIconInputRef.current?.click()}
+                  title="Upload Image or GIF"
+                  className="p-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-emerald-200 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingImage}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shrink-0"
+                >
+                  {savingImage ? "..." : "Save"}
+                </button>
+              </div>
+            </form>
+          )}
 
+          {isGroupDm && (
+            <form onSubmit={handleSaveGroupName} className="space-y-2">
+              <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80">
+                Group Name
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                  placeholder="Enter group name..."
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="submit"
+                  disabled={savingName || !groupName.trim()}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  {savingName ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </form>
+          )}
           {isGroupDm && (
             <form onSubmit={handleAddMember} className="space-y-2">
               <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80">
