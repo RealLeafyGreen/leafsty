@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
 import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
+import DmSettingsModal from "./DmSettingsModal";
 import RejoinCallPrompt, {
   saveRejoinCallSession,
 } from "./RejoinCallPrompt";
@@ -29,6 +30,7 @@ import {
   Menu,
   Phone,
   Search,
+  Settings,
   Terminal,
   UserPlus,
   Users,
@@ -53,6 +55,7 @@ export default function MyChat() {
   const [showTerminal, setShowTerminal] = useState(false);
   const [localMessages, setLocalMessages] = useState<any[]>([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [showDmSettings, setShowDmSettings] = useState(false);
   const [hasMoreHistory, setHasMoreHistory] = useState(true);
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
   const [activeCall, setActiveCall] = useState<{
@@ -746,6 +749,16 @@ export default function MyChat() {
                 <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-[60px]">
                   {channelTitle}
                 </h2>
+                {isDm && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDmSettings(true)}
+                    title={isGroupDm ? "Group DM Settings" : "DM Settings"}
+                    className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                )}
                 {isGroupDm && (
                   <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-200 shrink-0">
                     {membersList.length} Members
@@ -1171,6 +1184,14 @@ export default function MyChat() {
               profile={client?.user}
               onClose={() => setShowSettings(false)}
               onSave={handleSaveProfile}
+            />
+                        <DmSettingsModal
+              isOpen={showDmSettings}
+              channel={activeChannel}
+              isGroupDm={isGroupDm}
+              currentUserId={currentUserId}
+              onClose={() => setShowDmSettings(false)}
+              onLeaveOrCloseChannel={() => discordCtx?.setActiveChannel?.(null)}
             />
 
             <LeafstyNewsModal
