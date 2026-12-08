@@ -55,8 +55,19 @@ export async function POST(req: NextRequest) {
       if (Object.keys(setFields).length === 0) {
         return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
       }
-      const ch = (serverClient as any).chat.channel(channelType, channelId);
-      await ch.updatePartial({ set: setFields });
+
+      const chat = (serverClient as any).chat;
+      if (typeof chat?.updateChannelPartial === "function") {
+        await chat.updateChannelPartial({
+          type: channelType,
+          id: channelId,
+          set: setFields,
+        });
+      } else {
+        const ch = chat.channel(channelType, channelId);
+        await ch.update({ data: setFields });
+      }
+
       return NextResponse.json({ ok: true, updated: setFields });
     }
 
