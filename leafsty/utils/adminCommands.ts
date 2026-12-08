@@ -1,11 +1,18 @@
-import { ADMIN_USER_IDS } from "@/lib/admins";
+import {
+  ADMIN_USER_IDS,
+  isLeafstyAdmin as checkModOrAdmin,
+  registerRuntimeMods,
+} from "@/lib/admins";
 
 export function isLeafstyAdmin(
   userId: string,
   userRole?: string,
-  extraNames: string[] = []
+  extraNames: string[] = [],
+  userObj?: any
 ): boolean {
   if (userRole === "admin" || userRole === "owner") return true;
+  if (checkModOrAdmin(userId, userObj)) return true;
+
   const candidates = [userId, ...extraNames]
     .map((v) => String(v || "").trim().toLowerCase())
     .filter(Boolean);
@@ -20,6 +27,20 @@ export function isLeafstyAdmin(
 }
 
 export const ADMIN_SLASH_COMMANDS = [
+  {
+    cmd: "/mod",
+    usage: "/mod username",
+    desc: "Admin: Promote a user to Leafsty Moderator live",
+    template: "/mod ",
+    adminOnly: true,
+  },
+  {
+    cmd: "/unmod",
+    usage: "/unmod username",
+    desc: "Admin: Remove Leafsty Moderator permissions from a user",
+    template: "/unmod ",
+    adminOnly: true,
+  },
   {
     cmd: "/clear",
     usage: "/clear [count]",
@@ -41,7 +62,7 @@ export const ADMIN_SLASH_COMMANDS = [
     template: "/kick ",
     adminOnly: true,
   },
-   {
+  {
     cmd: "/ban",
     usage: "/ban username [10m|2h|7d] [reason]",
     desc: "Ban a user from Leafsty (optional duration + reason)",
@@ -64,7 +85,7 @@ export async function executeAdminCommand(params: {
   currentUserId: string;
   sendAnnouncement: (text: string) => Promise<void>;
 }): Promise<{ handled: boolean; error?: string }> {
-  const { rawText, channel, client, currentUserId } = params;
+  const { rawText, channel, client, currentUserId, sendAnnouncement } = params;
   const trimmed = rawText.trim();
   const [cmdRaw, ...restParts] = trimmed.split(/\s+/);
   const cmd = cmdRaw.toLowerCase();
@@ -75,11 +96,58 @@ export async function executeAdminCommand(params: {
 
   const userRole = String((client?.user as any)?.role || "");
   const userName = String((client?.user as any)?.name || "");
-  if (!isLeafstyAdmin(currentUserId, userRole, [userName])) {
+  if (!isLeafstyAdmin(currentUserId, userRole, [userName], client?.user)) {
     return {
       handled: true,
-      error: `Permission denied for "${currentUserId}": ${cmd} is restricted to Leafsty admins.`,
+      error: `Permission denied for "${currentUserId}": ${cmd} is restricted to Leafsty admins/mods.`,
     };
+  }
+
+  // Handle /mod and /unmod directly via /api/moderation
+  if (cmd === "/mod" || cmd === "/unmod") {
+    const targetUser = argText.split(/\s+/)[0]?.replace(/^@+/, "").toLowerCase();
+    if (!targetUser) {
+      return {
+        handled: true,
+        error: `Usage: ${cmd} @username`,
+      };
+    }
+
+    try {
+      const res = await fetch("/api/moderation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: cmd === "/mod" ? "mod" : "unmod",
+          userId: currentUserId,
+          targetUserId: targetUser,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { handled: true, error: data?.error || `Failed to run ${cmd}` };
+      }
+
+      // Refresh runtime mod list
+      const listRes = await fetch("/api/moderation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "list-mods" }),
+      }).catch(() => null);
+      const listData = await listRes?.json().catch(() => ({}));
+      if (Array.isArray(listData?.mods)) {
+        registerRuntimeMods(listData.mods);
+      }
+
+      await sendAnnouncement(
+        cmd === "/mod"
+          ? `🛡️ **@${targetUser}** has been promoted to **Leafsty Moderator**!`
+          : `🛡️ **@${targetUser}** is no longer a Leafsty Moderator.`
+      );
+      return { handled: true };
+    } catch (err: any) {
+      return { handled: true, error: err?.message || `Failed to run ${cmd}` };
+    }
   }
 
   try {

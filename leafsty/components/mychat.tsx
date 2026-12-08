@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
 import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
+import { registerRuntimeMods } from "../lib/admins";
 import DmSettingsModal from "./DmSettingsModal";
 import RejoinCallPrompt, {
   saveRejoinCallSession,
@@ -128,6 +129,22 @@ export default function MyChat() {
     window.addEventListener("storage", syncTheme);
     return () => window.removeEventListener("storage", syncTheme);
   }, []);
+
+  useEffect(() => {
+    if (!currentUserId) return;
+    fetch("/api/moderation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "list-mods" }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.mods)) {
+          registerRuntimeMods(data.mods);
+        }
+      })
+      .catch(() => {});
+  }, [currentUserId]);  
 
   useEffect(() => {
     const closeMenus = () => setMsgMenu(null);
