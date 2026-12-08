@@ -5,6 +5,9 @@ import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
 import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
+import RejoinCallPrompt, {
+  saveRejoinCallSession,
+} from "./RejoinCallPrompt";
 import ServerList from "./ServerList";
 import CustomChannelList from "./CustomChannelList";
 import LeafstyDialogHost from "./LeafstyDialog";
@@ -654,6 +657,18 @@ export default function MyChat() {
     });
   };
 
+  useEffect(() => {
+    if (!activeCall?.channel?.id) return;
+    saveRejoinCallSession({
+      channelId: String(activeCall.channel.id),
+      channelType: String(activeCall.channel.type || "messaging"),
+      roomLabel: activeCall.roomLabel,
+      video: Boolean(activeCall.video),
+      peerName: activeCall.peerName,
+      peerImage: activeCall.peerImage,
+    });
+  }, [activeCall]);  
+
   return (
     <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
       {mobileSidebarOpen && (
@@ -1165,6 +1180,26 @@ export default function MyChat() {
             />
 
             <LeafstyDialogHost />
+            <RejoinCallPrompt
+  hasActiveCall={Boolean(activeCall)}
+  onRejoin={async (session) => {
+    if (!client || !session.channelId) return;
+    const targetCh = client.channel(
+      session.channelType || "messaging",
+      session.channelId
+    );
+    await targetCh.watch?.({ state: true }).catch(() => {});
+    discordCtx?.setActiveChannel?.(targetCh);
+    setCallMinimized(false);
+    setActiveCall({
+      channel: targetCh,
+      video: session.video,
+      roomLabel: session.roomLabel,
+      peerName: session.peerName,
+      peerImage: session.peerImage,
+    });
+  }}
+/>
 
             {msgMenu && (
               <div
