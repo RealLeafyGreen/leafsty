@@ -2,6 +2,10 @@
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
-    "@capacitor/core": "^8.6.3"
+    "@capacitor/core": "^8.6.3",
+    "nodemailer": "^10.6.4"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }
