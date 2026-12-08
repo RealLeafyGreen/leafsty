@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { upload } from "@vercel/blob/client";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../../../types/DiscordContext";
 import { ReplyTarget } from "../CustomMessage/CustomMessage";
@@ -28,6 +29,7 @@ import {
   Trash2,
   Gamepad2,
   Slash,
+  BarChart3,
 } from "lucide-react";
 
 interface EmojiEntry {
@@ -163,9 +165,10 @@ const CATALOG_CACHE_KEY = "leafsty_full_twemoji_catalog_v3";
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024)
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
-
 function compressImageUnder65KB(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -206,9 +209,10 @@ export interface CustomMessageComposerProps {
   replyTarget?: ReplyTarget | null;
   onCancelReply?: () => void;
 }
+
 function optimizeLargeImage(file: File): Promise<File> {
   return new Promise((resolve) => {
-    const MAX_DIRECT_IMAGE = 500 * 1024 * 1024; // Keep images up to 15 MB completely untouched at 100% original resolution!
+    const MAX_DIRECT_IMAGE = 500 * 1024 * 1024;
     if (
       !file.type.startsWith("image/") ||
       file.size <= MAX_DIRECT_IMAGE ||
@@ -270,6 +274,9 @@ export default function CustomMessageComposer({
   const [sendError, setSendError] = useState<string | null>(null);
   const [showGifPicker, setShowGifPicker] = useState(false);
   const [showGames, setShowGames] = useState(false);
+  const [showPollModal, setShowPollModal] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [emojiSearch, setEmojiSearch] = useState("");
   const [emojiTab, setEmojiTab] = useState<
@@ -290,6 +297,7 @@ export default function CustomMessageComposer({
   ]);
   const [pendingFiles, setPendingFiles] = useState<PendingAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [slashIndex, setSlashIndex] = useState(0);
@@ -306,9 +314,8 @@ export default function CustomMessageComposer({
   const recordStartRef = useRef<number>(0);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
-    const sendingRef = useRef(false);
+  const sendingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(RECENT_KEY) || "null");
@@ -356,7 +363,17 @@ export default function CustomMessageComposer({
     const incoming = Array.from(files);
     if (incoming.length === 0) return;
 
-    const mapped: PendingAttachment[] = incoming.slice(0, 6).map((file) => {
+    const MAX_FILE_BYTES = 1024 * 1024 * 1024; // 1 GB
+    const validFiles = incoming.filter((f) => {
+      if (f.size > MAX_FILE_BYTES) {
+        setSendError(`"${f.name}" exceeds the 1 GB maximum file size.`);
+        return false;
+      }
+      return true;
+    });
+    if (validFiles.length === 0) return;
+
+    const mapped: PendingAttachment[] = validFiles.slice(0, 6).map((file) => {
       const isImage = file.type.startsWith("image/");
       return {
         id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -381,7 +398,7 @@ export default function CustomMessageComposer({
     });
   };
 
-   const uploadSingleAttachment = async (item: PendingAttachment) => {
+  const uploadSingleAttachment = async (item: PendingAttachment) => {
     const currentUserId = String(
       client?.userID || (client?.user as any)?.id || ""
     );
@@ -422,6 +439,25 @@ export default function CustomMessageComposer({
       };
     };
 
+    // 0A. Direct browser-to-Vercel-Blob multipart upload (supports up to 1 GB)
+    try {
+      const blob = await upload(fileToUpload.name, fileToUpload, {
+        access: "public",
+        handleUploadUrl: "/api/upload",
+        multipart: true,
+        onUploadProgress: ({ percentage }) => {
+          setUploadProgress(Math.round(percentage));
+        },
+      });
+      if (blob?.url) {
+        return buildAttachment(blob.url);
+      }
+    } catch (blobErr) {
+      console.warn("Vercel Blob upload unavailable, falling back:", blobErr);
+    } finally {
+      setUploadProgress(null);
+    }
+
     const liveChannel =
       typeof channel?.sendImage === "function" ||
       typeof channel?.sendFile === "function"
@@ -432,7 +468,7 @@ export default function CustomMessageComposer({
 
     const uploadInChunks = async () => {
       if (typeof liveChannel?.sendFile !== "function") return null;
-      const SLICE_SIZE = 18 * 1024 * 1024; // 18 MB slices (fits safely inside Stream's 20 MB limit)
+      const SLICE_SIZE = 18 * 1024 * 1024;
       const partUrls: string[] = [];
       const totalParts = Math.ceil(item.size / SLICE_SIZE);
       const ext = item.name.includes(".")
@@ -462,7 +498,7 @@ export default function CustomMessageComposer({
       }
 
       if (!partUrls[0]) {
-        throw new Error("Stream did not return a valid URL for video chunks.");
+        throw new Error("Stream did not return a valid URL for chunks.");
       }
 
       const encodedChunks = encodeURIComponent(JSON.stringify(partUrls));
@@ -477,13 +513,11 @@ export default function CustomMessageComposer({
       };
     };
 
-    // 0. If file > 18 MB, split into 18 MB slices on Stream CDN (100% original quality)
     if (item.size > 18 * 1024 * 1024) {
       const chunked = await uploadInChunks();
       if (chunked) return chunked;
     }
 
-    // 1. Standard direct browser-to-Stream CDN upload (< 18 MB)
     try {
       if (item.isImage && typeof liveChannel?.sendImage === "function") {
         const res = await liveChannel.sendImage(fileToUpload);
@@ -494,7 +528,6 @@ export default function CustomMessageComposer({
       }
     } catch {}
 
-    // 2. Server-side /api/upload fallback (for files under Vercel's 4 MB cap)
     if (
       resolvedChannelId &&
       currentUserId &&
@@ -513,13 +546,12 @@ export default function CustomMessageComposer({
           body: fd,
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data?.url) {
-          return buildAttachment(data.url);
+        if (res.ok && (data?.url || data?.file)) {
+          return buildAttachment(data.url || data.file);
         }
       } catch {}
     }
 
-    // 3. Final inline fallback for images
     if (item.isImage) {
       const compactUrl = await compressImageUnder65KB(fileToUpload);
       return {
@@ -536,131 +568,130 @@ export default function CustomMessageComposer({
       `Could not upload "${item.name}" (${formatFileSize(item.size)}).`
     );
   };
-
   const sendPayload = async (rawText: string, attachments: any[] = []) => {
-  const trimmed = rawText.trim();
-  if ((!trimmed && attachments.length === 0) || !channel) return;
-  if (sendingRef.current) return;
-  sendingRef.current = true;
+    const trimmed = rawText.trim();
+    if ((!trimmed && attachments.length === 0) || !channel) return;
+    if (sendingRef.current) return;
+    sendingRef.current = true;
 
-  try {
-    const currentUserId = String(
-      client?.userID || (client?.user as any)?.id || ""
-    );
+    try {
+      const currentUserId = String(
+        client?.userID || (client?.user as any)?.id || ""
+      );
 
-    const tempId = `temp-${Date.now()}`;
-    const optimisticMsg = {
-      id: tempId,
-      text: trimmed,
-      attachments,
-      type: "regular",
-      cid: channel.cid || `${channel.type || "messaging"}:${channel.id}`,
-      user: {
-        id: currentUserId,
-        name: (client?.user as any)?.name || currentUserId,
-        image: (client?.user as any)?.image,
-      },
-      created_at: new Date().toISOString(),
-    };
+      const tempId = `temp-${Date.now()}`;
+      const optimisticMsg = {
+        id: tempId,
+        text: trimmed,
+        attachments,
+        type: "regular",
+        cid: channel.cid || `${channel.type || "messaging"}:${channel.id}`,
+        user: {
+          id: currentUserId,
+          name: (client?.user as any)?.name || currentUserId,
+          image: (client?.user as any)?.image,
+        },
+        created_at: new Date().toISOString(),
+      };
 
-    window.dispatchEvent(
-      new CustomEvent("leafsty:message-sent", { detail: optimisticMsg })
-    );
+      window.dispatchEvent(
+        new CustomEvent("leafsty:message-sent", { detail: optimisticMsg })
+      );
 
-    window.dispatchEvent(
-      new CustomEvent("leafsty:lan-send", { detail: optimisticMsg })
-    );
-    setText("");
-    setMentionQuery(null);
-    setSendError(null);
-    channel.stopTyping?.().catch(() => {});
-    const savedReplyId = replyTarget?.id;
-    onCancelReply?.();
-    inputRef.current?.focus();
+      window.dispatchEvent(
+        new CustomEvent("leafsty:lan-send", { detail: optimisticMsg })
+      );
+      setText("");
+      setMentionQuery(null);
+      setSendError(null);
+      channel.stopTyping?.().catch(() => {});
+      const savedReplyId = replyTarget?.id;
+      onCancelReply?.();
+      inputRef.current?.focus();
 
       if (typeof navigator !== "undefined" && !navigator.onLine) {
-      enqueueOfflineMessage({
-        channelType: channel.type || "messaging",
-        channelId: String(channel.id),
-        userId: currentUserId,
-        text: trimmed,
-        attachments,
-        parent_id: savedReplyId || undefined,
+        enqueueOfflineMessage({
+          channelType: channel.type || "messaging",
+          channelId: String(channel.id),
+          userId: currentUserId,
+          text: trimmed,
+          attachments,
+          parent_id: savedReplyId || undefined,
+        });
+        return;
+      }
+
+      const res = await fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channelType: channel.type || "messaging",
+          channelId: channel.id,
+          userId: currentUserId,
+          text: trimmed,
+          attachments,
+          parent_id: savedReplyId || undefined,
+        }),
       });
-      return;
-    }
 
-    const res = await fetch("/api/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        channelType: channel.type || "messaging",
-        channelId: channel.id,
-        userId: currentUserId,
-        text: trimmed,
-        attachments,
-        parent_id: savedReplyId || undefined,
-      }),
-    });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errStr = String(data?.error || `Send failed (${res.status})`);
+        if (data?.banned || errStr.toLowerCase().includes("banned")) {
+          window.dispatchEvent(
+            new CustomEvent("leafsty:banned", {
+              detail: {
+                reason: data?.reason || "Violation of Leafsty community rules",
+                expiresAt: data?.expiresAt || null,
+              },
+            })
+          );
+          return;
+        }
+        throw new Error(errStr);
+      }
 
-   const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-      const errStr = String(data?.error || `Send failed (${res.status})`);
-      if (data?.banned || errStr.toLowerCase().includes("banned")) {
+      if (data?.message) {
+        window.dispatchEvent(
+          new CustomEvent("leafsty:message-sent", {
+            detail: { ...data.message, _replaceId: tempId },
+          })
+        );
+      }
+    } catch (err: any) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        const currentUserId = String(
+          client?.userID || (client?.user as any)?.id || ""
+        );
+        enqueueOfflineMessage({
+          channelType: channel.type || "messaging",
+          channelId: String(channel.id),
+          userId: currentUserId,
+          text: trimmed,
+          attachments,
+        });
+        return;
+      }
+      const rawErr = String(err?.message || "Could not send message");
+      if (rawErr.toLowerCase().includes("banned")) {
         window.dispatchEvent(
           new CustomEvent("leafsty:banned", {
             detail: {
-              reason: data?.reason || "Violation of Leafsty community rules",
-              expiresAt: data?.expiresAt || null,
+              reason: "Violation of Leafsty community rules",
+              expiresAt: null,
             },
           })
         );
         return;
       }
-      throw new Error(errStr);
+      const cleanErr = rawErr
+        .replace(/stream error(\s*code\s*\d+:)?/gi, "")
+        .trim();
+      setSendError(cleanErr || "Could not send message");
+    } finally {
+      sendingRef.current = false;
     }
-
-    if (data?.message) {
-      window.dispatchEvent(
-        new CustomEvent("leafsty:message-sent", {
-          detail: { ...data.message, _replaceId: tempId },
-        })
-      );
-    }
-  } catch (err: any) {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      const currentUserId = String(
-        client?.userID || (client?.user as any)?.id || ""
-      );
-      enqueueOfflineMessage({
-        channelType: channel.type || "messaging",
-        channelId: String(channel.id),
-        userId: currentUserId,
-        text: trimmed,
-        attachments,
-      });
-      return;
-    }
-    const rawErr = String(err?.message || "Could not send message");
-    if (rawErr.toLowerCase().includes("banned")) {
-      window.dispatchEvent(
-        new CustomEvent("leafsty:banned", {
-          detail: {
-            reason: "Violation of Leafsty community rules",
-            expiresAt: null,
-          },
-        })
-      );
-      return;
-    }
-    const cleanErr = rawErr
-      .replace(/stream error(\s*code\s*\d+:)?/gi, "")
-      .trim();
-    setSendError(cleanErr || "Could not send message");
-  } finally {
-    sendingRef.current = false;
-  }
-};
+  };
 
   const cleanupAudioMonitor = () => {
     if (recordTimerRef.current) clearInterval(recordTimerRef.current);
@@ -676,18 +707,19 @@ export default function CustomMessageComposer({
     setSendError(null);
     setShowEmojiPicker(false);
     setShowGifPicker(false);
+    setShowPollModal(false);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-  ? "audio/webm;codecs=opus"
-  : MediaRecorder.isTypeSupported("audio/webm")
-  ? "audio/webm"
-  : "";
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : "";
 
-const recorder = mimeType
-  ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 24000 })
-  : new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 24000 })
+        : new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
 
       audioChunksRef.current = [];
       sampledWaveRef.current = [];
@@ -752,7 +784,6 @@ const recorder = mimeType
     setIsRecording(false);
     setRecordSeconds(0);
   };
-
   const stopAndSendRecording = () => {
     const rec = mediaRecorderRef.current;
     if (!rec) return;
@@ -796,13 +827,6 @@ const recorder = mimeType
           type: blob.type || "audio/webm",
         });
 
-        const liveChannel =
-          typeof channel?.sendFile === "function"
-            ? channel
-            : client && channel?.id
-            ? client.channel(channel.type || "messaging", channel.id)
-            : null;
-
         const currentUserId = String(
           client?.userID || (client?.user as any)?.id || ""
         );
@@ -812,7 +836,6 @@ const recorder = mimeType
 
         let assetUrl = "";
 
-        // 1. Upload via server-side /api/upload first
         if (resolvedChannelId && currentUserId) {
           try {
             const fd = new FormData();
@@ -827,13 +850,12 @@ const recorder = mimeType
               body: fd,
             });
             const upData = await upRes.json().catch(() => ({}));
-            if (upRes.ok && upData?.url) {
-              assetUrl = upData.url;
+            if (upRes.ok && (upData?.url || upData?.file)) {
+              assetUrl = upData.url || upData.file;
             }
           } catch {}
         }
 
-        // 2. Fallback to browser channel.sendFile
         if (!assetUrl) {
           const liveChannel =
             typeof channel?.sendFile === "function"
@@ -849,22 +871,6 @@ const recorder = mimeType
             }
           } catch {}
         }
-
-        // 3. Final inline fallback for short clips
-        if (!assetUrl && blob.size <= 65_000) {
-          assetUrl = await new Promise<string>((resolve) => {
-            const r = new FileReader();
-            r.onload = () => resolve(String(r.result || ""));
-            r.readAsDataURL(blob);
-          });
-        }
-
-        try {
-          if (typeof liveChannel?.sendFile === "function") {
-            const res = await liveChannel.sendFile(file);
-            if (res?.file) assetUrl = res.file;
-          }
-        } catch {}
 
         if (!assetUrl && blob.size <= 65_000) {
           assetUrl = await new Promise<string>((resolve) => {
@@ -900,6 +906,7 @@ const recorder = mimeType
       rec.stop();
     }
   };
+
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isUploading) return;
@@ -928,27 +935,28 @@ const recorder = mimeType
 
     const trimmed = text.trim();
     if (trimmed.startsWith("/")) {
-  const currentUserId = String(
-    client?.userID || (client?.user as any)?.id || ""
-  );
-  const adminResult = await executeAdminCommand({
-    rawText: trimmed,
-    channel,
-    client,
-    currentUserId,
-    sendAnnouncement: async (msg) => {
-      await sendPayload(msg);
-    },
-  });
-  if (adminResult.handled) {
-    if (adminResult.error) {
-      setSendError(adminResult.error);
-    } else {
-      setText("");
+      const currentUserId = String(
+        client?.userID || (client?.user as any)?.id || ""
+      );
+      const adminResult = await executeAdminCommand({
+        rawText: trimmed,
+        channel,
+        client,
+        currentUserId,
+        sendAnnouncement: async (msg) => {
+          await sendPayload(msg);
+        },
+      });
+      if (adminResult.handled) {
+        if (adminResult.error) {
+          setSendError(adminResult.error);
+        } else {
+          setText("");
+        }
+        return;
+      }
     }
-    return;
-  }
-}
+
     if (trimmed.toLowerCase().startsWith("/poll")) {
       const rawPoll = trimmed.slice(5).trim();
       const parts = rawPoll
@@ -1085,7 +1093,7 @@ const recorder = mimeType
       .slice(0, 7);
   }, [mentionQuery, channel?.state?.members]);
 
-   const [showSlashMenu, setShowSlashMenu] = useState(false);
+  const [showSlashMenu, setShowSlashMenu] = useState(false);
 
   const canAdmin = useMemo(() => {
     const currentUserId = String(
@@ -1119,162 +1127,254 @@ const recorder = mimeType
     return allCommands.filter((c) => c.cmd.startsWith(cmdToken));
   }, [text, canAdmin, showSlashMenu]);
 
-
-
   const handleSelectMention = (tag: string) => {
     setText((prev) => prev.replace(/(^|\s)@[a-zA-Z0-9_.-]*$/, `$1${tag} `));
     setMentionQuery(null);
     setMentionIndex(0);
     inputRef.current?.focus();
-  };
-
-  const activePreview = hoveredEmoji || displayedEmojis.at(0) || null;
-  const channelLabel =
+    };
+    const activePreview = hoveredEmoji || displayedEmojis.at(0) || null;
+    const channelLabel =
     (channel?.data as any)?.name || channel?.id || "encrypted chat";
-  return (
-    <div className="relative shrink-0 bg-[#081914] border-t border-emerald-500/15 px-4 py-3 text-emerald-50">
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        onChange={(e) => {
-          if (e.target.files) addFiles(e.target.files);
-          e.target.value = "";
-        }}
-        className="hidden"
-      />
-
-      {showGifPicker && (
-        <div className="absolute bottom-full left-4 mb-2 z-40">
-          <KlipyGifPicker
-            onSelectGif={handleSelectGif}
-            onClose={() => setShowGifPicker(false)}
-          />
-        </div>
-      )}
-
-         {showGames && (
-     <div className="absolute bottom-full right-4 mb-2 z-40">
-       <LeafstyGamesModal
-         onClose={() => setShowGames(false)}
-         onShareResult={async (summaryText) => {
-           await sendPayload(summaryText);
-         }}
-       />
-     </div>
-   )}
-
-
-      {showEmojiPicker && (
-        <div className="absolute bottom-full right-14 mb-2 z-40 w-80 sm:w-96 rounded-2xl bg-[#081914] border border-emerald-500/25 shadow-2xl overflow-hidden">
-          <div className="p-2.5 bg-[#061410] border-b border-emerald-500/15 space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-emerald-400/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={emojiSearch}
-                  onChange={(e) => setEmojiSearch(e.target.value)}
-                  placeholder={
-                    activePreview
-                      ? `:${activePreview.shortcode}:`
-                      : `Search ${fullCatalog.length.toLocaleString()} emojis...`
-                  }
-                  autoFocus
-                  className="w-full pl-8 pr-6 py-1 rounded-lg bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
-                />
-                {emojiSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setEmojiSearch("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-emerald-300/60 hover:text-emerald-100"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
+    return (
+      <div className="relative shrink-0 bg-[#081914] border-t border-emerald-500/15 px-4 py-3 text-emerald-50">
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          onChange={(e) => {
+            if (e.target.files) addFiles(e.target.files);
+            e.target.value = "";
+          }}
+          className="hidden"
+        />
+  
+        {showGifPicker && (
+          <div className="absolute bottom-full left-4 mb-2 z-40">
+            <KlipyGifPicker
+              onSelectGif={handleSelectGif}
+              onClose={() => setShowGifPicker(false)}
+            />
+          </div>
+        )}
+  
+        {showPollModal && (
+          <div className="absolute bottom-full right-4 mb-2 z-40 w-80 sm:w-96 rounded-2xl bg-[#081914] border border-emerald-500/30 p-4 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-white">
+                <BarChart3 className="w-4 h-4 text-emerald-400" />
+                <span>Create Live Poll</span>
               </div>
-
-              <div className="flex items-center gap-1 bg-[#0d261e] px-1.5 py-1 rounded-lg border border-emerald-500/20">
-                {SKIN_TONES.map((st, idx) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setSkinIdx(idx)}
-                    title={st.label}
-                    style={{ backgroundColor: st.swatch }}
-                    className={`w-3 h-3 rounded-full transition cursor-pointer ${
-                      skinIdx === idx
-                        ? "ring-2 ring-white scale-110"
-                        : "opacity-75 hover:opacity-100"
-                    }`}
-                  />
-                ))}
-              </div>
-
               <button
                 type="button"
-                onClick={() => setShowEmojiPicker(false)}
-                className="p-1 rounded-lg text-emerald-300/60 hover:text-emerald-50 cursor-pointer"
+                onClick={() => setShowPollModal(false)}
+                className="p-1 rounded-lg text-emerald-300/70 hover:text-white cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-
-            {!emojiSearch.trim() && (
-              <div className="flex flex-wrap items-center gap-1">
-                {(
-                  [
-                    "Recent",
-                    "Smileys",
-                    "Hands",
-                    "Nature",
-                    "Food",
-                    "Objects",
-                    "Symbols",
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setEmojiTab(tab)}
-                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer ${
-                      emojiTab === tab
-                        ? "bg-emerald-600 text-white"
-                        : "text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15"
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
-            )}
+  
+            <input
+              type="text"
+              value={pollQuestion}
+              onChange={(e) => setPollQuestion(e.target.value)}
+              placeholder="Ask a question..."
+              autoFocus
+              className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+            />
+  
+            <div className="space-y-1.5 max-h-44 overflow-y-auto">
+              {pollOptions.map((opt, idx) => (
+                <div key={idx} className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={opt}
+                    onChange={(e) => {
+                      const copy = [...pollOptions];
+                      copy[idx] = e.target.value;
+                      setPollOptions(copy);
+                    }}
+                    placeholder={`Option ${idx + 1}`}
+                    className="flex-1 px-3 py-1.5 rounded-xl bg-[#0d261e] border border-emerald-500/20 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                  {pollOptions.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="p-1.5 rounded-lg text-emerald-300/60 hover:text-red-300 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+  
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {pollOptions.length < 6 ? (
+                <button
+                  type="button"
+                  onClick={() => setPollOptions((prev) => [...prev, ""])}
+                  className="px-2.5 py-1.5 rounded-xl bg-[#0d261e] hover:bg-emerald-500/15 border border-emerald-500/25 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                >
+                  + Add Option
+                </button>
+              ) : (
+                <span />
+              )}
+  
+              <button
+                type="button"
+                disabled={
+                  !pollQuestion.trim() ||
+                  pollOptions.filter((o) => o.trim()).length < 2
+                }
+                onClick={async () => {
+                  const q = pollQuestion.trim();
+                  const opts = pollOptions.map((o) => o.trim()).filter(Boolean);
+                  if (!q || opts.length < 2) return;
+                  setShowPollModal(false);
+                  setPollQuestion("");
+                  setPollOptions(["", ""]);
+                  await sendPayload(`📊 ${q}`, [
+                    {
+                      type: "leafsty_poll",
+                      question: q,
+                      options: opts,
+                    },
+                  ]);
+                }}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Post Poll
+              </button>
+            </div>
           </div>
-
-          <div className="p-2.5 h-52 overflow-y-auto grid grid-cols-7 gap-1 content-start">
-            {displayedEmojis.length === 0 ? (
-              <div className="col-span-7 py-8 text-center text-xs text-emerald-300/60">
-                No matching emojis found.
-              </div>
-            ) : (
-              displayedEmojis.map((item, idx) => {
-                const ch = applyTone(item);
-                return (
-                  <button
-                    key={`${item.shortcode}-${idx}`}
-                    type="button"
-                    onMouseEnter={() => setHoveredEmoji(item)}
-                    onFocus={() => setHoveredEmoji(item)}
-                    onClick={() => handleInsertEmoji(ch)}
-                    className="text-xl p-1 rounded-lg hover:bg-emerald-500/20 hover:scale-110 transition cursor-pointer flex items-center justify-center"
-                  >
-                    {ch}
-                  </button>
-                );
-              })
-            )}
+        )}
+  
+        {showGames && (
+          <div className="absolute bottom-full right-4 mb-2 z-40">
+            <LeafstyGamesModal
+              onClose={() => setShowGames(false)}
+              onShareResult={async (summaryText) => {
+                await sendPayload(summaryText);
+              }}
+            />
           </div>
-
-          <div className="px-3 py-2 bg-[#04120e] border-t border-emerald-500/15 flex items-center justify-between gap-2.5 min-h-[40px]">
+        )}
+  
+        {showEmojiPicker && (
+          <div className="absolute bottom-full right-14 mb-2 z-40 w-80 sm:w-96 rounded-2xl bg-[#081914] border border-emerald-500/25 shadow-2xl overflow-hidden">
+            <div className="p-2.5 bg-[#061410] border-b border-emerald-500/15 space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-emerald-400/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={emojiSearch}
+                    onChange={(e) => setEmojiSearch(e.target.value)}
+                    placeholder={
+                      activePreview
+                        ? `:${activePreview.shortcode}:`
+                        : `Search ${fullCatalog.length.toLocaleString()} emojis...`
+                    }
+                    autoFocus
+                    className="w-full pl-8 pr-6 py-1 rounded-lg bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
+                  />
+                  {emojiSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setEmojiSearch("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-emerald-300/60 hover:text-emerald-100"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+  
+                <div className="flex items-center gap-1 bg-[#0d261e] px-1.5 py-1 rounded-lg border border-emerald-500/20">
+                  {SKIN_TONES.map((st, idx) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setSkinIdx(idx)}
+                      title={st.label}
+                      style={{ backgroundColor: st.swatch }}
+                      className={`w-3 h-3 rounded-full transition cursor-pointer ${
+                        skinIdx === idx
+                          ? "ring-2 ring-white scale-110"
+                          : "opacity-75 hover:opacity-100"
+                      }`}
+                    />
+                  ))}
+                </div>
+  
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiPicker(false)}
+                  className="p-1 rounded-lg text-emerald-300/60 hover:text-emerald-50 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+  
+              {!emojiSearch.trim() && (
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      "Recent",
+                      "Smileys",
+                      "Hands",
+                      "Nature",
+                      "Food",
+                      "Objects",
+                      "Symbols",
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setEmojiTab(tab)}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                        emojiTab === tab
+                          ? "bg-emerald-600 text-white"
+                          : "text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15"
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+  
+            <div className="p-2.5 h-52 overflow-y-auto grid grid-cols-7 gap-1 content-start">
+              {displayedEmojis.length === 0 ? (
+                <div className="col-span-7 py-8 text-center text-xs text-emerald-300/60">
+                  No matching emojis found.
+                </div>
+              ) : (
+                displayedEmojis.map((item, idx) => {
+                  const ch = applyTone(item);
+                  return (
+                    <button
+                      key={`${item.shortcode}-${idx}`}
+                      type="button"
+                      onMouseEnter={() => setHoveredEmoji(item)}
+                      onFocus={() => setHoveredEmoji(item)}
+                      onClick={() => handleInsertEmoji(ch)}
+                      className="text-xl p-1 rounded-lg hover:bg-emerald-500/20 hover:scale-110 transition cursor-pointer flex items-center justify-center"
+                    >
+                      {ch}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+  
+            <div className="px-3 py-2 bg-[#04120e] border-t border-emerald-500/15 flex items-center justify-between gap-2.5 min-h-[40px]">
             {activePreview ? (
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-2xl leading-none">
@@ -1300,88 +1400,85 @@ const recorder = mimeType
           </div>
         </div>
       )}
+      {slashMatches.length > 0 && (
+        <div className="mb-2 rounded-2xl bg-[#061410] border border-emerald-500/30 shadow-2xl overflow-hidden">
+          <div className="px-3 py-1.5 bg-[#04120e] border-b border-emerald-500/15 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/80">
+            <span>Leafsty Slash Commands</span>
+            <span>Tab to autocomplete</span>
+          </div>
+          <div className="p-1.5 space-y-1">
+            {slashMatches.map((item, idx) => {
+              const tokens = item.usage.split(/\s+/).slice(1);
+              return (
+                <button
+                  key={item.cmd}
+                  type="button"
+                  onMouseEnter={() => setSlashIndex(idx)}
+                  onClick={() => {
+                    setText(item.template);
+                    inputRef.current?.focus();
+                  }}
+                  className={`w-full flex flex-col gap-1 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer ${
+                    idx === slashIndex
+                      ? "bg-emerald-500/25 text-white"
+                      : "text-emerald-100/85 hover:bg-emerald-500/15"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono font-extrabold text-emerald-300">
+                      {item.cmd}
+                    </span>
+                    {tokens.map((tok, tIdx) => (
+                      <span
+                        key={tIdx}
+                        className="px-1.5 py-0.5 rounded-md bg-[#0d261e] border border-emerald-400/35 font-mono text-[10px] font-bold text-emerald-200"
+                      >
+                        {tok.replace(/[\[\]]/g, "")}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="text-[11px] text-emerald-200/75">
+                    {item.desc}
+                  </div>
+                </button>
+              );
+            })}
 
-         {slashMatches.length > 0 && (
-     <div className="mb-2 rounded-2xl bg-[#061410] border border-emerald-500/30 shadow-2xl overflow-hidden">
-       <div className="px-3 py-1.5 bg-[#04120e] border-b border-emerald-500/15 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/80">
-         <span>Leafsty Slash Commands</span>
-         <span>Tab to autocomplete</span>
-       </div>
-       <div className="p-1.5 space-y-1">
-         {slashMatches.map((item, idx) => {
-           const tokens = item.usage.split(/\s+/).slice(1);
-           return (
-             <button
-               key={item.cmd}
-               type="button"
-               onMouseEnter={() => setSlashIndex(idx)}
-               onClick={() => {
-                 setText(item.template);
-                 inputRef.current?.focus();
-               }}
-               className={`w-full flex flex-col gap-1 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer ${
-                 idx === slashIndex
-                   ? "bg-emerald-500/25 text-white"
-                   : "text-emerald-100/85 hover:bg-emerald-500/15"
-               }`}
-             >
-               <div className="flex flex-wrap items-center gap-1.5">
-                 <span className="font-mono font-extrabold text-emerald-300">
-                   {item.cmd}
-                 </span>
-                 {tokens.map((tok, tIdx) => (
-                   <span
-                     key={tIdx}
-                     className="px-1.5 py-0.5 rounded-md bg-[#0d261e] border border-emerald-400/35 font-mono text-[10px] font-bold text-emerald-200"
-                   >
-                     {tok.replace(/[\[\]]/g, "")}
-                   </span>
-                 ))}
-               </div>
-               <div className="text-[11px] text-emerald-200/75">
-                 {item.desc}
-               </div>
-             </button>
-           );
-         })}
-
-         {/* Quick member pills when typing /ban or /kick */}
-         {(/^\/(ban|kick|unban)\s+/i.test(text.trimStart())) && (
-           <div className="pt-1.5 mt-1 border-t border-emerald-500/15 px-2 pb-1 flex flex-wrap items-center gap-1.5">
-             <span className="text-[10px] font-bold uppercase text-emerald-400/75">
-               Select user:
-             </span>
-             {Object.values(channel?.state?.members || {})
-               .map((m: any) => m?.user)
-               .filter(
-                 (u: any) =>
-                   u?.id &&
-                   String(u.id) !==
-                     String(client?.userID || (client?.user as any)?.id || "")
-               )
-               .slice(0, 6)
-               .map((u: any) => {
-                 const cmdPrefix = text.trimStart().split(/\s+/)[0];
-                 return (
-                   <button
-                     key={u.id}
-                     type="button"
-                     onClick={() => {
-                       setText(`${cmdPrefix} ${u.id} `);
-                       inputRef.current?.focus();
-                     }}
-                     className="px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/30 text-[11px] font-bold text-emerald-100 cursor-pointer"
-                   >
-                     @{u.name || u.id}
-                   </button>
-                 );
-               })}
-           </div>
-         )}
-       </div>
-     </div>
-   )}
-
+            {/^\/(ban|kick|unban)\s+/i.test(text.trimStart()) && (
+              <div className="pt-1.5 mt-1 border-t border-emerald-500/15 px-2 pb-1 flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase text-emerald-400/75">
+                  Select user:
+                </span>
+                {Object.values(channel?.state?.members || {})
+                  .map((m: any) => m?.user)
+                  .filter(
+                    (u: any) =>
+                      u?.id &&
+                      String(u.id) !==
+                        String(client?.userID || (client?.user as any)?.id || "")
+                  )
+                  .slice(0, 6)
+                  .map((u: any) => {
+                    const cmdPrefix = text.trimStart().split(/\s+/)[0];
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => {
+                          setText(`${cmdPrefix} ${u.id} `);
+                          inputRef.current?.focus();
+                        }}
+                        className="px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/30 text-[11px] font-bold text-emerald-100 cursor-pointer"
+                      >
+                        @{u.name || u.id}
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {mentionQuery !== null && mentionCandidates.length > 0 && (
         <div className="mb-2 rounded-2xl bg-[#061410] border border-emerald-500/30 shadow-2xl overflow-hidden">
@@ -1421,6 +1518,22 @@ const recorder = mimeType
           </div>
         </div>
       )}
+
+      {isUploading && uploadProgress !== null && (
+        <div className="mb-2 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-bold text-emerald-200">
+            <span>Uploading file...</span>
+            <span>{uploadProgress}%</span>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-[#0d261e] overflow-hidden">
+            <div
+              style={{ width: `${uploadProgress}%` }}
+              className="h-full bg-emerald-500 transition-all duration-150"
+            />
+          </div>
+        </div>
+      )}
+
       {pendingFiles.length > 0 && (
         <div className="mb-2.5 flex flex-wrap gap-2 p-2 rounded-xl bg-[#061410] border border-emerald-500/20">
           {pendingFiles.map((item) => (
@@ -1499,8 +1612,7 @@ const recorder = mimeType
           )}
         </div>
       )}
-
-         {isRecording ? (
+      {isRecording ? (
         <div className="flex items-center gap-3 px-3.5 py-2 rounded-xl bg-[#0d261e] border border-red-400/50">
           <button
             type="button"
@@ -1543,7 +1655,7 @@ const recorder = mimeType
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            title="Attach Files or Images"
+            title="Attach Files or Images (Up to 1 GB)"
             className="p-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-emerald-300 hover:text-emerald-50 hover:border-emerald-400/50 transition cursor-pointer shrink-0 flex items-center justify-center"
           >
             <Paperclip className="w-4 h-4" />
@@ -1623,8 +1735,8 @@ const recorder = mimeType
                   channel?.stopTyping?.().catch(() => {});
                 }
               }}
-              placeholder={`Message ${channelLabel} or type /poll...`}
-              className="w-full pl-3.5 pr-40 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
+              placeholder={`Message ${channelLabel} or create a poll...`}
+              className="w-full pl-3.5 pr-48 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
             />
 
             <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -1633,7 +1745,27 @@ const recorder = mimeType
                 onClick={() => {
                   setShowEmojiPicker(false);
                   setShowGifPicker(false);
+                  setShowGames(false);
                   setShowSlashMenu(false);
+                  setShowPollModal((v) => !v);
+                }}
+                title="Create Live Poll"
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                  showPollModal
+                    ? "bg-emerald-500/25 text-emerald-100"
+                    : "text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15"
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEmojiPicker(false);
+                  setShowGifPicker(false);
+                  setShowSlashMenu(false);
+                  setShowPollModal(false);
                   setShowGames((v) => !v);
                 }}
                 title="Leafsty Arcade Games"
@@ -1646,13 +1778,14 @@ const recorder = mimeType
                 <Gamepad2 className="w-4 h-4" />
               </button>
 
-                            {canAdmin && (
+              {canAdmin && (
                 <button
                   type="button"
                   onClick={() => {
                     setShowEmojiPicker(false);
                     setShowGifPicker(false);
                     setShowGames(false);
+                    setShowPollModal(false);
                     setShowSlashMenu((v) => !v);
                     setSlashIndex(0);
                     inputRef.current?.focus();
@@ -1668,13 +1801,13 @@ const recorder = mimeType
                 </button>
               )}
 
-
               <button
                 type="button"
                 onClick={() => {
                   setShowEmojiPicker(false);
                   setShowGames(false);
                   setShowSlashMenu(false);
+                  setShowPollModal(false);
                   setShowGifPicker((v) => !v);
                 }}
                 title="GIFs & Favorites"
@@ -1693,6 +1826,7 @@ const recorder = mimeType
                   setShowGifPicker(false);
                   setShowGames(false);
                   setShowSlashMenu(false);
+                  setShowPollModal(false);
                   setShowEmojiPicker((v) => !v);
                 }}
                 title="Emojis"
