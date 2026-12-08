@@ -27,6 +27,7 @@ import {
   Phone,
   Search,
   Terminal,
+  UserPlus,
   Users,
   Video,
   X,
@@ -400,6 +401,7 @@ export default function MyChat() {
     activeChannel?.on?.("typing.stop", handleTypingStop);
     const clientSub = client?.on?.(handleClientEvent);
     window.addEventListener("leafsty:message-sent", handleSent);
+
     const handleLocalDeleted = (e: any) => {
       const delId = e?.detail?.id;
       if (delId) {
@@ -421,11 +423,11 @@ export default function MyChat() {
       activeChannel?.off?.("typing.stop", handleTypingStop);
       clientSub?.unsubscribe?.();
       window.removeEventListener("leafsty:message-sent", handleSent);
+      window.removeEventListener("leafsty:message-deleted", handleLocalDeleted);
       window.removeEventListener("focus", markActiveRead);
       document.removeEventListener("visibilitychange", markActiveRead);
     };
   }, [activeChannel?.cid, activeChannel?.id, client, currentUserId]);
-
   const lastSwitchedChannelRef = useRef<string>("");
 
   useEffect(() => {
@@ -450,6 +452,7 @@ export default function MyChat() {
       return () => clearTimeout(t);
     }
   }, [localMessages.length, activeChannel?.cid, activeChannel?.id]);
+
   const handleOpenDmWithUser = async (target: ContextTargetUser) => {
     if (!client || !target?.id || target.id === currentUserId) return;
     const sorted = [currentUserId, target.id].sort();
@@ -515,8 +518,20 @@ export default function MyChat() {
     }
   };
 
+  const isGroupDm = useMemo(() => {
+    if (!activeChannel) return false;
+    const chId = String(activeChannel.id || "");
+    return (
+      chId.startsWith("gdm-") ||
+      Boolean(activeChannel.data?.isGroupDm) ||
+      (chId.startsWith("dm-") &&
+        Object.keys(activeChannel.state?.members || {}).length > 2)
+    );
+  }, [activeChannel]);
+
   const isDm = useMemo(() => {
     if (!activeChannel) return false;
+    if (isGroupDm) return true;
     const chId = String(activeChannel.id || "");
     if (chId.startsWith("dm-") || activeChannel.type === "dm") return true;
     if (
@@ -531,8 +546,7 @@ export default function MyChat() {
     }
     const membersCount = Object.keys(activeChannel.state?.members || {}).length;
     return !activeChannel.data?.name && membersCount <= 2;
-  }, [activeChannel, activeServer]);
-
+  }, [activeChannel, activeServer, isGroupDm]);
   const { channelTitle, peerImage } = useMemo(() => {
     if (!activeChannel) return { channelTitle: "", peerImage: undefined };
     const membersObj = activeChannel.state?.members || {};
@@ -562,17 +576,26 @@ export default function MyChat() {
       serverChannelLabel = cleaned || "general";
     }
 
-    const title = isDm
+    const title = isGroupDm
+      ? activeChannel.data?.name ||
+        Object.values(membersObj)
+          .filter((m: any) => String(m?.user?.id || m?.user_id) !== currentUserId)
+          .map((m: any) => m?.user?.displayName || m?.user?.name || m?.user_id)
+          .filter(Boolean)
+          .join(", ") ||
+        "Group DM"
+      : isDm
       ? otherName ||
         activeChannel.data?.name ||
         activeChannel.id ||
         "Direct Message"
       : serverChannelLabel;
+
     return {
       channelTitle: title,
-      peerImage: isDm ? other?.user?.image : undefined,
+      peerImage: isDm && !isGroupDm ? other?.user?.image : undefined,
     };
-  }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm]);
+  }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm, isGroupDm]);
 
   const [serverMembers, setServerMembers] = useState<any[]>([]);
 
@@ -601,6 +624,7 @@ export default function MyChat() {
     if (!activeChannel.state?.members) return [];
     return Object.values(activeChannel.state.members);
   }, [activeChannel, isDm, serverMembers, localMessages.length]);
+
   const visibleMessages = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return localMessages;
@@ -624,8 +648,8 @@ export default function MyChat() {
         channel: activeChannel,
         video: withVideo,
         roomLabel: isDm ? channelTitle : `#${channelTitle}`,
-        peerName: isDm ? channelTitle : undefined,
-        peerImage: isDm ? peerImage : undefined,
+        peerName: isDm && !isGroupDm ? channelTitle : undefined,
+        peerImage: isDm && !isGroupDm ? peerImage : undefined,
       };
     });
   };
@@ -677,7 +701,7 @@ export default function MyChat() {
           </div>
         ) : (
           <>
-                    <header className="h-14 px-3 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-2 shrink-0 overflow-hidden">
+            <header className="h-14 px-3 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-2 shrink-0 overflow-hidden">
               <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button
                   type="button"
@@ -687,7 +711,11 @@ export default function MyChat() {
                 >
                   <Menu className="w-5 h-5" />
                 </button>
-                {isDm ? (
+                {isGroupDm ? (
+                  <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                ) : isDm ? (
                   peerImage ? (
                     <img
                       src={peerImage}
@@ -703,6 +731,11 @@ export default function MyChat() {
                 <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-[60px]">
                   {channelTitle}
                 </h2>
+                {isGroupDm && (
+                  <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-200 shrink-0">
+                    {membersList.length} Members
+                  </span>
+                )}
                 <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
                   <Lock className="w-2.5 h-2.5" />
                   <span>E2EE</span>
@@ -711,8 +744,31 @@ export default function MyChat() {
                   <InstallAppButton />
                 </div>
               </div>
+
               <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        <button
+                {isGroupDm && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const raw = window.prompt(
+                        "Enter username to add to this Group DM:"
+                      );
+                      const clean = String(raw || "")
+                        .trim()
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_-]/g, "");
+                      if (!clean || !activeChannel) return;
+                      await activeChannel.addMembers?.([clean]).catch(() => {});
+                      window.dispatchEvent(new Event("leafsty:channels-updated"));
+                    }}
+                    title="Add Person to Group DM"
+                    className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                  </button>
+                )}
+
+                <button
                   type="button"
                   onClick={() => startOrToggleCall(false)}
                   title="Voice Call"
@@ -794,7 +850,6 @@ export default function MyChat() {
                 </div>
               </div>
             </header>
-
             <div className="flex-1 flex min-h-0">
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
                 <Channel channel={activeChannel}>
@@ -802,21 +857,27 @@ export default function MyChat() {
                     <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-2">
                       <div className="pb-4 mb-4 border-b border-emerald-500/15">
                         <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center mb-3">
-                          {isDm ? (
+                          {isGroupDm ? (
+                            <Users className="w-6 h-6" />
+                          ) : isDm ? (
                             <AtSign className="w-6 h-6" />
                           ) : (
                             <Hash className="w-6 h-6" />
                           )}
                         </div>
                         <h3 className="text-lg font-extrabold text-emerald-50">
-                          {isDm
+                          {isGroupDm
+                            ? `Welcome to ${channelTitle}`
+                            : isDm
                             ? `Welcome to your DM with ${channelTitle}`
                             : `Welcome to #${channelTitle}!`}
                         </h3>
                         <p className="text-xs text-emerald-300/70 mt-1 flex items-center gap-1.5">
                           <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                           <span>
-                            {isDm
+                            {isGroupDm
+                              ? `This is the start of your end-to-end encrypted group conversation.`
+                              : isDm
                               ? `This is the start of your end-to-end encrypted conversation with ${channelTitle}.`
                               : `This is the start of the #${channelTitle} encrypted channel.`}
                           </span>
@@ -838,7 +899,7 @@ export default function MyChat() {
                         </div>
                       )}
 
-{visibleMessages.map((msg: any) => (
+                      {visibleMessages.map((msg: any) => (
                         <div
                           key={msg.id}
                           onContextMenuCapture={(e) => {
@@ -896,7 +957,6 @@ export default function MyChat() {
                   </div>
                 </Channel>
               </div>
-
               {showMembers && (
                 <aside className="w-60 h-full border-l border-emerald-500/15 bg-[#081914] p-3 overflow-y-auto shrink-0 hidden lg:block">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/70 mb-3 px-1">
@@ -968,32 +1028,31 @@ export default function MyChat() {
           </>
         )}
 
-<LeafstyTerminal
-       isOpen={showTerminal}
-       onClose={() => setShowTerminal(false)}
-       currentUserId={currentUserId}
-       activeChannelId={activeChannel?.id}
-     />
+        <LeafstyTerminal
+          isOpen={showTerminal}
+          onClose={() => setShowTerminal(false)}
+          currentUserId={currentUserId}
+          activeChannelId={activeChannel?.id}
+        />
 
-     {activeCall && (
-       <LeafstyCallStage
-         channel={activeCall.channel}
-         currentUserId={currentUserId}
-         currentUserImage={(client?.user as any)?.image}
-         peerName={activeCall.peerName}
-         peerImage={activeCall.peerImage}
-         roomLabel={activeCall.roomLabel}
-         startWithVideo={activeCall.video}
-         minimized={callMinimized}
-         onToggleMinimize={() => setCallMinimized((v) => !v)}
-         onLeave={() => {
-           setActiveCall(null);
-           setCallMinimized(false);
-         }}
-       />
-     )}
-   </main>
-
+        {activeCall && (
+          <LeafstyCallStage
+            channel={activeCall.channel}
+            currentUserId={currentUserId}
+            currentUserImage={(client?.user as any)?.image}
+            peerName={activeCall.peerName}
+            peerImage={activeCall.peerImage}
+            roomLabel={activeCall.roomLabel}
+            startWithVideo={activeCall.video}
+            minimized={callMinimized}
+            onToggleMinimize={() => setCallMinimized((v) => !v)}
+            onLeave={() => {
+              setActiveCall(null);
+              setCallMinimized(false);
+            }}
+          />
+        )}
+      </main>
       {typeof document !== "undefined" &&
         createPortal(
           <>
@@ -1105,7 +1164,7 @@ export default function MyChat() {
               currentUserId={currentUserId}
             />
 
-<LeafstyDialogHost />
+            <LeafstyDialogHost />
 
             {msgMenu && (
               <div

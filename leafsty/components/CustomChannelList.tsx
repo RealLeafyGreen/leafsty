@@ -49,6 +49,8 @@ export default function CustomChannelList() {
 
   const [showNewDm, setShowNewDm] = useState(false);
   const [dmTarget, setDmTarget] = useState("");
+  const [selectedDmUsers, setSelectedDmUsers] = useState<string[]>([]);
+  const [groupDmName, setGroupDmName] = useState("");
   const [creatingDm, setCreatingDm] = useState(false);
   const [dmError, setDmError] = useState<string | null>(null);
   const [knownUsers, setKnownUsers] = useState<any[]>([]);
@@ -105,7 +107,6 @@ export default function CustomChannelList() {
       window.removeEventListener("beforeunload", markOfflineOnClose);
     };
   }, [currentUserId]);
-
   useEffect(() => {
     const hasToken = Boolean((client as any)?.tokenManager?.token);
     if (!client || !currentUserId || !hasToken) return;
@@ -129,7 +130,7 @@ export default function CustomChannelList() {
           })
             .then((r) => r.json())
             .catch(() => ({ channels: [] })),
-            (client as any)
+          (client as any)
             .queryChannels({
               filter_conditions: {
                 members: { $in: [currentUserId] },
@@ -140,7 +141,7 @@ export default function CustomChannelList() {
               presence: true,
               limit: 40,
             })
-            .catch(() => ({ channels: [] })),   
+            .catch(() => ({ channels: [] })),
           fetch("/api/users")
             .then((r) => (r.ok ? r.json() : { users: [] }))
             .catch(() => ({ users: [] })),
@@ -215,7 +216,6 @@ export default function CustomChannelList() {
               }
             }
           }
-
           for (const [uid, entry] of Object.entries(mergedMembers)) {
             const dirUser = userDir.get(uid.toLowerCase()) || {};
             const existingUser = (entry as any)?.user || {};
@@ -266,7 +266,7 @@ export default function CustomChannelList() {
           ch.state.members = mergedMembers;
         };
 
-               const seenIds = new Set<string>();
+        const seenIds = new Set<string>();
         const hydrated: any[] = [];
 
         const fetchedChannels = Array.isArray(streamChannels)
@@ -275,36 +275,36 @@ export default function CustomChannelList() {
           ? streamChannels.channels
           : [];
 
-          for (const item of fetchedChannels) {
-            const ch = item?.channel
-              ? client.channel(item.channel.type || "messaging", item.channel.id)
-              : item;
-            if (item?.channel && ch) {
-              ch.data = { ...ch.data, ...item.channel };
-            }
-            if (ch?.id && !seenIds.has(ch.id)) {
-              seenIds.add(ch.id);
-              hydrateChannelMembers(ch, item?.members);
-              hydrated.push(ch);
-            }
+        for (const item of fetchedChannels) {
+          const ch = item?.channel
+            ? client.channel(item.channel.type || "messaging", item.channel.id)
+            : item;
+          if (item?.channel && ch) {
+            ch.data = { ...ch.data, ...item.channel };
           }
-  
-          for (const item of rawList) {
-            const cid = String(item.id || item.channel?.id || "");
-            if (!cid || seenIds.has(cid)) continue;
-            seenIds.add(cid);
-  
-            const ctype =
-              item.type ||
-              item.channel?.type ||
-              (item.serverId ? "team" : "messaging");
-            const ch = client.channel(ctype, cid);
-            if (item.channel) {
-              ch.data = { ...ch.data, ...item.channel };
-            }
-            hydrateChannelMembers(ch, item.members);
+          if (ch?.id && !seenIds.has(ch.id)) {
+            seenIds.add(ch.id);
+            hydrateChannelMembers(ch, item?.members);
             hydrated.push(ch);
           }
+        }
+
+        for (const item of rawList) {
+          const cid = String(item.id || item.channel?.id || "");
+          if (!cid || seenIds.has(cid)) continue;
+          seenIds.add(cid);
+
+          const ctype =
+            item.type ||
+            item.channel?.type ||
+            (item.serverId ? "team" : "messaging");
+          const ch = client.channel(ctype, cid);
+          if (item.channel) {
+            ch.data = { ...ch.data, ...item.channel };
+          }
+          hydrateChannelMembers(ch, item.members);
+          hydrated.push(ch);
+        }
 
         if (!cancelled) {
           setChannels(hydrated);
@@ -316,8 +316,7 @@ export default function CustomChannelList() {
       }
     };
 
-    loadChannels(false);
-
+    loadChannels(false); 
     const scheduleSilentRefresh = () => {
       if (refreshTimer) clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => {
@@ -371,6 +370,7 @@ export default function CustomChannelList() {
       window.removeEventListener("leafsty:channels-updated", handleManualRefresh);
     };
   }, [client, currentUserId, activeServer?.id, activeServer?.name]);
+
   const handleCreateServerChannel = async () => {
     const srvName = String(activeServer?.name || activeServer?.id || "").trim();
     if (!srvName || !client) return;
@@ -391,7 +391,7 @@ export default function CustomChannelList() {
       members: [currentUserId],
     } as any);
     await newCh.watch({ state: true });
-   
+
     await fetch("/api/channel", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -406,7 +406,7 @@ export default function CustomChannelList() {
         userId: currentUserId,
         members: [currentUserId],
       }),
-    }).catch(() => {});   
+    }).catch(() => {});
 
     setChannels((prev) => [newCh, ...prev]);
     setActiveChannel?.(newCh);
@@ -440,16 +440,17 @@ export default function CustomChannelList() {
         }),
       }).catch(() => {});
     } catch {}
-  
+
     if (activeChannel?.id === ch.id) {
       setActiveChannel?.(null);
     }
     setChannels((prev) => prev.filter((c) => c.id !== ch.id));
     window.dispatchEvent(new Event("leafsty:channels-updated"));
-  };  
-
+  };
   const openNewDmModal = async () => {
     setDmTarget("");
+    setSelectedDmUsers([]);
+    setGroupDmName("");
     setDmError(null);
     setShowNewDm(true);
     try {
@@ -458,23 +459,37 @@ export default function CustomChannelList() {
         const data = await res.json().catch(() => ({}));
         const list = Array.isArray(data?.users) ? data.users : [];
         setKnownUsers(
-          list.filter((u: any) => String(u.id) !== currentUserId)
+          list.filter(
+            (u: any) => String(u.id).toLowerCase() !== currentUserId.toLowerCase()
+          )
         );
       }
     } catch {}
   };
 
+  const toggleDmUserSelection = (uid: string) => {
+    const clean = uid.trim().toLowerCase();
+    if (!clean || clean === currentUserId.toLowerCase()) return;
+    setSelectedDmUsers((prev) =>
+      prev.includes(clean) ? prev.filter((id) => id !== clean) : [...prev, clean]
+    );
+  };
+
   const handleCreateDm = async (targetUsername?: string) => {
-    const raw = (targetUsername ?? dmTarget)
+    const me = currentUserId.toLowerCase();
+    const typedClean = (targetUsername ?? dmTarget)
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "");
-    if (!raw || !client) {
-      setDmError("Enter a valid username.");
-      return;
+
+    const combinedSet = new Set<string>(selectedDmUsers);
+    if (typedClean && typedClean !== me) {
+      combinedSet.add(typedClean);
     }
-    if (raw === currentUserId.toLowerCase()) {
-      setDmError("You cannot start a DM with yourself.");
+
+    const targets = Array.from(combinedSet);
+    if (targets.length === 0 || !client) {
+      setDmError("Select at least one person or enter a valid username.");
       return;
     }
 
@@ -482,36 +497,92 @@ export default function CustomChannelList() {
       setCreatingDm(true);
       setDmError(null);
 
-      const me = currentUserId.toLowerCase();
-      const sortedIds = [me, raw].sort();
-      const dmId = `dm-${sortedIds.join("-")}`;
+      // 1-on-1 DM
+      if (targets.length === 1) {
+        const raw = targets[0];
+        const sortedIds = [me, raw].sort();
+        const dmId = `dm-${sortedIds.join("-")}`;
 
-      const dmRes = await fetch("/api/dm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          currentUserId: me,
-          targetUserId: raw,
-        }),
-      });
-      const dmData = await dmRes.json().catch(() => ({}));
-      if (!dmRes.ok) {
-        throw new Error(dmData?.error || "Could not create DM channel");
+        const dmRes = await fetch("/api/dm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            currentUserId: me,
+            targetUserId: raw,
+          }),
+        });
+        const dmData = await dmRes.json().catch(() => ({}));
+        if (!dmRes.ok) {
+          throw new Error(dmData?.error || "Could not create DM channel");
+        }
+
+        const liveChannel = client.channel("messaging", dmId, {
+          members: sortedIds,
+          invite_status: "pending",
+          invited_by: me,
+        } as any);
+
+        if (client.userID && (client as any)?.wsConnection?.isHealthy !== false) {
+          try {
+            await liveChannel.watch({ state: true, presence: true });
+          } catch (watchErr) {
+            console.warn("DM created on server, client watch deferred:", watchErr);
+          }
+        }
+
+        await fetch("/api/channel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "create",
+            type: "messaging",
+            channelType: "messaging",
+            id: dmId,
+            channelId: dmId,
+            userId: me,
+            targetUserId: raw,
+            members: sortedIds,
+          }),
+        }).catch(() => {});
+
+        const nextAccepted = { ...acceptedIds, [dmId]: true };
+        setAcceptedIds(nextAccepted);
+        localStorage.setItem("leafsty_accepted_dms", JSON.stringify(nextAccepted));
+
+        setShowNewDm(false);
+        setDmTarget("");
+        setSelectedDmUsers([]);
+        setChannels((prev) =>
+          prev.some((c) => c.id === dmId) ? prev : [liveChannel, ...prev]
+        );
+        setActiveChannel?.(liveChannel);
+        window.dispatchEvent(new Event("leafsty:channels-updated"));
+        return;
       }
 
-      const liveChannel = client.channel("messaging", dmId, {
-        members: sortedIds,
-        invite_status: "pending",
-        invited_by: me,
+      // Group DM (2+ selected peers -> 3+ total members)
+      const allMembers = Array.from(new Set([me, ...targets]));
+      const gdmId = `gdm-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 6)}`;
+
+      const memberNames = targets.map((uid) => {
+        const found = knownUsers.find(
+          (u: any) => String(u.id).toLowerCase() === uid
+        );
+        return found?.displayName || found?.name || uid;
+      });
+      const resolvedGroupName =
+        groupDmName.trim() || memberNames.slice(0, 4).join(", ");
+
+      const liveGroup = client.channel("messaging", gdmId, {
+        name: resolvedGroupName,
+        isGroupDm: true,
+        members: allMembers,
+        created_by_id: me,
       } as any);
 
-      if (client.userID && (client as any)?.wsConnection?.isHealthy !== false) {
-        try {
-          await liveChannel.watch({ state: true, presence: true });
-        } catch (watchErr) {
-          console.warn("DM created on server, client watch deferred:", watchErr);
-        }
-      }
+      await liveGroup.watch({ state: true, presence: true });
 
       await fetch("/api/channel", {
         method: "POST",
@@ -520,32 +591,32 @@ export default function CustomChannelList() {
           action: "create",
           type: "messaging",
           channelType: "messaging",
-          id: dmId,
-          channelId: dmId,
+          id: gdmId,
+          channelId: gdmId,
+          name: resolvedGroupName,
+          isGroupDm: true,
           userId: me,
-          targetUserId: raw,
-          members: sortedIds,
+          members: allMembers,
         }),
       }).catch(() => {});
 
-      const nextAccepted = { ...acceptedIds, [dmId]: true };
+      const nextAccepted = { ...acceptedIds, [gdmId]: true };
       setAcceptedIds(nextAccepted);
       localStorage.setItem("leafsty_accepted_dms", JSON.stringify(nextAccepted));
 
       setShowNewDm(false);
       setDmTarget("");
-      setChannels((prev) =>
-        prev.some((c) => c.id === dmId) ? prev : [liveChannel, ...prev]
-      );
-      setActiveChannel?.(liveChannel);
+      setSelectedDmUsers([]);
+      setGroupDmName("");
+      setChannels((prev) => [liveGroup, ...prev]);
+      setActiveChannel?.(liveGroup);
       window.dispatchEvent(new Event("leafsty:channels-updated"));
     } catch (err: any) {
-      setDmError(err?.message || "User not found or could not send DM invite");
+      setDmError(err?.message || "Could not create conversation");
     } finally {
       setCreatingDm(false);
     }
   };
-
   const handleAcceptInvite = async (ch: any) => {
     if (!ch?.id) return;
     const nextAccepted = { ...acceptedIds, [ch.id]: true };
@@ -601,7 +672,7 @@ export default function CustomChannelList() {
     } catch (error) {
       console.error("Failed to open channel:", error);
       setActiveChannel?.(ch);
-    }   
+    }
   };
 
   const getOtherMemberId = (ch: any) => {
@@ -625,7 +696,12 @@ export default function CustomChannelList() {
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "-");
 
-    if (forServer || !rawId.startsWith("dm-")) {
+    const isDmLike =
+      rawId.startsWith("dm-") ||
+      rawId.startsWith("gdm-") ||
+      Boolean(ch?.data?.isGroupDm);
+
+    if (forServer || !isDmLike) {
       let cleaned = rawId;
       if (srvKey && cleaned.toLowerCase().startsWith(`${srvKey}-`)) {
         cleaned = cleaned.slice(srvKey.length + 1);
@@ -636,9 +712,19 @@ export default function CustomChannelList() {
     }
 
     const membersObj = ch?.state?.members || {};
-    const otherMember: any = Object.values(membersObj).find(
+    const otherMembers: any[] = Object.values(membersObj).filter(
       (m: any) => String(m?.user?.id || m?.user_id) !== currentUserId
     );
+
+    if (rawId.startsWith("gdm-") || ch?.data?.isGroupDm || otherMembers.length > 1) {
+      const joined = otherMembers
+        .map((m: any) => m?.user?.displayName || m?.user?.name || m?.user_id)
+        .filter(Boolean)
+        .join(", ");
+      return joined || "Group DM";
+    }
+
+    const otherMember: any = otherMembers[0];
     if (otherMember?.user?.name) return otherMember.user.name;
     if (otherMember?.user_id) return otherMember.user_id;
 
@@ -670,10 +756,16 @@ export default function CustomChannelList() {
           ch?.data?.server_id ||
           ""
       ).trim();
+
+      const isGroup =
+        rawId.startsWith("gdm-") ||
+        Boolean(ch?.data?.isGroupDm) ||
+        Object.keys(ch?.state?.members || {}).length > 2;
+
       const isDmChannel =
-      (ch?.type || "messaging") === "messaging" &&
-      rawId.startsWith("dm-") &&
-      !chServerKey; 
+        (ch?.type || "messaging") === "messaging" &&
+        (rawId.startsWith("dm-") || isGroup) &&
+        !chServerKey;
 
       if (activeSrvKey) {
         if (isDmChannel) continue;
@@ -691,10 +783,12 @@ export default function CustomChannelList() {
 
       if (!isDmChannel) continue;
 
-      const peerId = getOtherMemberId(ch);
-      if (peerId) {
-        if (seenDmPeers.has(peerId)) continue;
-        seenDmPeers.add(peerId);
+      if (!isGroup) {
+        const peerId = getOtherMemberId(ch);
+        if (peerId) {
+          if (seenDmPeers.has(peerId)) continue;
+          seenDmPeers.add(peerId);
+        }
       }
 
       if (q && !getChannelDisplayName(ch, false).toLowerCase().includes(q)) continue;
@@ -708,7 +802,8 @@ export default function CustomChannelList() {
         Boolean(acceptedIds[ch.id]) ||
         Boolean(acceptedIds[ch.cid]) ||
         status === "accepted" ||
-        hasMyMessages;
+        hasMyMessages ||
+        isGroup;
 
       const isIncomingPending =
         !isAlreadyAccepted &&
@@ -723,9 +818,8 @@ export default function CustomChannelList() {
       }
     }
 
-       return { activeList: active, incomingInvites: invites };
+    return { activeList: active, incomingInvites: invites };
   }, [channels, activeServer?.id, activeServer?.name, searchQuery, currentUserId, acceptedIds, declinedIds]);
-
   const isServerView = Boolean(activeServer?.id || activeServer?.name);
 
   return (
@@ -863,7 +957,7 @@ export default function CustomChannelList() {
           <button
             type="button"
             onClick={isServerView ? handleCreateServerChannel : openNewDmModal}
-            title={isServerView ? "Create Text Channel" : "Send DM Invite"}
+            title={isServerView ? "Create Text Channel" : "New DM or Group DM"}
             className="p-1 rounded-md text-emerald-300/80 hover:text-emerald-50 hover:bg-emerald-500/20 transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -887,7 +981,7 @@ export default function CustomChannelList() {
                 }
                 className="mt-2.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer"
               >
-                {isServerView ? "+ Create Text Channel" : "+ Send DM Invite"}
+                {isServerView ? "+ Create Text Channel" : "+ New DM / Group DM"}
               </button>
             </div>
           ) : (
@@ -899,10 +993,20 @@ export default function CustomChannelList() {
                 unreadCount =
                   typeof ch?.countUnread === "function" ? ch.countUnread() : 0;
               } catch {}
+
+              const memberCount = Object.keys(ch?.state?.members || {}).length;
+              const isGroup =
+                !isServerView &&
+                (String(ch?.id || "").startsWith("gdm-") ||
+                  Boolean(ch?.data?.isGroupDm) ||
+                  memberCount > 2);
+
               const isPendingOutgoing =
                 !isServerView &&
+                !isGroup &&
                 String(ch?.data?.invite_status || "") === "pending" &&
                 String(ch?.data?.invited_by || "") === currentUserId;
+
               const otherMember: any = Object.values(
                 ch?.state?.members || {}
               ).find(
@@ -927,7 +1031,7 @@ export default function CustomChannelList() {
                   data-leafsty-dm={!isServerView ? ch.id : undefined}
                   data-leafsty-label={label}
                   onClick={() => handleSelectChannel(ch)}
-                  className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${
+                  className={`group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${
                     isSelected
                       ? "bg-emerald-500/20 text-emerald-50 border border-emerald-400/30 shadow-sm"
                       : "text-emerald-100/85 hover:bg-emerald-500/10 hover:text-emerald-50 border border-transparent"
@@ -936,6 +1040,10 @@ export default function CustomChannelList() {
                   {isServerView ? (
                     <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
                       <Hash className="w-4 h-4" />
+                    </div>
+                  ) : isGroup ? (
+                    <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4" />
                     </div>
                   ) : (
                     <div className="relative w-8 h-8 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
@@ -969,6 +1077,8 @@ export default function CustomChannelList() {
                       <span>
                         {isServerView
                           ? "Encrypted channel"
+                          : isGroup
+                          ? `${memberCount || 3} Members · Group DM`
                           : isPendingOutgoing
                           ? "Invite sent · Pending"
                           : "Encrypted DM"}
@@ -982,23 +1092,22 @@ export default function CustomChannelList() {
                     </span>
                   )}
 
-{isServerView && (
-  <span
-    role="button"
-    tabIndex={0}
-    onClick={(e) => handleDeleteServerChannel(ch, e)}
-    title={`Delete #${label}`}
-    className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-emerald-300/60 hover:text-red-400 hover:bg-red-500/15 transition cursor-pointer"
-  >
-    <Trash2 className="w-3.5 h-3.5" />
-  </span>
-)}
+                  {isServerView && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => handleDeleteServerChannel(ch, e)}
+                      title={`Delete #${label}`}
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-emerald-300/60 hover:text-red-400 hover:bg-red-500/15 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </span>
+                  )}
                 </button>
               );
             })
           )}
         </div>
-
         <div className="relative p-2.5 bg-[#04120e] border-t border-emerald-500/15 flex items-center justify-between gap-2">
           {showStatusPicker && (
             <div className="absolute bottom-full left-2.5 mb-2 z-50">
@@ -1066,13 +1175,17 @@ export default function CustomChannelList() {
         </div>
       </aside>
 
-         {showNewDm && (
+      {showNewDm && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/25 p-5 text-emerald-50 shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <UserPlus className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-extrabold">Send DM Invite</h3>
+                <h3 className="text-sm font-extrabold">
+                  {selectedDmUsers.length >= 2
+                    ? `New Group DM (${selectedDmUsers.length + 1} people)`
+                    : "New DM or Group DM"}
+                </h3>
               </div>
               <button
                 type="button"
@@ -1082,7 +1195,6 @@ export default function CustomChannelList() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1090,19 +1202,68 @@ export default function CustomChannelList() {
               }}
               className="space-y-3"
             >
+              {selectedDmUsers.length >= 2 && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+                    Group Name (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={groupDmName}
+                    onChange={(e) => setGroupDmName(e.target.value)}
+                    placeholder="e.g. Squad Chat, Gaming Crew"
+                    className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              )}
+
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
-                  Enter Username
+                  Add by Username
                 </label>
-                <input
-                  type="text"
-                  value={dmTarget}
-                  onChange={(e) => setDmTarget(e.target.value)}
-                  placeholder="e.g. testuser"
-                  autoFocus
-                  className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={dmTarget}
+                    onChange={(e) => setDmTarget(e.target.value)}
+                    placeholder="e.g. testuser"
+                    autoFocus
+                    className="flex-1 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+                  />
+                  {dmTarget.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        toggleDmUserSelection(dmTarget);
+                        setDmTarget("");
+                      }}
+                      className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-xs font-extrabold text-emerald-200 cursor-pointer"
+                    >
+                      + Add
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {selectedDmUsers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedDmUsers.map((uid) => (
+                    <span
+                      key={uid}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-[11px] font-bold text-emerald-100"
+                    >
+                      <span>@{uid}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleDmUserSelection(uid)}
+                        className="hover:text-red-300 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {dmError && (
                 <div className="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
@@ -1112,34 +1273,61 @@ export default function CustomChannelList() {
 
               <button
                 type="submit"
-                disabled={creatingDm || !dmTarget.trim()}
+                disabled={
+                  creatingDm ||
+                  (!dmTarget.trim() && selectedDmUsers.length === 0)
+                }
                 className="w-full py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-extrabold text-xs transition cursor-pointer"
               >
-                {creatingDm ? "Sending DM invite..." : "Send DM Invite"}
+                {creatingDm
+                  ? "Creating..."
+                  : selectedDmUsers.length >= 2 ||
+                    (selectedDmUsers.length === 1 && dmTarget.trim())
+                  ? "Create Group DM"
+                  : "Send DM Invite"}
               </button>
             </form>
 
             {knownUsers.length > 0 && (
               <div className="mt-4 pt-3 border-t border-emerald-500/15">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300/60 mb-2">
-                  People on Leafsty
+                  Select People ({selectedDmUsers.length} selected)
                 </div>
-                <div className="max-h-36 overflow-y-auto space-y-1">
-                  {knownUsers.map((u: any) => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => handleCreateDm(u.id)}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-emerald-500/15 text-left transition cursor-pointer"
-                    >
-                      <div className="w-6 h-6 rounded-full bg-emerald-600 text-white font-extrabold text-[11px] flex items-center justify-center">
-                        {(u.name || u.id).charAt(0).toUpperCase()}
-                      </div>
-                      <span className="text-xs font-bold text-emerald-100 truncate">
-                        {u.name || u.id}
-                      </span>
-                    </button>
-                  ))}
+                <div className="max-h-40 overflow-y-auto space-y-1">
+                  {knownUsers.map((u: any) => {
+                    const uid = String(u.id).toLowerCase();
+                    const checked = selectedDmUsers.includes(uid);
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => toggleDmUserSelection(uid)}
+                        className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-1.5 rounded-xl text-left transition cursor-pointer ${
+                          checked
+                            ? "bg-emerald-500/20 border border-emerald-400/35"
+                            : "hover:bg-emerald-500/10 border border-transparent"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-6 h-6 rounded-full bg-emerald-600 text-white font-extrabold text-[11px] flex items-center justify-center shrink-0">
+                            {(u.name || u.id).charAt(0).toUpperCase()}
+                          </div>
+                          <span className="text-xs font-bold text-emerald-100 truncate">
+                            {u.name || u.id}
+                          </span>
+                        </div>
+                        <span
+                          className={`w-4 h-4 rounded flex items-center justify-center border ${
+                            checked
+                              ? "bg-emerald-500 border-emerald-400 text-[#04120e]"
+                              : "border-emerald-500/40"
+                          }`}
+                        >
+                          {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
