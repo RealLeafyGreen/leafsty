@@ -730,10 +730,18 @@ export default function MyChat() {
                   <Menu className="w-5 h-5" />
                 </button>
                 {isGroupDm ? (
-                  <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0">
-                    <Users className="w-4 h-4" />
-                  </div>
-                ) : isDm ? (
+               <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
+                 {activeChannel.data?.image ? (
+                   <img
+                     src={activeChannel.data.image}
+                     alt={channelTitle}
+                     className="w-full h-full object-cover"
+                   />
+                 ) : (
+                   <Users className="w-4 h-4" />
+                 )}
+               </div>
+             ) : isDm ? (
                   peerImage ? (
                     <img
                       src={peerImage}

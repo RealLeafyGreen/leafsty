@@ -1041,11 +1041,19 @@ export default function CustomChannelList() {
                     <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
                       <Hash className="w-4 h-4" />
                     </div>
-                  ) : isGroup ? (
-                    <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center shrink-0">
-                      <Users className="w-4 h-4" />
-                    </div>
-                  ) : (
+                                 ) : isGroup ? (
+                                  <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
+                                    {ch?.data?.image ? (
+                                      <img
+                                        src={ch.data.image}
+                                        alt={label}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      <Users className="w-4 h-4" />
+                                    )}
+                                  </div>
+                                ) : (                 
                     <div className="relative w-8 h-8 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
                       <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
                         {peerUser?.image ? (
