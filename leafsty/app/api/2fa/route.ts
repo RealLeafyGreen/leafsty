@@ -129,6 +129,17 @@ async function sendVerificationEmail(toEmail: string, code: string) {
 
 export async function POST(req: Request) {
   try {
+    const body = await req.json();
+    const action = String(body?.action || "");
+    const userId = String(body?.userId || "").trim().toLowerCase();
+
+    if (!userId) {
+      return NextResponse.json({ error: "Missing userId" }, { status: 400 });
+    }
+
+    const serverClient =
+      apiKey && apiSecret ? new StreamClient(apiKey, apiSecret) : null;
+
     if (action === "check-status") {
       if (!serverClient) {
         return NextResponse.json({ twoFactorEnabled: false });
@@ -144,16 +155,6 @@ export async function POST(req: Request) {
         twoFactorMethod: custom.twoFactorMethod === "email" ? "email" : "totp",
       });
     }
-    const body = await req.json();
-    const action = String(body?.action || "");
-    const userId = String(body?.userId || "").trim().toLowerCase();
-
-    if (!userId) {
-      return NextResponse.json({ error: "Missing userId" }, { status: 400 });
-    }
-
-    const serverClient =
-      apiKey && apiSecret ? new StreamClient(apiKey, apiSecret) : null;
 
     if (action === "setup-totp") {
       const secret = generateBase32Secret(20);
@@ -170,241 +171,241 @@ export async function POST(req: Request) {
         backupCodes,
       });
     }
+
     if (action === "send-email-code") {
-        if (!serverClient) {
-          return NextResponse.json(
-            { error: "Server auth client unavailable" },
-            { status: 500 }
-          );
-        }
-  
-        const queryRes = await serverClient.queryUsers({
-            payload: { filter_conditions: { id: userId } },
-          });    
-        const existingUser: any = queryRes?.users?.[0];
-        const custom: any = existingUser?.custom || existingUser || {};
-  
-        const targetEmail = String(
-          body?.email || custom.twoFactorEmail || existingUser?.email || ""
-        ).trim();
-  
-        if (!targetEmail || !targetEmail.includes("@")) {
-          return NextResponse.json(
-            { error: "Please enter a valid email address" },
-            { status: 400 }
-          );
-        }
-  
-        const code = generateEmailOtp();
-        const expiresAt = Date.now() + 10 * 60 * 1000;
-  
-        await serverClient.upsertUsers([
-          {
-            id: userId,
-            custom: {
-              ...custom,
-              pendingEmailOtp: code,
-              pendingEmailOtpExpires: expiresAt,
-              pendingEmailTarget: targetEmail,
-            },
-          },
-        ]);
-  
-        const mailRes = await sendVerificationEmail(targetEmail, code);
-  
-        return NextResponse.json({
-          ok: true,
-          sent: mailRes.sent,
-          maskedEmail: targetEmail.replace(/(^.).+(@.*$)/, "$1***$2"),
-        });
+      if (!serverClient) {
+        return NextResponse.json(
+          { error: "Server auth client unavailable" },
+          { status: 500 }
+        );
       }
-  
-      if (action === "enable") {
-        const method = body?.method === "email" ? "email" : "totp";
-        const code = String(body?.code || "").trim();
-  
-        if (!serverClient) {
+
+      const queryRes = await serverClient.queryUsers({
+        payload: { filter_conditions: { id: userId } },
+      });
+      const existingUser: any = queryRes?.users?.[0];
+      const custom: any = existingUser?.custom || existingUser || {};
+
+      const targetEmail = String(
+        body?.email || custom.twoFactorEmail || existingUser?.email || ""
+      ).trim();
+
+      if (!targetEmail || !targetEmail.includes("@")) {
+        return NextResponse.json(
+          { error: "Please enter a valid email address" },
+          { status: 400 }
+        );
+      }
+
+      const code = generateEmailOtp();
+      const expiresAt = Date.now() + 10 * 60 * 1000;
+
+      await serverClient.upsertUsers([
+        {
+          id: userId,
+          custom: {
+            ...custom,
+            pendingEmailOtp: code,
+            pendingEmailOtpExpires: expiresAt,
+            pendingEmailTarget: targetEmail,
+          },
+        },
+      ]);
+
+      const mailRes = await sendVerificationEmail(targetEmail, code);
+
+      return NextResponse.json({
+        ok: true,
+        sent: mailRes.sent,
+        maskedEmail: targetEmail.replace(/(^.).+(@.*$)/, "$1***$2"),
+      });
+    }
+
+    if (action === "enable") {
+      const method = body?.method === "email" ? "email" : "totp";
+      const code = String(body?.code || "").trim();
+
+      if (!serverClient) {
+        return NextResponse.json(
+          { error: "Server auth client unavailable" },
+          { status: 500 }
+        );
+      }
+
+      const queryRes = await serverClient.queryUsers({
+        payload: { filter_conditions: { id: userId } },
+      });
+      const existingUser: any = queryRes?.users?.[0];
+      const custom: any = existingUser?.custom || existingUser || {};
+
+      if (method === "totp") {
+        const secret = String(body?.secret || "").trim();
+        const backupCodes = Array.isArray(body?.backupCodes)
+          ? body.backupCodes.map(String)
+          : [];
+
+        if (!verifyTotpCode(secret, code)) {
           return NextResponse.json(
-            { error: "Server auth client unavailable" },
-            { status: 500 }
-          );
-        }
-  
-        const queryRes = await serverClient.queryUsers({
-            payload: { filter_conditions: { id: userId } },
-          });    
-        const existingUser: any = queryRes?.users?.[0];
-        const custom: any = existingUser?.custom || existingUser || {};
-  
-        if (method === "totp") {
-          const secret = String(body?.secret || "").trim();
-          const backupCodes = Array.isArray(body?.backupCodes)
-            ? body.backupCodes.map(String)
-            : [];
-  
-          if (!verifyTotpCode(secret, code)) {
-            return NextResponse.json(
-              { error: "Invalid 6-digit authenticator code. Try again." },
-              { status: 400 }
-            );
-          }
-  
-          await serverClient.upsertUsers([
-            {
-              id: userId,
-              custom: {
-                ...custom,
-                twoFactorEnabled: true,
-                twoFactorMethod: "totp",
-                twoFactorSecret: secret,
-                twoFactorBackupCodes: backupCodes,
-              },
-            },
-          ]);
-  
-          return NextResponse.json({
-            ok: true,
-            twoFactorEnabled: true,
-            method: "totp",
-          });
-        }
-  
-        const expectedOtp = String(custom.pendingEmailOtp || "");
-        const expiresAt = Number(custom.pendingEmailOtpExpires || 0);
-        const targetEmail = String(
-          body?.email || custom.pendingEmailTarget || ""
-        ).trim();
-  
-        if (!expectedOtp || Date.now() > expiresAt) {
-          return NextResponse.json(
-            { error: "Email code expired. Request a new code." },
+            { error: "Invalid 6-digit authenticator code. Try again." },
             { status: 400 }
           );
         }
-        if (code !== expectedOtp) {
-          return NextResponse.json(
-            { error: "Incorrect email verification code." },
-            { status: 400 }
-          );
-        }
-  
-        const backupCodes = generateBackupCodes();
+
         await serverClient.upsertUsers([
           {
             id: userId,
             custom: {
               ...custom,
               twoFactorEnabled: true,
-              twoFactorMethod: "email",
-              twoFactorEmail: targetEmail,
+              twoFactorMethod: "totp",
+              twoFactorSecret: secret,
               twoFactorBackupCodes: backupCodes,
-              pendingEmailOtp: "",
-              pendingEmailOtpExpires: 0,
             },
           },
         ]);
-  
+
         return NextResponse.json({
           ok: true,
           twoFactorEnabled: true,
-          method: "email",
-          backupCodes,
+          method: "totp",
         });
       }
-  
-      if (action === "verify" || action === "disable") {
-        const code = String(body?.code || "").trim().toUpperCase();
-        if (!code) {
-          return NextResponse.json(
-            { error: "Enter your 6-digit code or backup code" },
-            { status: 400 }
-          );
-        }
-  
-        if (!serverClient) {
-          return NextResponse.json(
-            { error: "Server auth client unavailable" },
-            { status: 500 }
-          );
-        }
-  
-        const queryRes = await serverClient.queryUsers({
-            payload: { filter_conditions: { id: userId } },
-          });    
-        const existingUser: any = queryRes?.users?.[0];
-        const custom: any = existingUser?.custom || existingUser || {};
-        const method = custom.twoFactorMethod === "email" ? "email" : "totp";
-        const secret = String(custom.twoFactorSecret || "");
-        const expectedEmailOtp = String(custom.pendingEmailOtp || "");
-        const emailExpires = Number(custom.pendingEmailOtpExpires || 0);
-        const backupCodes: string[] = Array.isArray(custom.twoFactorBackupCodes)
-          ? custom.twoFactorBackupCodes
-          : [];
-  
-        const validTotp = method === "totp" && verifyTotpCode(secret, code);
-        const validEmailOtp =
-          method === "email" &&
-          Boolean(expectedEmailOtp) &&
-          Date.now() <= emailExpires &&
-          code === expectedEmailOtp;
-        const backupIdx = backupCodes.findIndex(
-          (b) => String(b).toUpperCase() === code
+
+      const expectedOtp = String(custom.pendingEmailOtp || "");
+      const expiresAt = Number(custom.pendingEmailOtpExpires || 0);
+      const targetEmail = String(
+        body?.email || custom.pendingEmailTarget || ""
+      ).trim();
+
+      if (!expectedOtp || Date.now() > expiresAt) {
+        return NextResponse.json(
+          { error: "Email code expired. Request a new code." },
+          { status: 400 }
         );
-        const validBackup = backupIdx !== -1;
-  
-        if (!validTotp && !validEmailOtp && !validBackup) {
-          return NextResponse.json(
-            { error: "Invalid or expired verification code" },
-            { status: 401 }
-          );
-        }
-  
-        const remainingBackups = validBackup
-          ? backupCodes.filter((_, idx) => idx !== backupIdx)
-          : backupCodes;
-  
-        if (action === "disable") {
-          await serverClient.upsertUsers([
-            {
-              id: userId,
-              custom: {
-                ...custom,
-                twoFactorEnabled: false,
-                twoFactorMethod: "",
-                twoFactorSecret: "",
-                twoFactorBackupCodes: [],
-                pendingEmailOtp: "",
-              },
-            },
-          ]);
-          return NextResponse.json({ ok: true, twoFactorEnabled: false });
-        }
-  
+      }
+      if (code !== expectedOtp) {
+        return NextResponse.json(
+          { error: "Incorrect email verification code." },
+          { status: 400 }
+        );
+      }
+
+      const backupCodes = generateBackupCodes();
+      await serverClient.upsertUsers([
+        {
+          id: userId,
+          custom: {
+            ...custom,
+            twoFactorEnabled: true,
+            twoFactorMethod: "email",
+            twoFactorEmail: targetEmail,
+            twoFactorBackupCodes: backupCodes,
+            pendingEmailOtp: "",
+            pendingEmailOtpExpires: 0,
+          },
+        },
+      ]);
+
+      return NextResponse.json({
+        ok: true,
+        twoFactorEnabled: true,
+        method: "email",
+        backupCodes,
+      });
+    }
+
+    if (action === "verify" || action === "disable") {
+      const code = String(body?.code || "").trim().toUpperCase();
+      if (!code) {
+        return NextResponse.json(
+          { error: "Enter your 6-digit code or backup code" },
+          { status: 400 }
+        );
+      }
+
+      if (!serverClient) {
+        return NextResponse.json(
+          { error: "Server auth client unavailable" },
+          { status: 500 }
+        );
+      }
+
+      const queryRes = await serverClient.queryUsers({
+        payload: { filter_conditions: { id: userId } },
+      });
+      const existingUser: any = queryRes?.users?.[0];
+      const custom: any = existingUser?.custom || existingUser || {};
+      const method = custom.twoFactorMethod === "email" ? "email" : "totp";
+      const secret = String(custom.twoFactorSecret || "");
+      const expectedEmailOtp = String(custom.pendingEmailOtp || "");
+      const emailExpires = Number(custom.pendingEmailOtpExpires || 0);
+      const backupCodes: string[] = Array.isArray(custom.twoFactorBackupCodes)
+        ? custom.twoFactorBackupCodes
+        : [];
+
+      const validTotp = method === "totp" && verifyTotpCode(secret, code);
+      const validEmailOtp =
+        method === "email" &&
+        Boolean(expectedEmailOtp) &&
+        Date.now() <= emailExpires &&
+        code === expectedEmailOtp;
+      const backupIdx = backupCodes.findIndex(
+        (b) => String(b).toUpperCase() === code
+      );
+      const validBackup = backupIdx !== -1;
+
+      if (!validTotp && !validEmailOtp && !validBackup) {
+        return NextResponse.json(
+          { error: "Invalid or expired verification code" },
+          { status: 401 }
+        );
+      }
+
+      const remainingBackups = validBackup
+        ? backupCodes.filter((_, idx) => idx !== backupIdx)
+        : backupCodes;
+
+      if (action === "disable") {
         await serverClient.upsertUsers([
           {
             id: userId,
             custom: {
               ...custom,
-              twoFactorBackupCodes: remainingBackups,
+              twoFactorEnabled: false,
+              twoFactorMethod: "",
+              twoFactorSecret: "",
+              twoFactorBackupCodes: [],
               pendingEmailOtp: "",
-              pendingEmailOtpExpires: 0,
             },
           },
         ]);
-  
-        return NextResponse.json({
-          ok: true,
-          verified: true,
-          usedBackupCode: validBackup,
-        });
+        return NextResponse.json({ ok: true, twoFactorEnabled: false });
       }
-  
-      return NextResponse.json({ error: "Invalid 2FA action" }, { status: 400 });
-    } catch (err: any) {
-      return NextResponse.json(
-        { error: err?.message || "2FA request failed" },
-        { status: 500 }
-      );
+
+      await serverClient.upsertUsers([
+        {
+          id: userId,
+          custom: {
+            ...custom,
+            twoFactorBackupCodes: remainingBackups,
+            pendingEmailOtp: "",
+            pendingEmailOtpExpires: 0,
+          },
+        },
+      ]);
+
+      return NextResponse.json({
+        ok: true,
+        verified: true,
+        usedBackupCode: validBackup,
+      });
     }
+
+    return NextResponse.json({ error: "Invalid 2FA action" }, { status: 400 });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || "2FA request failed" },
+      { status: 500 }
+    );
   }
-  
+}
