@@ -118,11 +118,18 @@ const handleGroupIconFile = (file?: File) => {
     setSavingName(true);
     setErrorText(null);
     try {
-      await channel
-        .updatePartial?.({ set: { name: trimmed } })
-        .catch(async () => {
-          await channel.update?.({ name: trimmed });
-        });
+      const res = await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          channelType: channel.type || "messaging",
+          channelId: channel.id,
+          name: trimmed,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Could not update group name");
       if (channel.data) channel.data.name = trimmed;
       window.dispatchEvent(new Event("leafsty:channels-updated"));
       flashNotice("Group name updated!");
@@ -140,11 +147,18 @@ const handleGroupIconFile = (file?: File) => {
     setErrorText(null);
     try {
       const nextImg = groupImage.trim();
-      await channel
-        .updatePartial?.({ set: { image: nextImg } })
-        .catch(async () => {
-          await channel.update?.({ image: nextImg });
-        });
+      const res = await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          channelType: channel.type || "messaging",
+          channelId: channel.id,
+          image: nextImg,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Could not update group icon");
       if (channel.data) channel.data.image = nextImg;
       window.dispatchEvent(new Event("leafsty:channels-updated"));
       flashNotice("Group icon updated!");
@@ -153,7 +167,7 @@ const handleGroupIconFile = (file?: File) => {
     } finally {
       setSavingImage(false);
     }
-  };  
+  };
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -39,6 +39,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
+    if (action === "update") {
+      const channelType = String(body?.channelType || body?.type || "messaging");
+      const channelId = String(body?.channelId || body?.id || "").trim();
+      if (!channelId) {
+        return NextResponse.json({ error: "Missing channelId" }, { status: 400 });
+      }
+      const setFields: Record<string, any> = {};
+      if (typeof body?.name === "string" && body.name.trim()) {
+        setFields.name = body.name.trim();
+      }
+      if (typeof body?.image === "string") {
+        setFields.image = body.image.trim();
+      }
+      if (Object.keys(setFields).length === 0) {
+        return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
+      }
+      const ch = serverClient.channel(channelType, channelId);
+      await ch.updatePartial({ set: setFields });
+      return NextResponse.json({ ok: true, updated: setFields });
+    }
+
        if (action === "create") {
       const cType = String(body?.channelType || body?.type || "messaging");
       const cId = String(body?.channelId || body?.id || "");
