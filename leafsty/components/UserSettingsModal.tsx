@@ -6,6 +6,7 @@ import {
   getSleepCurfewConfig,
   getLocalUtcLabel,
 } from "./SleepCurfewOverlay";
+import { uploadFileToVercelBlob } from "@/lib/blobUpload";
 import {
   X,
   User,
@@ -418,71 +419,33 @@ const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
     };
   }, [testingVideo]);
 
-  const handleAvatarFilePick = (file?: File) => {
+  const handleAvatarFilePick = async (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
-    if (file.type === "image/gif") {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setForm((prev) => ({ ...prev, avatarUrl: reader.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
-      return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const url = await uploadFileToVercelBlob(file);
+      setForm((prev) => ({ ...prev, avatarUrl: url }));
+    } catch (err: any) {
+      setSaveError(err?.message || "Could not upload avatar");
+    } finally {
+      setSaving(false);
     }
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const size = 256;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const minSide = Math.min(img.width, img.height);
-      const sx = (img.width - minSide) / 2;
-      const sy = (img.height - minSide) / 2;
-      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-      setForm((prev) => ({
-        ...prev,
-        avatarUrl: canvas.toDataURL("image/webp", 0.85),
-      }));
-    };
-    img.onerror = () => URL.revokeObjectURL(objectUrl);
-    img.src = objectUrl;
   };
-
-  const handleBannerFilePick = (file?: File) => {
+  
+  const handleBannerFilePick = async (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
-    if (file.type === "image/gif") {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setForm((prev) => ({ ...prev, bannerColor: reader.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
-      return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const url = await uploadFileToVercelBlob(file);
+      setForm((prev) => ({ ...prev, bannerColor: url }));
+    } catch (err: any) {
+      setSaveError(err?.message || "Could not upload banner");
+    } finally {
+      setSaving(false);
     }
-    const img = new Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const canvas = document.createElement("canvas");
-      canvas.width = 640;
-      canvas.height = 200;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0, 640, 200);
-      setForm((prev) => ({
-        ...prev,
-        bannerColor: canvas.toDataURL("image/webp", 0.85),
-      }));
-    };
-    img.onerror = () => URL.revokeObjectURL(objectUrl);
-    img.src = objectUrl;
-  };
+  };  
 
   const handleSave = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -530,6 +493,7 @@ const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
 
       await onSave?.(payload);
       window.dispatchEvent(new Event("leafsty:channels-updated"));
+      window.dispatchEvent(new Event("leafsty:profile-updated"));
       setSavedBanner(true);
       setTimeout(() => setSavedBanner(false), 2500);
     } catch (err: any) {
@@ -1036,6 +1000,7 @@ const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
                     </button>
                   </div>
                 </div>
+
               </div>
             )}
             {activeTab === "voice" && (
@@ -1795,17 +1760,37 @@ const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
               </div>
             )}
 
-            {(activeTab === "privacy" ||
+                        {(activeTab === "privacy" ||
               activeTab === "keybinds" ||
               activeTab === "developer") && (
-              <div className="space-y-3 text-xs text-emerald-200/80">
+              <div className="space-y-4 text-xs text-emerald-200/80">
                 <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2">
                   <div className="font-extrabold text-sm text-white">
                     Leafsty Client Info
                   </div>
                   <div>User ID: {userId}</div>
                   <div>Encryption: AES-GCM Room Key Derivation</div>
-                  <div>Shortcuts: Enter to send • /poll for live polls</div>
+                  <div>Shortcuts: Enter to send • /poll for live polls • Ctrl + ` for Terminal</div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-extrabold text-sm text-white">
+                      App Updates
+                    </div>
+                    <div className="text-xs text-emerald-300/70">
+                      Check if a new update is live on Leafsty
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      window.dispatchEvent(new Event("leafsty:check-updates"))
+                    }
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer shrink-0"
+                  >
+                    Check for Updates
+                  </button>
                 </div>
               </div>
             )}
