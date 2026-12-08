@@ -5,6 +5,7 @@ import { StreamChat } from "stream-chat";
 import { ServerObject } from "../types/DiscordContext";
 import { isLeafstyAdmin } from "@/lib/admins";
 import { leafstyConfirm } from "./LeafstyDialog";
+import { uploadFileToVercelBlob } from "@/lib/blobUpload";
 import {
   X,
   Settings,
@@ -213,34 +214,16 @@ export default function ServerSettingsModal({
   }, [server, serverKey, apiKey]);
 
   if (!server) return null;
-  const handleIconPick = (file?: File) => {
+  const handleIconPick = async (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
-    const img = new window.Image();
-    const objectUrl = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const size = 192;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const minSide = Math.min(img.width, img.height);
-      ctx.drawImage(
-        img,
-        (img.width - minSide) / 2,
-        (img.height - minSide) / 2,
-        minSide,
-        minSide,
-        0,
-        0,
-        size,
-        size
-      );
-      setAvatarImage(canvas.toDataURL("image/webp", 0.85));
-    };
-    img.onerror = () => URL.revokeObjectURL(objectUrl);
-    img.src = objectUrl;
+    try {
+      const url = await uploadFileToVercelBlob(file);
+      setAvatarImage(url);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2000);
+    } catch (err: any) {
+      alert(err?.message || "Could not upload server icon");
+    }
   };
 
   const handleSaveOverview = (e: React.FormEvent) => {

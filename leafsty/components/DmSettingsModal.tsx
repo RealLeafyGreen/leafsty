@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { uploadFileToVercelBlob } from "@/lib/blobUpload";
 import {
   X,
   Users,
@@ -77,41 +78,19 @@ export default function DmSettingsModal({
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
-  const handleGroupIconFile = (file?: File) => {
+  const handleGroupIconFile = async (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
-    if (file.type === "image/gif") {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") setGroupImage(reader.result);
-      };
-      reader.readAsDataURL(file);
-      return;
+    setSavingImage(true);
+    setErrorText(null);
+    try {
+      const url = await uploadFileToVercelBlob(file);
+      setGroupImage(url);
+      flashNotice("Icon uploaded! Click Save to apply.");
+    } catch (err: any) {
+      setErrorText(err?.message || "Could not upload group icon");
+    } finally {
+      setSavingImage(false);
     }
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const canvas = document.createElement("canvas");
-      canvas.width = 256;
-      canvas.height = 256;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      const minSide = Math.min(img.width, img.height);
-      ctx.drawImage(
-        img,
-        (img.width - minSide) / 2,
-        (img.height - minSide) / 2,
-        minSide,
-        minSide,
-        0,
-        0,
-        256,
-        256
-      );
-      setGroupImage(canvas.toDataURL("image/webp", 0.85));
-    };
-    img.onerror = () => URL.revokeObjectURL(url);
-    img.src = url;
   };
 
   const handleSaveGroupImage = async (e: React.FormEvent) => {

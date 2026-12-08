@@ -50,7 +50,14 @@ export async function POST(req: NextRequest) {
         setFields.name = body.name.trim();
       }
       if (typeof body?.image === "string") {
-        setFields.image = body.image.trim();
+        const cleanImg = body.image.trim();
+        if (cleanImg.length > 4000) {
+          return NextResponse.json(
+            { error: "Image URL too long — upload via Vercel Blob first." },
+            { status: 400 }
+          );
+        }
+        setFields.image = cleanImg;
       }
       if (Object.keys(setFields).length === 0) {
         return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
