@@ -3,6 +3,7 @@ export const LEAFSTY_ADMIN_IDS = new Set<string>([
     "leafygreen",
     "lock",
     "jomkos",
+    "lockjr"
   ]);
   
   export const ADMIN_USER_IDS = LEAFSTY_ADMIN_IDS;
