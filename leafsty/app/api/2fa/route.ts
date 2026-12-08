@@ -129,6 +129,21 @@ async function sendVerificationEmail(toEmail: string, code: string) {
 
 export async function POST(req: Request) {
   try {
+    if (action === "check-status") {
+      if (!serverClient) {
+        return NextResponse.json({ twoFactorEnabled: false });
+      }
+      const queryRes = await serverClient.queryUsers({
+        payload: { filter_conditions: { id: userId } },
+      });
+      const existingUser: any = queryRes?.users?.[0];
+      const custom: any = existingUser?.custom || existingUser || {};
+      return NextResponse.json({
+        ok: true,
+        twoFactorEnabled: Boolean(custom.twoFactorEnabled),
+        twoFactorMethod: custom.twoFactorMethod === "email" ? "email" : "totp",
+      });
+    }
     const body = await req.json();
     const action = String(body?.action || "");
     const userId = String(body?.userId || "").trim().toLowerCase();

@@ -514,34 +514,52 @@ export default function HomePage() {
     window.addEventListener("message", onMessage);
   };
 
-  const finalizeOrChallenge2fa = async (userObj: SavedUser, rawProfile: any) => {
-    const custom = rawProfile?.custom || rawProfile || {};
-    const enabled = Boolean(custom.twoFactorEnabled);
-
-    const method: "totp" | "email" =
-      custom.twoFactorMethod === "email" ? "email" : "totp";
-    let maskedEmail: string | undefined = undefined;
-
-    if (method === "email") {
-      const mailRes = await fetch("/api/2fa", {
+  const finalizeOrChallenge2fa = async (userObj: SavedUser, _rawProfile?: any) => {
+    try {
+      const statusRes = await fetch("/api/2fa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "send-email-code",
+          action: "check-status",
           userId: userObj.id,
         }),
       });
-      const mailData = await mailRes.json().catch(() => ({}));
-      maskedEmail = mailData?.maskedEmail;
-      setAuthNotice(
-        maskedEmail
-          ? `We sent a 6-digit code to ${maskedEmail}.`
-          : "We sent a 6-digit verification code to your email."
-      );
-    }
+      const statusData = await statusRes.json().catch(() => ({}));
 
-    setTwoFactorCode("");
-    setPending2fa({ userObj, method, maskedEmail });
+      if (!statusData?.twoFactorEnabled) {
+        localStorage.setItem("leafsty_user", JSON.stringify(userObj));
+        setCurrentUser(userObj);
+        return;
+      }
+
+      const method: "totp" | "email" =
+        statusData.twoFactorMethod === "email" ? "email" : "totp";
+      let maskedEmail: string | undefined = undefined;
+
+      if (method === "email") {
+        const mailRes = await fetch("/api/2fa", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "send-email-code",
+            userId: userObj.id,
+          }),
+        });
+        const mailData = await mailRes.json().catch(() => ({}));
+        maskedEmail = mailData?.maskedEmail;
+        setAuthNotice(
+          maskedEmail
+            ? `We sent a 6-digit code to ${maskedEmail}.`
+            : "We sent a 6-digit verification code to your email."
+        );
+      }
+
+      setTwoFactorCode("");
+      setPending2fa({ userObj, method, maskedEmail });
+    } catch {
+      localStorage.setItem("leafsty_user", JSON.stringify(userObj));
+      setCurrentUser(userObj);
+    }
   };
 
   const handleVerify2faSubmit = async (e: React.FormEvent) => {
