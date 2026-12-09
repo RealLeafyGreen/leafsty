@@ -39,11 +39,28 @@ export async function POST(req: NextRequest) {
 
     const quotedId = quoted_message_id || parent_id || undefined;
 
+    const normalizedAttachments = (
+      Array.isArray(attachments) ? attachments : []
+    ).map((att: any) => {
+      if (att?.type === "leafsty_poll") {
+        const q = String(att.question || att.title || "Poll");
+        const opts = Array.isArray(att.options) ? att.options.map(String) : [];
+        return {
+          type: "leafsty_poll",
+          title: q,
+          text: JSON.stringify({ question: q, options: opts }),
+          question: q,
+          options: opts,
+        };
+      }
+      return att;
+    });
+
     const response = await channel.sendMessage({
       message: {
         user_id: String(userId),
         text: String(text || ""),
-        attachments: Array.isArray(attachments) ? attachments : [],
+        attachments: normalizedAttachments,
         ...(quotedId ? { quoted_message_id: String(quotedId) } : {}),
       },
     });
