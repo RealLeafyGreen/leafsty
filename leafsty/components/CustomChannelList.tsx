@@ -107,6 +107,9 @@ export default function CustomChannelList() {
       window.removeEventListener("beforeunload", markOfflineOnClose);
     };
   }, [currentUserId]);
+
+  const cachedUserDirRef = React.useRef<Map<string, any> | null>(null);
+
   useEffect(() => {
     const hasToken = Boolean((client as any)?.tokenManager?.token);
     if (!client || !currentUserId || !hasToken) return;
@@ -117,6 +120,8 @@ export default function CustomChannelList() {
       if (!(client as any)?.tokenManager?.token) return;
       try {
         if (!silent) setLoading(true);
+
+        const needUsersFetch = !silent || !cachedUserDirRef.current;
 
         const [apiRes, streamChannels, usersRes] = await Promise.all([
           fetch("/api/channel", {
@@ -142,15 +147,21 @@ export default function CustomChannelList() {
               limit: 40,
             })
             .catch(() => ({ channels: [] })),
-          fetch("/api/users")
-            .then((r) => (r.ok ? r.json() : { users: [] }))
-            .catch(() => ({ users: [] })),
+          needUsersFetch
+            ? fetch("/api/users")
+                .then((r) => (r.ok ? r.json() : { users: [] }))
+                .catch(() => ({ users: [] }))
+            : Promise.resolve(null),
         ]);
-
-        const userDir = new Map<string, any>();
-        for (const u of usersRes?.users || []) {
-          if (u?.id) userDir.set(String(u.id).toLowerCase(), u);
-        }
+   
+        const userDir = cachedUserDirRef.current || new Map<string, any>();
+        if (usersRes?.users) {
+          userDir.clear();
+          for (const u of usersRes.users) {
+            if (u?.id) userDir.set(String(u.id).toLowerCase(), u);
+          }
+          cachedUserDirRef.current = userDir;
+        }   
 
         const peerIdsToCheck = Array.from(userDir.keys()).filter(
           (id) => id && id !== currentUserId.toLowerCase()
@@ -356,7 +367,7 @@ export default function CustomChannelList() {
 
     const pollInterval = setInterval(() => {
       if (!cancelled) loadChannels(true);
-    }, 15000);
+    }, 90000);
 
     return () => {
       cancelled = true;
