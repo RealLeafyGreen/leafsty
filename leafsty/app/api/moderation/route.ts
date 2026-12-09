@@ -43,8 +43,8 @@ export async function POST(req: Request) {
         });
       }
       const q = await serverClient
-        .queryUsers({ payload: { limit: 100 } })
-        .catch(() => ({ users: [] }));
+      .queryUsers({ payload: { filter_conditions: {}, limit: 100 } })
+      .catch(() => ({ users: [] }));
       const dynamicMods = (q?.users || [])
         .filter((u: any) => Boolean(u?.custom?.isMod || u?.isMod))
         .map((u: any) => String(u.id).toLowerCase());
