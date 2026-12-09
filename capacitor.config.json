@@ -3,7 +3,7 @@
   "appName": "Leafsty",
   "webDir": "public",
   "server": {
-    "url": "https://realleafygreen.com",
+    "url": "https://leafsty.realleafygreen.com",
     "cleartext": false
   },
   "android": {
