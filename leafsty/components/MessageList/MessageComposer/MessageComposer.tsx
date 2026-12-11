@@ -466,52 +466,76 @@ export default function CustomMessageComposer({
         ? client.channel(channel?.type || "messaging", resolvedChannelId)
         : null;
 
-    const uploadInChunks = async () => {
-      if (typeof liveChannel?.sendFile !== "function") return null;
-      const SLICE_SIZE = 18 * 1024 * 1024;
-      const partUrls: string[] = [];
-      const totalParts = Math.ceil(item.size / SLICE_SIZE);
-      const ext = item.name.includes(".")
-        ? item.name.split(".").pop()
-        : isVideo
-        ? "mp4"
-        : "bin";
-
-      for (let i = 0; i < totalParts; i++) {
-        const start = i * SLICE_SIZE;
-        const end = Math.min(item.size, start + SLICE_SIZE);
-        const sliceBlob = item.file.slice(
-          start,
-          end,
-          item.file.type || "application/octet-stream"
-        );
-        const sliceFile = new File(
-          [sliceBlob],
-          `${item.name}.part${i + 1}of${totalParts}.${ext}`,
-          { type: item.file.type || "application/octet-stream" }
-        );
-        const res = await liveChannel.sendFile(sliceFile);
-        if (!res?.file) {
-          throw new Error(`Failed uploading part ${i + 1} of ${totalParts}.`);
-        }
-        partUrls.push(res.file);
-      }
-
-      if (!partUrls[0]) {
-        throw new Error("Stream did not return a valid URL for chunks.");
-      }
-
-      const encodedChunks = encodeURIComponent(JSON.stringify(partUrls));
-      const packedUrl = `${partUrls[0]}#leafsty_chunks=${encodedChunks}`;
-
-      return {
-        type: "file",
-        asset_url: packedUrl,
-        title: item.name,
-        file_size: item.size,
-        mime_type: item.file.type || "video/mp4",
-      };
-    };
+        const uploadInChunks = async () => {
+          if (typeof liveChannel?.sendFile !== "function") return null;
+          const SLICE_SIZE = 14 * 1024 * 1024; // 14 MB per Stream CDN chunk
+          const partUrls: string[] = [];
+          const totalParts = Math.ceil(item.size / SLICE_SIZE);
+    
+          for (let i = 0; i < totalParts; i++) {
+            setUploadProgress(Math.round((i / totalParts) * 100));
+            const start = i * SLICE_SIZE;
+            const end = Math.min(item.size, start + SLICE_SIZE);
+            const sliceBlob = item.file.slice(start, end, "application/zip");
+            // Use .zip extension on the CDN slice so Stream accepts any file type (.mcaddon, .exe, .rar, etc.)
+            const sliceFile = new File(
+              [sliceBlob],
+              `leafsty-chunk-${Date.now()}-${i + 1}of${totalParts}.zip`,
+              { type: "application/zip" }
+            );
+            const res = await liveChannel.sendFile(sliceFile);
+            if (!res?.file) {
+              throw new Error(`Failed uploading part ${i + 1} of ${totalParts}.`);
+            }
+            partUrls.push(res.file);
+          }
+          setUploadProgress(100);
+    
+          if (!partUrls[0]) {
+            throw new Error("Stream did not return a valid URL for chunks.");
+          }
+    
+          const encodedChunks = encodeURIComponent(JSON.stringify(partUrls));
+          const packedUrl = `${partUrls[0]}#leafsty_chunks=${encodedChunks}`;
+    
+          return {
+            type: isVideo ? "video" : "file",
+            asset_url: packedUrl,
+            title: item.name,
+            file_size: item.size,
+            mime_type: item.file.type || "application/octet-stream",
+          };
+        };
+    
+        try {
+          if (item.size > 14 * 1024 * 1024) {
+            const chunked = await uploadInChunks();
+            if (chunked) return chunked;
+          }
+    
+          // For files <= 14 MB, wrap unknown extensions (.mcaddon, etc.) as application/zip for Stream CDN
+          const safeUploadFile =
+            item.isImage || isVideo
+              ? fileToUpload
+              : new File([fileToUpload], `${fileToUpload.name}.zip`, {
+                  type: "application/zip",
+                });
+    
+          if (item.isImage && typeof liveChannel?.sendImage === "function") {
+            const res = await liveChannel.sendImage(safeUploadFile);
+            if (res?.file) return buildAttachment(res.file);
+          } else if (typeof liveChannel?.sendFile === "function") {
+            const res = await liveChannel.sendFile(safeUploadFile);
+            if (res?.file) return buildAttachment(res.file);
+          }
+        } catch (streamErr: any) {
+          throw new Error(
+            streamErr?.message ||
+              `Could not upload "${item.name}" (${formatFileSize(item.size)}).`
+          );
+        } finally {
+          setUploadProgress(null);
+        }    
 
     if (item.size > 18 * 1024 * 1024) {
       const chunked = await uploadInChunks();

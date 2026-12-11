@@ -181,6 +181,76 @@ function ChunkedVideoPlayer({
     </div>
   );
 }
+
+function ChunkedFileDownloadCard({
+  chunkUrls,
+  mimeType,
+  title,
+  sizeLabel,
+}: {
+  chunkUrls: string[];
+  mimeType: string;
+  title: string;
+  sizeLabel: string;
+}) {
+  const [downloading, setDownloading] = useState(false);
+
+  const handleAssembleAndDownload = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const buffers = await Promise.all(
+        chunkUrls.map(async (u) => {
+          const r = await fetch(u);
+          if (!r.ok) throw new Error("Chunk download failed");
+          return r.arrayBuffer();
+        })
+      );
+      const merged = new Blob(buffers, {
+        type: mimeType || "application/octet-stream",
+      });
+      const url = URL.createObjectURL(merged);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = title || "download";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      alert(`Could not assemble "${title}".`);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-[#0d261e] border border-emerald-500/25 hover:border-emerald-400/60 transition max-w-xs sm:max-w-sm">
+      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+        <FileText className="w-5 h-5" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-bold text-emerald-100 truncate">
+          {title}
+        </div>
+        <div className="text-[10px] text-emerald-400/70">
+          {sizeLabel} • {chunkUrls.length} parts
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={handleAssembleAndDownload}
+        disabled={downloading}
+        title="Assemble & Download"
+        className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+      >
+        <Download className="w-3.5 h-3.5" />
+        <span>{downloading ? "Saving..." : "Download"}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function CustomMessage({
   message,
   onReply,
@@ -1064,22 +1134,44 @@ export default function CustomMessage({
                 } catch {}
 
                 if (Array.isArray(parsedChunks) && parsedChunks.length > 0) {
+                  if (isVideo) {
+                    return (
+                      <ChunkedVideoPlayer
+                        key={idx}
+                        chunkUrls={parsedChunks}
+                        mimeType={att?.mime_type || "video/mp4"}
+                        title={att?.title || "Video"}
+                        onExpand={(url: string) =>
+                          setPreviewMedia({
+                            kind: "video",
+                            url,
+                            title: att?.title || "Video",
+                          })
+                        }
+                      />
+                    );
+                  }
+   
+                  const sizeBytes = Number(att?.file_size || 0);
+                  const sizeLabel =
+                    sizeBytes >= 1024 * 1024 * 1024
+                      ? `${(sizeBytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+                      : sizeBytes >= 1024 * 1024
+                      ? `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+                      : sizeBytes > 0
+                      ? `${(sizeBytes / 1024).toFixed(1)} KB`
+                      : "Large File";
+   
                   return (
-                    <ChunkedVideoPlayer
+                    <ChunkedFileDownloadCard
                       key={idx}
                       chunkUrls={parsedChunks}
-                      mimeType={att?.mime_type || "video/mp4"}
-                      title={att?.title || "Video"}
-                      onExpand={(url: string) =>
-                        setPreviewMedia({
-                          kind: "video",
-                          url,
-                          title: att?.title || "Video",
-                        })
-                      }
+                      mimeType={att?.mime_type || "application/octet-stream"}
+                      title={att?.title || "Attachment"}
+                      sizeLabel={sizeLabel}
                     />
                   );
-                }
+                }   
               }
 
               if (isVideo) {
