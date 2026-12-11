@@ -18,7 +18,8 @@
     "stream-chat": "^10.0.1",
     "stream-chat-react": "^15.0.0"
   },
-   "devDependencies": {
+  "devDependencies": {
+    "@netlify/plugin-nextjs": "^5.16.11",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -30,4 +31,3 @@
     "magic-string": "0.30.17"
   }
 }
-
