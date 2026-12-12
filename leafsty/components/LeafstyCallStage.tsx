@@ -261,14 +261,43 @@ function LeafstyCallRoomUI({
 
   const [playedJoinSound, setPlayedJoinSound] = useState(false);
 
-  const remotePeer =
-    Array.isArray(remoteParticipants) && remoteParticipants.length > 0
-      ? remoteParticipants[0]
-      : null;
+  const localUserId = String(
+    localParticipant?.userId || currentUserId || ""
+  ).toLowerCase();
+
+  const uniqueRemotes = Array.from(
+    new Map(
+      (Array.isArray(remoteParticipants) ? remoteParticipants : [])
+        .filter(
+          (p: any) =>
+            p?.userId && String(p.userId).toLowerCase() !== localUserId
+        )
+        .map((p: any) => [String(p.userId).toLowerCase(), p])
+    ).values()
+  );
+
+  const remotePeer = uniqueRemotes.length > 0 ? uniqueRemotes[0] : null;
   const peerConnected = Boolean(remotePeer);
   const micOn = !isMicMuted;
   const camOn = !isCamMuted;
   const sharingScreen = screenStatus === "enabled";
+
+  useEffect(() => {
+    if (!call?.on) return;
+    const handleClosed = () => {
+      try {
+        sessionStorage.removeItem("leafsty_active_call");
+        localStorage.removeItem("leafsty_active_call");
+      } catch {}
+      onLeave();
+    };
+    const unsubEnded = call.on("call.ended", handleClosed);
+    const unsubRejected = call.on("call.rejected", handleClosed);
+    return () => {
+      unsubEnded?.();
+      unsubRejected?.();
+    };
+  }, [call, onLeave]);
 
   useEffect(() => {
     if (peerConnected && !playedJoinSound) {
@@ -277,7 +306,6 @@ function LeafstyCallRoomUI({
     }
   }, [peerConnected, playedJoinSound]);
 
-  // Detect any participant (remote first, then local) actively sharing their screen
   const hasScreenTrack = (p: any) =>
     Boolean(
       p?.screenShareStream ||
@@ -290,15 +318,13 @@ function LeafstyCallRoomUI({
           ))
     );
 
-  const remoteScreenSharer = (remoteParticipants || []).find((p: any) =>
-    hasScreenTrack(p)
-  );
+  const remoteScreenSharer = uniqueRemotes.find((p: any) => hasScreenTrack(p));
   const activeScreenSharer =
     remoteScreenSharer ||
     (hasScreenTrack(localParticipant) || sharingScreen
       ? localParticipant
       : null) ||
-    (hasOngoingScreenShare ? remotePeer || localParticipant : null);
+    (hasOngoingScreenShare && remotePeer ? remotePeer : null);
 
   const [pipPref, setPipPref] = useState<"ask" | "allow" | "deny">(() => {
     try {
@@ -365,6 +391,7 @@ function LeafstyCallRoomUI({
           .charAt(0)
           .toUpperCase()}</div>`;
       }
+
       const controls = pipWin.document.createElement("div");
       controls.style.cssText =
         "display:flex;align-items:center;justify-content:center;gap:10px;";
@@ -443,26 +470,30 @@ function LeafstyCallRoomUI({
     };
   }, []);
 
-  const localHasCam = Boolean(localParticipant?.videoStream || camOn);
-  const remoteHasCam = Boolean(
-    remotePeer?.videoStream ||
-      (Array.isArray(remotePeer?.publishedTracks) &&
-        remotePeer.publishedTracks.some(
-          (t: any) => t === 2 || t === "2" || String(t).toLowerCase() === "video"
-        ))
-  );
+  const participantHasCam = (p: any) =>
+    Boolean(
+      p?.videoStream ||
+        (Array.isArray(p?.publishedTracks) &&
+          p.publishedTracks.some(
+            (t: any) =>
+              t === 2 || t === "2" || String(t).toLowerCase() === "video"
+          ))
+    );
 
+  const localHasCam = Boolean(localParticipant?.videoStream || camOn);
+  const remoteHasCam = participantHasCam(remotePeer);
   const renderAvatar = (
     name: string,
     imgUrl: string | undefined,
-    speaking: boolean
+    speaking: boolean,
+    sizeClass = "w-20 h-20 text-2xl"
   ) => (
     <div className="relative flex items-center justify-center">
       {speaking && (
-        <span className="absolute -inset-3 rounded-full bg-emerald-500/25 animate-ping" />
+        <span className="absolute -inset-2.5 rounded-full bg-emerald-500/25 animate-ping" />
       )}
       <div
-        className={`relative w-20 h-20 rounded-full overflow-hidden flex items-center justify-center font-black text-2xl transition-all duration-150 ${
+        className={`relative ${sizeClass} rounded-full overflow-hidden flex items-center justify-center font-black transition-all duration-150 ${
           speaking
             ? "ring-4 ring-emerald-400 scale-105 shadow-lg shadow-emerald-500/40"
             : "ring-2 ring-emerald-500/20"
@@ -480,6 +511,7 @@ function LeafstyCallRoomUI({
       </div>
     </div>
   );
+
   const [pipPos, setPipPos] = useState<{ x: number; y: number } | null>(null);
   const dragStateRef = React.useRef<{
     pointerId: number;
@@ -523,6 +555,10 @@ function LeafstyCallRoomUI({
   };
 
   if (minimized) {
+    const miniHasVisual = Boolean(
+      activeScreenSharer || (remotePeer && remoteHasCam) || localHasCam
+    );
+
     return (
       <div
         onPointerDown={handleStartPipDrag}
@@ -539,10 +575,10 @@ function LeafstyCallRoomUI({
               }
             : { right: "16px", bottom: "16px" }
         }
-        className="fixed z-[90] w-72 sm:w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white cursor-grab active:cursor-grabbing touch-none select-none"
+        className="fixed z-[90] w-72 sm:w-80 rounded-2xl bg-[#071611]/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl p-3 text-white cursor-grab active:cursor-grabbing touch-none select-none space-y-2.5"
       >
-        <ParticipantsAudio participants={remoteParticipants} />
-        <div className="flex items-center justify-between gap-2 mb-2.5">
+        <ParticipantsAudio participants={uniqueRemotes} />
+        <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
@@ -550,7 +586,9 @@ function LeafstyCallRoomUI({
             </div>
             <p className="text-[11px] text-emerald-300/80 truncate">
               {peerConnected
-                ? `Connected · ${remotePeer?.name || peerName || "Peer"}`
+                ? uniqueRemotes.length > 1
+                  ? `${uniqueRemotes.length + 1} in call`
+                  : `Connected · ${remotePeer?.name || peerName || "Peer"}`
                 : "Voice Connected · Drag to move"}
             </p>
           </div>
@@ -576,6 +614,42 @@ function LeafstyCallRoomUI({
           </div>
         </div>
 
+        {miniHasVisual && (
+          <div className="relative w-full aspect-video rounded-xl bg-black border border-emerald-500/25 overflow-hidden">
+            <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-contain">
+              {activeScreenSharer ? (
+                <ParticipantView
+                  participant={activeScreenSharer}
+                  trackType="screenShareTrack"
+                  muteAudio
+                  ParticipantViewUI={null}
+                />
+              ) : remotePeer && remoteHasCam ? (
+                <ParticipantView
+                  participant={remotePeer}
+                  trackType="videoTrack"
+                  muteAudio
+                  ParticipantViewUI={null}
+                />
+              ) : localParticipant && localHasCam ? (
+                <ParticipantView
+                  participant={localParticipant}
+                  trackType="videoTrack"
+                  muteAudio
+                  ParticipantViewUI={null}
+                />
+              ) : null}
+            </div>
+            <span className="absolute bottom-1.5 left-2 px-1.5 py-0.5 rounded bg-black/70 text-[10px] font-bold text-emerald-200">
+              {activeScreenSharer
+                ? "Screen Share"
+                : remotePeer && remoteHasCam
+                ? remotePeer.name || peerName || "Peer"
+                : "You"}
+            </span>
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -584,7 +658,11 @@ function LeafstyCallRoomUI({
               micOn ? "bg-white/10 hover:bg-white/15" : "bg-red-500"
             }`}
           >
-            {micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+            {micOn ? (
+              <Mic className="w-3.5 h-3.5" />
+            ) : (
+              <MicOff className="w-3.5 h-3.5" />
+            )}
             <span>{micOn ? "Mute" : "Muted"}</span>
           </button>
           <button
@@ -605,14 +683,16 @@ function LeafstyCallRoomUI({
   }
   return (
     <section className="absolute inset-0 z-40 flex flex-col justify-between bg-[#07110d] text-white p-3 sm:p-5 overflow-hidden">
-    <ParticipantsAudio participants={remoteParticipants} />
+      <ParticipantsAudio participants={uniqueRemotes} />
       <header className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-extrabold truncate">{roomLabel}</h3>
           <p className="text-xs text-emerald-400 truncate">
             {peerConnected
-              ? `Connected with ${remotePeer?.name || peerName || "Peer"}`
-              : "Ringing peer..."}
+              ? uniqueRemotes.length > 1
+                ? `${uniqueRemotes.length + 1} participants connected`
+                : `Connected with ${remotePeer?.name || peerName || "Peer"}`
+              : "Waiting for peer to join..."}
           </p>
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -701,9 +781,18 @@ function LeafstyCallRoomUI({
             </span>
           </div>
         )}
-        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 min-h-[130px] min-w-0">
+
+        <div
+          className={`flex-1 grid gap-3 min-h-[130px] min-w-0 ${
+            uniqueRemotes.length === 0
+              ? "grid-cols-1"
+              : uniqueRemotes.length === 1
+              ? "grid-cols-1 md:grid-cols-2"
+              : "grid-cols-2 lg:grid-cols-3"
+          }`}
+        >
           <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[130px] min-w-0">
-          {localParticipant && localHasCam ? (
+            {localParticipant && localHasCam ? (
               <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
                 <ParticipantView
                   participant={localParticipant}
@@ -713,11 +802,18 @@ function LeafstyCallRoomUI({
                 />
               </div>
             ) : (
-              renderAvatar(
-                currentUserId,
-                currentUserImage,
-                Boolean(localParticipant?.isSpeaking)
-              )
+              <div className="flex flex-col items-center gap-2">
+                {renderAvatar(
+                  currentUserId,
+                  currentUserImage,
+                  Boolean(localParticipant?.isSpeaking)
+                )}
+                {uniqueRemotes.length === 0 && (
+                  <span className="text-xs font-semibold text-zinc-400">
+                    Waiting for others to join...
+                  </span>
+                )}
+              </div>
             )}
             <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/60 text-xs font-bold flex items-center gap-1.5 z-10">
               {localParticipant?.isSpeaking && (
@@ -727,41 +823,39 @@ function LeafstyCallRoomUI({
             </span>
           </article>
 
-          <article className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[130px] min-w-0">
-            {remotePeer ? (
-              remoteHasCam ? (
-                <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
-                                 <ParticipantView
-                  participant={remotePeer}
-                  trackType="videoTrack"
-                  muteAudio
-                  ParticipantViewUI={null}
-                />
-                </div>
-              ) : (
-                <div className="flex flex-col items-center gap-3">
-                  {renderAvatar(
-                    remotePeer.name || peerName || "Peer",
-                    remotePeer.image || peerImage,
-                    Boolean(remotePeer.isSpeaking)
+          {uniqueRemotes.map((peer: any) => {
+            const pHasCam = participantHasCam(peer);
+            const pName = peer.name || peerName || peer.userId || "Peer";
+            return (
+              <article
+                key={peer.userId || peer.sessionId}
+                className="relative rounded-3xl bg-[#0d1c16] border border-emerald-500/20 overflow-hidden flex items-center justify-center min-h-[130px] min-w-0"
+              >
+                {pHasCam ? (
+                  <div className="w-full h-full [&_.str-video\_\_participant-view]:w-full [&_.str-video\_\_participant-view]:h-full [&_video]:w-full [&_video]:h-full [&_video]:object-cover">
+                    <ParticipantView
+                      participant={peer}
+                      trackType="videoTrack"
+                      muteAudio
+                      ParticipantViewUI={null}
+                    />
+                  </div>
+                ) : (
+                  renderAvatar(
+                    pName,
+                    peer.image || peerImage,
+                    Boolean(peer.isSpeaking)
+                  )
+                )}
+                <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/60 text-xs font-bold flex items-center gap-1.5 z-10">
+                  {peer.isSpeaking && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   )}
-                </div>
-              )
-            ) : (
-              <div className="flex flex-col items-center gap-3">
-                {renderAvatar(peerName || "Peer", peerImage, false)}
-                <span className="text-xs font-semibold text-zinc-400">
-                  Waiting for peer to answer...
+                  {pName}
                 </span>
-              </div>
-            )}
-            <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-lg bg-black/60 text-xs font-bold flex items-center gap-1.5 z-10">
-              {remotePeer?.isSpeaking && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              )}
-              {remotePeer?.name || peerName || "Peer"}
-            </span>
-          </article>
+              </article>
+            );
+          })}
         </div>
       </main>
 
