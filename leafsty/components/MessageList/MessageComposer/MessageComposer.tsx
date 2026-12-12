@@ -5,6 +5,7 @@ import { upload } from "@vercel/blob/client";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../../../types/DiscordContext";
 import { ReplyTarget } from "../CustomMessage/CustomMessage";
+import StickerPicker, { LeafstyStickerItem } from "../StickerPicker";
 import KlipyGifPicker, { KlipyGifItem } from "./KlipyGifPicker";
 import LeafstyGamesModal from "../../LeafstyGamesModal";
 import { enqueueOfflineMessage } from "../../LeafstyOfflineManager";
@@ -30,6 +31,7 @@ import {
   Gamepad2,
   Slash,
   BarChart3,
+  Sticker,
 } from "lucide-react";
 
 interface EmojiEntry {
@@ -312,6 +314,20 @@ export default function CustomMessageComposer({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sampledWaveRef = useRef<number[]>([]);
   const recordStartRef = useRef<number>(0);
+  const [showStickerPicker, setShowStickerPicker] = useState(false);
+
+const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
+  setShowStickerPicker(false);
+  await sendPayload("", [
+    {
+      type: "leafsty_sticker",
+      image_url: sticker.url,
+      thumb_url: sticker.url,
+      title: sticker.title || "Sticker",
+    },
+  ]);
+};
+
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const sendingRef = useRef(false);
@@ -1181,6 +1197,15 @@ export default function CustomMessageComposer({
             />
           </div>
         )}
+
+{showStickerPicker && (
+        <div className="absolute bottom-full right-14 mb-2 z-40">
+          <StickerPicker
+            onSelectSticker={handleSelectSticker}
+            onClose={() => setShowStickerPicker(false)}
+          />
+        </div>
+      )}
   
         {showPollModal && (
           <div className="absolute bottom-full right-4 mb-2 z-40 w-80 sm:w-96 rounded-2xl bg-[#081914] border border-emerald-500/30 p-4 shadow-2xl space-y-3">
@@ -1843,6 +1868,24 @@ export default function CustomMessageComposer({
               >
                 GIF
               </button>
+
+              <button
+          type="button"
+          onClick={() => {
+            setShowEmojiPicker(false);
+            setShowGifPicker(false);
+            setShowPollBuilder(false);
+            setShowStickerPicker((v) => !v);
+          }}
+          title="Stickers"
+          className={`p-1.5 rounded-lg transition cursor-pointer ${
+            showStickerPicker
+              ? "bg-emerald-500/25 text-emerald-200"
+              : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+          }`}
+        >
+          <Sticker className="w-4 h-4" />
+        </button>
 
               <button
                 type="button"

@@ -602,7 +602,8 @@ export default function CustomMessage({
         att?.thumb_url ||
         att?.asset_url ||
         att?.type === "leafsty_poll" ||
-        att?.type === "leafsty_voice"
+        att?.type === "leafsty_voice" ||
+        att?.type === "leafsty_sticker"
     )
   );
 
@@ -1086,6 +1087,23 @@ export default function CustomMessage({
                   />
                 );
               }
+
+              if (
+                att?.type === "leafsty_sticker" &&
+                (att?.image_url || att?.thumb_url)
+              ) {
+                const stickerUrl = att.image_url || att.thumb_url;
+                return (
+                  <div key={idx} className="py-0.5">
+                    <img
+                      src={stickerUrl}
+                      alt={att?.title || "Sticker"}
+                      title={att?.title || "Sticker"}
+                      className="w-32 h-32 sm:w-36 sm:h-36 object-contain hover:scale-105 transition-transform select-none"
+                    />
+                  </div>
+                );
+              }   
 
               if (att?.type === "leafsty_call") {
                 return (
