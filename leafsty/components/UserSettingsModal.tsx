@@ -726,16 +726,24 @@ export default function UserSettingsModal({
             </div>
   
             <button
-              type="button"
-              onClick={() => {
-                onClose();
+            type="button"
+            onClick={() => {
+              onClose();
+              if (onLogout) {
                 onLogout();
-              }}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-red-400 hover:bg-red-500/15 transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4 shrink-0" />
-              <span>Log Out</span>
-            </button>
+              } else {
+                try {
+                  localStorage.removeItem("leafsty_user");
+                } catch {}
+                client?.disconnectUser?.().catch(() => {});
+                window.location.reload();
+              }
+            }}
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-red-400 hover:bg-red-500/15 transition cursor-pointer shrink-0"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span>Log Out</span>
+          </button>
           </aside>
           <div className="flex-1 flex flex-col min-w-0">
           <div className="px-6 py-4 border-b border-emerald-500/15 bg-[#061410] flex items-center justify-between">
