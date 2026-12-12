@@ -1874,7 +1874,6 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
           onClick={() => {
             setShowEmojiPicker(false);
             setShowGifPicker(false);
-            setShowPollBuilder(false);
             setShowStickerPicker((v) => !v);
           }}
           title="Stickers"
