@@ -51,12 +51,15 @@ export default function DmSettingsModal({
 
   const channelId = String(channel?.id || "");
   const membersObj = channel?.state?.members || {};
-  const membersList: any[] = Object.values(membersObj);
+  const [membersList, setMembersList] = useState<any[]>([]);
 
   useEffect(() => {
     if (!isOpen || !channel) return;
     setGroupName(String(channel.data?.name || ""));
     setGroupImage(String(channel.data?.image || ""));
+    setMembersList(
+      channel?.state?.members ? Object.values(channel.state.members) : []
+    );
     setAddUsername("");
     setErrorText(null);
     setSavedNotice(null);
@@ -161,7 +164,27 @@ export default function DmSettingsModal({
     setAddingMember(true);
     setErrorText(null);
     try {
-      await channel.addMembers?.([clean]);
+      const res = await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add-members",
+          channelType: channel.type || "messaging",
+          channelId: channel.id,
+          members: [clean],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Could not add @${clean}`);
+
+      if (Array.isArray(data?.members)) {
+        setMembersList(data.members);
+      } else {
+        setMembersList((prev) => [
+          ...prev,
+          { user_id: clean, user: { id: clean, name: clean } },
+        ]);
+      }
       setAddUsername("");
       window.dispatchEvent(new Event("leafsty:channels-updated"));
       flashNotice(`Added @${clean} to the group!`);
@@ -182,7 +205,30 @@ export default function DmSettingsModal({
     });
     if (!ok) return;
     try {
-      await channel.removeMembers?.([targetId]);
+      const res = await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "remove-member",
+          channelType: channel.type || "messaging",
+          channelId: channel.id,
+          targetUserId: targetId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Could not remove member");
+
+      if (Array.isArray(data?.members)) {
+        setMembersList(data.members);
+      } else {
+        setMembersList((prev) =>
+          prev.filter(
+            (m: any) =>
+              String(m?.user?.id || m?.user_id || "").toLowerCase() !==
+              targetId.toLowerCase()
+          )
+        );
+      }
       window.dispatchEvent(new Event("leafsty:channels-updated"));
       flashNotice(`Removed @${targetId}`);
     } catch (err: any) {
