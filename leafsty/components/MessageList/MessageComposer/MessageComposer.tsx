@@ -32,6 +32,7 @@ import {
   Slash,
   BarChart3,
   Sticker,
+  Plus,
 } from "lucide-react";
 
 interface EmojiEntry {
@@ -315,6 +316,7 @@ export default function CustomMessageComposer({
   const sampledWaveRef = useRef<number[]>([]);
   const recordStartRef = useRef<number>(0);
   const [showStickerPicker, setShowStickerPicker] = useState(false);
+  const [showPlusMenu, setShowPlusMenu] = useState(false);
 
 const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
   setShowStickerPicker(false);
@@ -1701,16 +1703,149 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
         </div>
       ) : (
         <form onSubmit={handleFormSubmit} className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          title="Attach Files or Images (Up to 1 GB)"
+          className="p-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-emerald-300 hover:text-emerald-50 hover:border-emerald-400/50 transition cursor-pointer shrink-0 flex items-center justify-center"
+        >
+          <Paperclip className="w-4 h-4" />
+        </button>
+
+        <div className="relative shrink-0">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title="Attach Files or Images (Up to 1 GB)"
-            className="p-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-emerald-300 hover:text-emerald-50 hover:border-emerald-400/50 transition cursor-pointer shrink-0 flex items-center justify-center"
+            onClick={() => {
+              setShowGifPicker(false);
+              setShowStickerPicker(false);
+              setShowEmojiPicker(false);
+              setShowPlusMenu((v) => !v);
+            }}
+            title="More Actions (Polls, Games, Commands, Spoiler)"
+            className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-all duration-200 cursor-pointer ${
+              showPlusMenu
+                ? "bg-emerald-600 border-emerald-400 text-white shadow-lg shadow-emerald-950/60"
+                : "bg-[#0d261e] hover:bg-emerald-500/20 border-emerald-500/25 text-emerald-300 hover:text-emerald-50"
+            }`}
           >
-            <Paperclip className="w-4 h-4" />
+            <Plus
+              className={`w-4 h-4 transition-transform duration-200 ${
+                showPlusMenu ? "rotate-45" : "rotate-0"
+              }`}
+            />
           </button>
 
-          <div className="relative flex-1">
+          {showPlusMenu && (
+            <div className="leafsty-plus-menu-enter absolute bottom-full left-0 mb-2.5 w-60 rounded-2xl bg-[#081914]/95 backdrop-blur-md border border-emerald-500/35 shadow-2xl p-1.5 z-40 space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPlusMenu(false);
+                  setShowEmojiPicker(false);
+                  setShowGifPicker(false);
+                  setShowStickerPicker(false);
+                  setShowGames(false);
+                  setShowSlashMenu(false);
+                  setShowPollModal(true);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-left text-xs font-extrabold text-emerald-100 transition cursor-pointer group"
+              >
+                <span className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <BarChart3 className="w-3.5 h-3.5" />
+                </span>
+                <div>
+                  <div>Create a Poll</div>
+                  <div className="text-[10px] font-medium text-emerald-300/60">
+                    Live vote in chat
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPlusMenu(false);
+                  setShowEmojiPicker(false);
+                  setShowGifPicker(false);
+                  setShowStickerPicker(false);
+                  setShowPollModal(false);
+                  setShowSlashMenu(false);
+                  setShowGames(true);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-left text-xs font-extrabold text-emerald-100 transition cursor-pointer group"
+              >
+                <span className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-400/25 text-amber-300 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <Gamepad2 className="w-3.5 h-3.5" />
+                </span>
+                <div>
+                  <div>Arcade &amp; Games</div>
+                  <div className="text-[10px] font-medium text-emerald-300/60">
+                    Play &amp; earn Leafs
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPlusMenu(false);
+                  setShowEmojiPicker(false);
+                  setShowGifPicker(false);
+                  setShowStickerPicker(false);
+                  setShowGames(false);
+                  setShowPollModal(false);
+                  if (!text.trimStart().startsWith("/")) {
+                    setText((prev) => `/${prev}`);
+                  }
+                  setShowSlashMenu(true);
+                  setSlashIndex(0);
+                  inputRef.current?.focus();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-left text-xs font-extrabold text-emerald-100 transition cursor-pointer group"
+              >
+                <span className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-400/25 text-sky-300 font-mono font-black text-xs flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  /
+                </span>
+                <div>
+                  <div>Slash Commands</div>
+                  <div className="text-[10px] font-medium text-emerald-300/60">
+                    {canAdmin
+                      ? "/poll, /mod, /ban, /coinflip..."
+                      : "/poll, /roll, /coinflip..."}
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPlusMenu(false);
+                  setText((prev) => {
+                    const trimmed = prev.trim();
+                    if (!trimmed) return "||spoiler||";
+                    if (trimmed.startsWith("||") && trimmed.endsWith("||")) {
+                      return trimmed.slice(2, -2);
+                    }
+                    return `||${prev}||`;
+                  });
+                  inputRef.current?.focus();
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-emerald-500/20 text-left text-xs font-extrabold text-emerald-100 transition cursor-pointer group"
+              >
+                <span className="w-7 h-7 rounded-lg bg-purple-500/15 border border-purple-400/25 text-purple-300 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <Lock className="w-3.5 h-3.5" />
+                </span>
+                <div>
+                  <div>Spoiler Tag</div>
+                  <div className="text-[10px] font-medium text-emerald-300/60">
+                    Wrap text in ||spoilers||
+                  </div>
+                </div>
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="relative flex-1">
             <input
               ref={inputRef}
               type="text"
@@ -1723,6 +1858,9 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                 }
               }}
               onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setShowPlusMenu(false);
+                }
                 if (slashMatches.length > 0) {
                   if (e.key === "ArrowDown") {
                     e.preventDefault();
@@ -1784,76 +1922,17 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                   channel?.stopTyping?.().catch(() => {});
                 }
               }}
-              placeholder={`Message ${channelLabel} or create a poll...`}
-              className="w-full pl-3.5 pr-48 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
+              placeholder={`Message ${channelLabel}...`}
+              className="w-full pl-3.5 pr-28 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
             />
 
             <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => {
+                  setShowPlusMenu(false);
                   setShowEmojiPicker(false);
-                  setShowGifPicker(false);
-                  setShowGames(false);
-                  setShowSlashMenu(false);
-                  setShowPollModal((v) => !v);
-                }}
-                title="Create Live Poll"
-                className={`w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
-                  showPollModal
-                    ? "bg-emerald-500/25 text-emerald-100"
-                    : "text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15"
-                }`}
-              >
-                <BarChart3 className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowEmojiPicker(false);
-                  setShowGifPicker(false);
-                  setShowSlashMenu(false);
-                  setShowPollModal(false);
-                  setShowGames((v) => !v);
-                }}
-                title="Leafsty Arcade Games"
-                className={`w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
-                  showGames
-                    ? "bg-emerald-500/25 text-emerald-100"
-                    : "text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15"
-                }`}
-              >
-                <Gamepad2 className="w-4 h-4" />
-              </button>
-
-              {canAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowEmojiPicker(false);
-                    setShowGifPicker(false);
-                    setShowGames(false);
-                    setShowPollModal(false);
-                    setShowSlashMenu((v) => !v);
-                    setSlashIndex(0);
-                    inputRef.current?.focus();
-                  }}
-                  title="Admin Slash Commands (/)"
-                  className={`w-7 h-7 rounded-lg border font-mono text-xs font-extrabold flex items-center justify-center transition cursor-pointer ${
-                    showSlashMenu || text.trimStart().startsWith("/")
-                      ? "bg-emerald-500/30 border-emerald-400 text-emerald-100"
-                      : "bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:text-emerald-50 hover:bg-emerald-500/25 hover:border-emerald-400/60"
-                  }`}
-                >
-                  /
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowEmojiPicker(false);
+                  setShowStickerPicker(false);
                   setShowGames(false);
                   setShowSlashMenu(false);
                   setShowPollModal(false);
@@ -1870,38 +1949,46 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
               </button>
 
               <button
-          type="button"
-          onClick={() => {
-            setShowEmojiPicker(false);
-            setShowGifPicker(false);
-            setShowStickerPicker((v) => !v);
-          }}
-          title="Stickers"
-          className={`p-1.5 rounded-lg transition cursor-pointer ${
-            showStickerPicker
-              ? "bg-emerald-500/25 text-emerald-200"
-              : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
-          }`}
-        >
-          <Sticker className="w-4 h-4" />
-        </button>
+                type="button"
+                onClick={() => {
+                  setShowPlusMenu(false);
+                  setShowEmojiPicker(false);
+                  setShowGifPicker(false);
+                  setShowGames(false);
+                  setShowSlashMenu(false);
+                  setShowPollModal(false);
+                  setShowStickerPicker((v) => !v);
+                }}
+                title="Stickers"
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                  showStickerPicker
+                    ? "bg-emerald-500/25 text-emerald-100"
+                    : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+                }`}
+              >
+                <Sticker className="w-4 h-4" />
+              </button>
 
               <button
                 type="button"
                 onClick={() => {
+                  setShowPlusMenu(false);
                   setShowGifPicker(false);
+                  setShowStickerPicker(false);
                   setShowGames(false);
                   setShowSlashMenu(false);
                   setShowPollModal(false);
                   setShowEmojiPicker((v) => !v);
                 }}
                 title="Emojis"
-                className="w-7 h-7 rounded-lg text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15 flex items-center justify-center transition cursor-pointer"
+                className={`w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                  showEmojiPicker
+                    ? "bg-emerald-500/25 text-emerald-100"
+                    : "text-emerald-300/70 hover:text-emerald-50 hover:bg-emerald-500/15"
+                }`}
               >
                 <Smile className="w-4 h-4" />
               </button>
-
-              <Lock className="w-3.5 h-3.5 text-emerald-400/50 ml-0.5 pointer-events-none" />
             </div>
           </div>
 
@@ -1932,3 +2019,4 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
     </div>
   );
 }
+
