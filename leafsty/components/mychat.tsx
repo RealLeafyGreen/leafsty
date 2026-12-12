@@ -1081,6 +1081,8 @@ export default function MyChat() {
           </>
         )}
 
+<LeafsWalletButton currentUserId={currentUserId} />
+
         <LeafstyTerminal
           isOpen={showTerminal}
           onClose={() => setShowTerminal(false)}
