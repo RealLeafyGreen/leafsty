@@ -82,7 +82,9 @@ export async function POST(req: NextRequest) {
       const channelType = String(body?.channelType || "messaging");
       const channelId = String(body?.channelId || "").trim();
       const members = Array.isArray(body?.members)
-        ? body.members.map((m: any) => String(m).trim().toLowerCase()).filter(Boolean)
+        ? body.members
+            .map((m: any) => String(m).trim().toLowerCase())
+            .filter(Boolean)
         : [];
 
       if (!channelId || members.length === 0) {
@@ -93,8 +95,37 @@ export async function POST(req: NextRequest) {
       }
 
       const ch = (serverClient as any).chat.channel(channelType, channelId);
-      await ch.addMembers(members);
-      const q = await ch.queryMembers({});
+      await ch.update({ add_members: members });
+      const q = await ch
+        .queryMembers({ payload: { filter_conditions: {}, limit: 100 } })
+        .catch(() => ({ members: [] }));
+
+      return NextResponse.json({
+        ok: true,
+        members: Array.isArray(q?.members) ? q.members : [],
+      });
+    }
+
+    if (action === "remove-member") {
+      const channelType = String(body?.channelType || "messaging");
+      const channelId = String(body?.channelId || "").trim();
+      const targetUserId = String(body?.targetUserId || "")
+        .trim()
+        .toLowerCase();
+
+      if (!channelId || !targetUserId) {
+        return NextResponse.json(
+          { error: "Missing channelId or targetUserId" },
+          { status: 400 }
+        );
+      }
+
+      const ch = (serverClient as any).chat.channel(channelType, channelId);
+      await ch.update({ remove_members: [targetUserId] });
+      const q = await ch
+        .queryMembers({ payload: { filter_conditions: {}, limit: 100 } })
+        .catch(() => ({ members: [] }));
+
       return NextResponse.json({
         ok: true,
         members: Array.isArray(q?.members) ? q.members : [],
