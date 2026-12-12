@@ -104,7 +104,7 @@ interface UserSettingsModalProps {
     | "keybinds"
     | "developer";
   onClose: () => void;
-  onLogout: () => void;
+  onLogout?: () => void;
 }
 
 export default function UserSettingsModal({
