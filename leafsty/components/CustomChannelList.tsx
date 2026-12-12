@@ -26,6 +26,7 @@ import {
   Settings,
   Users,
   Trash2,
+  Store,
 } from "lucide-react";
 
 export default function CustomChannelList() {
@@ -958,6 +959,30 @@ export default function CustomChannelList() {
                 </span>
               )}
             </button>
+            <button
+  type="button"
+  onClick={() =>
+    window.dispatchEvent(
+      new CustomEvent("leafsty:open-settings", {
+        detail: { tab: "marketplace" },
+      })
+    )
+  }
+  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-xs font-extrabold text-emerald-100 transition cursor-pointer"
+>
+  <span className="flex items-center gap-2">
+    <Store className="w-4 h-4 text-emerald-400 shrink-0" />
+    <span>Creator Shop</span>
+  </span>
+  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#061410] border border-emerald-500/25 text-[10px] font-black text-emerald-300">
+    <img
+      src="/logoEyes.png"
+      alt="Leafs"
+      className="w-3 h-3 object-contain"
+    />
+    <span>Shop</span>
+  </span>
+</button>
           </div>
         )}
 

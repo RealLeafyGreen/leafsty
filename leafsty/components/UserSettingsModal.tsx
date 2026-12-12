@@ -1,1796 +1,1587 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import {
-  SLEEP_CURFEW_KEY,
-  getSleepCurfewConfig,
-  getLocalUtcLabel,
-} from "./SleepCurfewOverlay";
-import { uploadFileToVercelBlob } from "@/lib/blobUpload";
+import { useChatContext } from "stream-chat-react";
+import { uploadFileToVercelBlob } from "../lib/blobUpload";
 import {
   X,
   User,
+  Shield,
   Palette,
   Mic,
-  Shield,
-  Bell,
-  Keyboard,
-  Terminal,
+  Volume2,
   LogOut,
   Check,
-  Plus,
-  Lock,
-  Volume2,
-  Video,
-  Image as ImageIcon,
-  ShieldCheck,
-  Mail,
   KeyRound,
+  Bell,
+  Lock,
+  Plus,
   Copy,
+  Mail,
   Trash2,
+  Link2,
+  Sparkles,
+  Keyboard,
+  Code2,
+  RefreshCw,
+  Bug,
+  Download,
+  Trophy,
+  Store,
 } from "lucide-react";
 import { leafstyConfirm } from "./LeafstyDialog";
-import { LEAFSTY_SOCIAL_PLATFORMS } from "../utils/leafstySocials";
-import { SocialBrandIcon } from "./SocialBrandIcon";
+import LeafsLeaderboard from "./LeafsLeaderboard";
+import CreatorMarketplace from "./CreatorMarketplace";
 
-export interface UserSettingsModalProps {
-  isOpen: boolean;
-  user?: any;
-  profile?: any;
-  onClose: () => void;
-  onSave?: (updated: any) => Promise<void> | void;
-  onLogout?: () => void;
-}
+export type LeafstyThemeId =
+  | "midnight-emerald"
+  | "abyssal-obsidian"
+  | "forest-mint"
+  | "cyber-neon"
+  | "daylight-sage";
 
-const BANNER_COLORS = [
-  "#10b981",
-  "#14b8a6",
-  "#06b6d4",
-  "#3b82f6",
-  "#6366f1",
-  "#a855f7",
-  "#ec4899",
-  "#f43f5e",
-  "#f59e0b",
-  "#84cc16",
-  "linear-gradient(135deg, #10b981 0%, #06b6d4 100%)",
-  "linear-gradient(135deg, #6366f1 0%, #ec4899 100%)",
-  "linear-gradient(135deg, #f59e0b 0%, #ef4444 100%)",
-  "linear-gradient(135deg, #0f172a 0%, #059669 100%)",
+export const LEAFSTY_THEMES: Array<{
+  id: LeafstyThemeId;
+  name: string;
+  desc: string;
+  bg: string;
+  accent: string;
+  text: string;
+}> = [
+  {
+    id: "midnight-emerald",
+    name: "Midnight Emerald (Default)",
+    desc: "Deep dark forest with emerald glow",
+    bg: "#071410",
+    accent: "#10b981",
+    text: "#ecfdf5",
+  },
+  {
+    id: "abyssal-obsidian",
+    name: "Abyssal Obsidian",
+    desc: "Ultra-dark OLED charcoal & teal",
+    bg: "#07090b",
+    accent: "#14b8a6",
+    text: "#f4f4f5",
+  },
+  {
+    id: "forest-mint",
+    name: "Forest Mint",
+    desc: "Rich botanical green & bright mint",
+    bg: "#0b221a",
+    accent: "#34d399",
+    text: "#ecfdf5",
+  },
+  {
+    id: "cyber-neon",
+    name: "Cyber Emerald",
+    desc: "High-contrast matrix green & lime",
+    bg: "#040d0a",
+    accent: "#22c55e",
+    text: "#dcfce7",
+  },
+  {
+    id: "daylight-sage",
+    name: "Daylight Sage",
+    desc: "Clean light sage & crisp pine",
+    bg: "#ecfdf5",
+    accent: "#059669",
+    text: "#064e3b",
+  },
 ];
 
-const LEAFSTY_THEMES = [
-  {
-    id: "dark",
-    name: "Midnight Forest",
-    desc: "Classic deep emerald dark mode",
-    swatch: "from-[#061410] via-[#0d261e] to-emerald-500",
-  },
-  {
-    id: "light",
-    name: "Botanical Daylight",
-    desc: "Crisp sunlit sage & white",
-    swatch: "from-emerald-100 via-teal-50 to-emerald-500",
-  },
-  {
-    id: "abyss",
-    name: "Bioluminescent Abyss",
-    desc: "Deep ocean midnight & cyan glow",
-    swatch: "from-[#030712] via-[#0c192c] to-cyan-400",
-  },
-  {
-    id: "sakura",
-    name: "Twilight Blossom",
-    desc: "Velvet plum & soft rose accents",
-    swatch: "from-[#160b18] via-[#27132a] to-pink-400",
-  },
-  {
-    id: "amber",
-    name: "Autumn Canopy",
-    desc: "Warm espresso & golden amber",
-    swatch: "from-[#171008] via-[#291c0e] to-amber-400",
-  },
-  {
-    id: "amoled",
-    name: "Pitch OLED",
-    desc: "True zero-nit black with neon mint",
-    swatch: "from-black via-zinc-950 to-emerald-400",
-  },
-] as const;
-
-type SettingsTab =
-  | "account"
-  | "profile"
-  | "appearance"
-  | "voice"
-  | "privacy"
-  | "notifications"
-  | "keybinds"
-  | "developer";
+interface UserSettingsModalProps {
+  isOpen: boolean;
+  initialTab?:
+    | "account"
+    | "profile"
+    | "security"
+    | "appearance"
+    | "voice"
+    | "leaderboard"
+    | "marketplace"
+    | "privacy"
+    | "keybinds"
+    | "developer";
+  onClose: () => void;
+  onLogout: () => void;
+}
 
 export default function UserSettingsModal({
   isOpen,
-  user,
-  profile,
+  initialTab = "account",
   onClose,
-  onSave,
   onLogout,
 }: UserSettingsModalProps) {
-  const sourceUser = profile || user || {};
-    const userId = (() => {
-    const direct = String(sourceUser?.id || "").trim().toLowerCase();
-    if (direct) return direct;
-    if (typeof window !== "undefined") {
-      try {
-        const raw = JSON.parse(localStorage.getItem("leafsty_user") || "{}");
-        return String(raw?.id || "").trim().toLowerCase();
-      } catch {}
+  const { client } = useChatContext() as any;
+  const user = (client?.user || {}) as any;
+  const currentUserId = String(client?.userID || user?.id || "");
+
+  const [activeTab, setActiveTab] = useState<
+    | "account"
+    | "profile"
+    | "security"
+    | "appearance"
+    | "voice"
+    | "leaderboard"
+    | "marketplace"
+    | "privacy"
+    | "keybinds"
+    | "developer"
+  >(initialTab);
+
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
     }
-    return "";
-  })();
+  }, [isOpen, initialTab]);
+  const [displayName, setDisplayName] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [statusText, setStatusText] = useState("Encrypted • Online");
+  const [pronouns, setPronouns] = useState("");
+  const [bio, setBio] = useState("");
+  const [bannerColor, setBannerColor] = useState("#064e3b");
+  const [socialGithub, setSocialGithub] = useState("");
+  const [socialTwitter, setSocialTwitter] = useState("");
+  const [socialWebsite, setSocialWebsite] = useState("");
+  const avatarFileRef = useRef<HTMLInputElement | null>(null);
+  const bannerFileRef = useRef<HTMLInputElement | null>(null);
 
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
-  const [theme, setTheme] = useState<string>("dark");
-  const [saving, setSaving] = useState(false);
-  const [savedBanner, setSavedBanner] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [adminNotice, setAdminNotice] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [twoFaEnabled, setTwoFaEnabled] = useState(false);
+  const [twoFaMethod, setTwoFaMethod] = useState<"totp" | "email">("totp");
+  const [twoFaEmail, setTwoFaEmail] = useState("");
+  const [setupMethod, setSetupMethod] = useState<"totp" | "email">("totp");
+  const [setupEmailInput, setSetupEmailInput] = useState("");
+  const [pendingSecret, setPendingSecret] = useState("");
+  const [pendingOtpUrl, setPendingOtpUrl] = useState("");
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [otpInput, setOtpInput] = useState("");
+  const [twoFaBusy, setTwoFaBusy] = useState(false);
 
-  const [form, setForm] = useState({
-    name: sourceUser?.displayName || sourceUser?.name || userId || "",
-    username: sourceUser?.username || sourceUser?.handle || userId || "",
-    avatarUrl: sourceUser?.image || "",
-    bannerColor: sourceUser?.banner || sourceUser?.bannerColor || "#10b981",
-    status:
-      sourceUser?.status || sourceUser?.statusText || "Encrypted • Online",
-    pronouns: sourceUser?.pronouns || "",
-    bio: sourceUser?.bio || sourceUser?.aboutMe || "",
-    socials: (sourceUser?.socials ||
-      sourceUser?.custom?.socials ||
-      {}) as Record<string, string>,
-  });
+  const [selectedTheme, setSelectedTheme] =
+    useState<LeafstyThemeId>("midnight-emerald");
+  const [compactMode, setCompactMode] = useState(false);
+  const [soundEffects, setSoundEffects] = useState(true);
 
-  const [prefs, setPrefs] = useState({
-    compactMode: false,
-    soundEffects: true,
-    desktopNotifications: true,
-    dmNotifications: true,
-    serverNotifications: true,
-    mentionOnlyServers: false,
-    showMessagePreview: true,
-    dndMuteAll: true,
-    readReceipts: true,
-    typingIndicators: true,
-    noiseSuppression: true,
-    echoCancellation: true,
-  });
-
-  const [pwForm, setPwForm] = useState({
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: "",
-  });
-  const [pwStatus, setPwStatus] = useState<{
-    loading: boolean;
-    error: string | null;
-    success: boolean;
-  }>({ loading: false, error: null, success: false });
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState<boolean>(() =>
-  Boolean(sourceUser?.custom?.twoFactorEnabled || sourceUser?.twoFactorEnabled)
-);
-const [twoFactorMethod, setTwoFactorMethod] = useState<"totp" | "email">(() =>
-  (sourceUser?.custom?.twoFactorMethod || sourceUser?.twoFactorMethod) === "email"
-    ? "email"
-    : "totp"
-);
-const [twoFactorStep, setTwoFactorStep] = useState<"idle" | "setup-totp" | "setup-email" | "disable">("idle");
-const [totpSetup, setTotpSetup] = useState<{
-  secret: string;
-  otpauthUrl: string;
-  backupCodes: string[];
-} | null>(null);
-const [twoFactorEmail, setTwoFactorEmail] = useState<string>(
-  String(
-    sourceUser?.custom?.twoFactorEmail ||
-      sourceUser?.googleEmail ||
-      sourceUser?.custom?.googleEmail ||
-      ""
-  )
-);
-const [emailCodeSentTo, setEmailCodeSentTo] = useState<string>("");
-const [twoFactorCodeInput, setTwoFactorCodeInput] = useState("");
-const [savedBackupCodes, setSavedBackupCodes] = useState<string[]>([]);
-const [twoFactorBusy, setTwoFactorBusy] = useState(false);
-const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
+  const [readReceipts, setReadReceipts] = useState(true);
+  const [onlineStatusVisible, setOnlineStatusVisible] = useState(true);
+  const [dmFriendsOnly, setDmFriendsOnly] = useState(false);
+  const [blockedUsers, setBlockedUsers] = useState<string[]>([]);
+  const [devMode, setDevMode] = useState(false);
 
   const [testingMic, setTestingMic] = useState(false);
-  const [micBars, setMicBars] = useState<number[]>(Array(24).fill(8));
-  const [micError, setMicError] = useState<string | null>(null);
-  const [testingVideo, setTestingVideo] = useState(false);
-  const [videoError, setVideoError] = useState<string | null>(null);
-  const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
+  const [micLevel, setMicLevel] = useState(0);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
 
-  const [sleepCurfew, setSleepCurfew] = useState(() => getSleepCurfewConfig());
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
 
-  const updateSleepCurfew = (
-    patch: Partial<{ enabled: boolean; startHour: number; endHour: number }>
-  ) => {
-    setSleepCurfew((prev) => {
-      const next = { ...prev, ...patch };
-      try {
-        localStorage.setItem(SLEEP_CURFEW_KEY, JSON.stringify(next));
-        window.dispatchEvent(new Event("leafsty:curfew-updated"));
-      } catch {}
-      return next;
-    });
-  };
-
-  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
-  const bannerFileInputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
-    if (!isOpen) {
-      setTestingMic(false);
-      setTestingVideo(false);
-      return;
-    }
+    if (!isOpen) return;
+    setDisplayName(user.displayName || user.name || currentUserId || "");
+    setAvatarUrl(user.image || "");
+    setStatusText(user.status || "Encrypted • Online");
+    setPronouns(user.pronouns || "");
+    setBio(user.bio || user.aboutMe || "");
+    setBannerColor(user.banner || user.bannerColor || "#064e3b");
+    setSocialGithub(user.socials?.github || "");
+    setSocialTwitter(user.socials?.twitter || "");
+    setSocialWebsite(user.socials?.website || "");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPendingSecret("");
+    setPendingOtpUrl("");
+    setEmailOtpSent(false);
+    setOtpInput("");
+    setErrorText(null);
+    setSavedNotice(null);
 
-    let cancelled = false;
-    let savedLocal: any = {};
     try {
-      const raw = JSON.parse(localStorage.getItem("leafsty_user") || "{}");
-      if (String(raw?.id || "").toLowerCase() === userId) savedLocal = raw;
+      const savedTheme = localStorage.getItem(
+        "leafsty_theme"
+      ) as LeafstyThemeId;
+      if (savedTheme) setSelectedTheme(savedTheme);
+      setCompactMode(localStorage.getItem("leafsty_compact") === "true");
+      setSoundEffects(localStorage.getItem("leafsty_sounds") !== "false");
+      setReadReceipts(localStorage.getItem("leafsty_read_receipts") !== "false");
+      setOnlineStatusVisible(
+        localStorage.getItem("leafsty_online_visible") !== "false"
+      );
+      setDmFriendsOnly(localStorage.getItem("leafsty_dm_friends_only") === "true");
+      setDevMode(localStorage.getItem("leafsty_dev_mode") === "true");
+      const rawBlocked = JSON.parse(
+        localStorage.getItem("leafsty_blocked_users") || "[]"
+      );
+      setBlockedUsers(Array.isArray(rawBlocked) ? rawBlocked : []);
     } catch {}
 
-    const applyUserToForm = (u: any) => {
-      const merged = { ...sourceUser, ...savedLocal, ...(u || {}) };
-      const custom = merged?.custom || merged || {};
-      setTwoFactorEnabled(Boolean(custom.twoFactorEnabled));
-      setTwoFactorMethod(custom.twoFactorMethod === "email" ? "email" : "totp");
-      if (custom.twoFactorEmail && !twoFactorEmail) {
-        setTwoFactorEmail(String(custom.twoFactorEmail));
-      }
-      const resolvedDisplay =
-        (merged.displayName && merged.displayName !== userId
-          ? merged.displayName
-          : "") ||
-        (merged.name && merged.name !== userId ? merged.name : "") ||
-        merged.name ||
-        userId ||
-        "";
-
-      setForm({
-        name: resolvedDisplay,
-        username: merged.username || merged.handle || userId || "",
-        avatarUrl: merged.image || "",
-        bannerColor: merged.banner || merged.bannerColor || "#10b981",
-        status:
-          merged.status || merged.statusText || "Encrypted • Online",
-        pronouns: merged.pronouns || "",
-        bio: merged.bio || merged.aboutMe || "",
-        socials: {
-          ...(sourceUser?.custom?.socials || {}),
-          ...(sourceUser?.socials || {}),
-          ...(savedLocal?.socials || {}),
-          ...(u?.custom?.socials || {}),
-          ...(u?.socials || {}),
-        },
-      });
-    };
-
-    applyUserToForm(null);
-
-    if (userId) {
-      fetch("/api/users")
-        .then((r) => (r.ok ? r.json() : { users: [] }))
-        .then((data) => {
-          if (cancelled) return;
-          const found = (data?.users || []).find(
-            (u: any) => String(u?.id || "").trim().toLowerCase() === userId
-          );
-          if (found) {
-            applyUserToForm(found);
-            try {
-              localStorage.setItem(
-                "leafsty_user",
-                JSON.stringify({ ...savedLocal, ...found })
-              );
-            } catch {}
+    if (currentUserId) {
+      fetch("/api/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "status", userId: currentUserId }),
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          setTwoFaEnabled(Boolean(d?.enabled));
+          if (d?.method === "email" || d?.method === "totp") {
+            setTwoFaMethod(d.method);
+            setSetupMethod(d.method);
+          }
+          if (d?.email) {
+            setTwoFaEmail(d.email);
+            setSetupEmailInput(d.email);
           }
         })
         .catch(() => {});
     }
+  }, [
+    isOpen,
+    currentUserId,
+    user.displayName,
+    user.name,
+    user.image,
+    user.status,
+    user.pronouns,
+    user.bio,
+    user.aboutMe,
+    user.banner,
+    user.bannerColor,
+    user.socials,
+  ]);
+  useEffect(() => {
+    if (!testingMic) {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      audioCtxRef.current?.close().catch(() => {});
+      audioCtxRef.current = null;
+      setMicLevel(0);
+      return;
+    }
 
-    try {
-      const savedTheme = localStorage.getItem("leafsty_theme");
-      if (savedTheme) {
-        setTheme(savedTheme);
-        document.documentElement.setAttribute("data-theme", savedTheme);
+    let cancelled = false;
+    (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        const AudioCtx =
+          window.AudioContext || (window as any).webkitAudioContext;
+        const ctx = new AudioCtx();
+        audioCtxRef.current = ctx;
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+
+        const tick = () => {
+          if (cancelled) return;
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / data.length;
+          setMicLevel(Math.min(100, Math.round((avg / 128) * 100)));
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch {
+        setErrorText("Microphone permission denied.");
+        setTestingMic(false);
       }
-      const savedPrefs = JSON.parse(
-        localStorage.getItem("leafsty_prefs") || "null"
-      );
-      if (savedPrefs) setPrefs((p) => ({ ...p, ...savedPrefs }));
-    } catch {}
-
-    setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
-    setPwStatus({ loading: false, error: null, success: false });
-    setSavedBanner(false);
-    setSaveError(null);
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen, userId]);
-
-  useEffect(() => {
-    if (!testingMic) {
-      setMicBars(Array(24).fill(8));
-      setMicError(null);
-      return;
-    }
-
-    let active = true;
-    let stream: MediaStream | null = null;
-    let audioCtx: AudioContext | null = null;
-    let rafId = 0;
-
-    (async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!active) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        audioCtx = new AudioContext();
-        const source = audioCtx.createMediaStreamSource(stream);
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 64;
-        source.connect(analyser);
-        const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-        const tick = () => {
-          if (!active) return;
-          analyser.getByteFrequencyData(dataArray);
-          const bars = Array.from({ length: 24 }, (_, i) => {
-            const val = dataArray[i % dataArray.length] || 0;
-            return Math.max(8, Math.min(100, Math.round((val / 255) * 100)));
-          });
-          setMicBars(bars);
-          rafId = requestAnimationFrame(tick);
-        };
-        tick();
-      } catch (err: any) {
-        if (active) {
-          setMicError(err?.message || "Microphone access denied");
-          setTestingMic(false);
-        }
-      }
-    })();
-
-    return () => {
-      active = false;
-      cancelAnimationFrame(rafId);
-      stream?.getTracks().forEach((t) => t.stop());
-      audioCtx?.close().catch(() => {});
-    };
   }, [testingMic]);
 
   useEffect(() => {
-    if (!testingVideo) {
-      setVideoError(null);
-      return;
-    }
+    if (!isOpen) setTestingMic(false);
+  }, [isOpen]);
 
-    let active = true;
-    let stream: MediaStream | null = null;
+  if (!isOpen) return null;
 
-    (async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: 640, height: 360 },
-          audio: false,
-        });
-        if (!active) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        if (videoPreviewRef.current) {
-          videoPreviewRef.current.srcObject = stream;
-          await videoPreviewRef.current.play().catch(() => {});
-        }
-      } catch (err: any) {
-        if (active) {
-          setVideoError(err?.message || "Camera access denied");
-          setTestingVideo(false);
-        }
-      }
-    })();
+  const flashNotice = (msg: string) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 2600);
+  };
 
-    return () => {
-      active = false;
-      stream?.getTracks().forEach((t) => t.stop());
-      if (videoPreviewRef.current) {
-        videoPreviewRef.current.srcObject = null;
-      }
-    };
-  }, [testingVideo]);
-
-  const handleAvatarFilePick = async (file?: File) => {
+  const handleAvatarFile = async (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
     setSaving(true);
-    setSaveError(null);
+    setErrorText(null);
     try {
       const url = await uploadFileToVercelBlob(file);
-      setForm((prev) => ({ ...prev, avatarUrl: url }));
+      setAvatarUrl(url);
+      flashNotice("Avatar uploaded! Click Save Profile to apply.");
     } catch (err: any) {
-      setSaveError(err?.message || "Could not upload avatar");
+      setErrorText(err?.message || "Could not upload avatar");
     } finally {
       setSaving(false);
     }
   };
-  
-  const handleBannerFilePick = async (file?: File) => {
+
+  const handleBannerFile = async (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
     setSaving(true);
-    setSaveError(null);
+    setErrorText(null);
     try {
       const url = await uploadFileToVercelBlob(file);
-      setForm((prev) => ({ ...prev, bannerColor: url }));
+      setBannerColor(url);
+      flashNotice("Banner uploaded! Click Save Profile to apply.");
     } catch (err: any) {
-      setSaveError(err?.message || "Could not upload banner");
+      setErrorText(err?.message || "Could not upload banner");
     } finally {
       setSaving(false);
     }
-  };  
+  };
 
-  const handleSave = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (saving) return;
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUserId) return;
     setSaving(true);
-    setSaveError(null);
+    setErrorText(null);
     try {
-      const cleanedSocials: Record<string, string> = {};
-      for (const p of LEAFSTY_SOCIAL_PLATFORMS) {
-        const val = String(form.socials?.[p.key] || "").trim();
-        if (val) cleanedSocials[p.key] = val;
-      }
-
-      const payload = {
-        name: form.name.trim() || userId,
-        displayName: form.name.trim() || userId,
-        username: form.username.trim() || userId,
-        image: form.avatarUrl.trim(),
-        banner: form.bannerColor,
-        bannerColor: form.bannerColor,
-        status: form.status.trim() || "Encrypted • Online",
-        pronouns: form.pronouns.trim(),
-        bio: form.bio.trim(),
-        socials: cleanedSocials,
+      const trimmedDisplayName = displayName.trim() || currentUserId;
+      const cleanImage = avatarUrl.trim();
+      const cleanStatus = statusText.trim() || "Encrypted • Online";
+      const cleanPronouns = pronouns.trim();
+      const cleanBio = bio.trim();
+      const cleanBanner = bannerColor.trim() || "#064e3b";
+      const cleanSocials = {
+        github: socialGithub.trim(),
+        twitter: socialTwitter.trim(),
+        website: socialWebsite.trim(),
       };
 
       const res = await fetch("/api/profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, updates: payload }),
+        body: JSON.stringify({
+          userId: currentUserId,
+          displayName: trimmedDisplayName,
+          image: cleanImage,
+          status: cleanStatus,
+          pronouns: cleanPronouns,
+          bio: cleanBio,
+          banner: cleanBanner,
+          socials: cleanSocials,
+        }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.error || "Failed to save profile");
+      if (!res.ok) throw new Error(data?.error || "Could not update profile");
+
+      if (client?.user) {
+        (client.user as any).name = trimmedDisplayName;
+        (client.user as any).displayName = trimmedDisplayName;
+        (client.user as any).image = cleanImage;
+        (client.user as any).status = cleanStatus;
+        (client.user as any).pronouns = cleanPronouns;
+        (client.user as any).bio = cleanBio;
+        (client.user as any).banner = cleanBanner;
+        (client.user as any).socials = cleanSocials;
       }
 
-      try {
-        const cur = JSON.parse(localStorage.getItem("leafsty_user") || "{}");
-        localStorage.setItem(
-          "leafsty_user",
-          JSON.stringify({ ...cur, ...payload, ...(data?.updates || {}) })
-        );
-        localStorage.setItem("leafsty_prefs", JSON.stringify(prefs));
-      } catch {}
-
-      await onSave?.(payload);
-      window.dispatchEvent(new Event("leafsty:channels-updated"));
       window.dispatchEvent(new Event("leafsty:profile-updated"));
-      setSavedBanner(true);
-      setTimeout(() => setSavedBanner(false), 2500);
+      flashNotice("Profile updated across all servers & DMs!");
     } catch (err: any) {
-      setSaveError(err?.message || "Could not save profile");
+      setErrorText(err?.message || "Could not update profile");
     } finally {
       setSaving(false);
     }
   };
-  const handleThemeChange = (nextTheme: string) => {
-    setTheme(nextTheme);
-    try {
-      localStorage.setItem("leafsty_theme", nextTheme);
-      document.documentElement.setAttribute("data-theme", nextTheme);
-      window.dispatchEvent(
-        new CustomEvent("leafsty:theme-changed", { detail: nextTheme })
-      );
-    } catch {}
-  };
 
-  const handleResetPassword = async (e: React.FormEvent) => {
+  const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pwForm.newPassword.trim() || pwForm.newPassword.length < 4) {
-      setPwStatus({
-        loading: false,
-        error: "New password must be at least 4 characters.",
-        success: false,
-      });
+    if (!newPassword || newPassword.length < 6) {
+      setErrorText("New password must be at least 6 characters.");
       return;
     }
-    if (pwForm.newPassword !== pwForm.confirmPassword) {
-      setPwStatus({
-        loading: false,
-        error: "Passwords do not match.",
-        success: false,
-      });
+    if (newPassword !== confirmPassword) {
+      setErrorText("Passwords do not match.");
       return;
     }
-    setPwStatus({ loading: true, error: null, success: false });
+    setSaving(true);
+    setErrorText(null);
     try {
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "reset_password",
-          username: userId,
-          newPassword: pwForm.newPassword,
+          action: "change-password",
+          username: currentUserId,
+          newPassword,
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Password update failed");
-      setPwStatus({ loading: false, error: null, success: true });
-      setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      if (!res.ok) throw new Error(data?.error || "Could not update password");
+      setNewPassword("");
+      setConfirmPassword("");
+      flashNotice("Password updated!");
     } catch (err: any) {
-      setPwStatus({
-        loading: false,
-        error: err?.message || "Password update failed",
-        success: false,
+      setErrorText(err?.message || "Could not update password");
+    } finally {
+      setSaving(false);
+    }
+  };
+  const handleStart2FASetup = async () => {
+    if (!currentUserId) return;
+    if (setupMethod === "email" && !setupEmailInput.trim().includes("@")) {
+      setErrorText("Enter a valid email address for 2FA codes.");
+      return;
+    }
+    setTwoFaBusy(true);
+    setErrorText(null);
+    try {
+      const res = await fetch("/api/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "setup",
+          userId: currentUserId,
+          method: setupMethod,
+          email: setupEmailInput.trim(),
+        }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Could not start 2FA setup");
+      if (data?.method === "email") {
+        setEmailOtpSent(true);
+        setPendingSecret("");
+        setPendingOtpUrl("");
+        flashNotice(`6-digit verification code sent to ${data.email}!`);
+      } else {
+        setEmailOtpSent(false);
+        setPendingSecret(String(data?.secret || ""));
+        setPendingOtpUrl(String(data?.otpauthUrl || ""));
+      }
+    } catch (err: any) {
+      setErrorText(err?.message || "Could not start 2FA setup");
+    } finally {
+      setTwoFaBusy(false);
     }
   };
 
-  if (!isOpen) return null;
+  const handleVerifyEnable2FA = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpInput.trim()) return;
+    setTwoFaBusy(true);
+    setErrorText(null);
+    try {
+      const res = await fetch("/api/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify-enable",
+          userId: currentUserId,
+          code: otpInput.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Invalid verification code");
+      setTwoFaEnabled(true);
+      setTwoFaMethod(data?.method === "email" ? "email" : setupMethod);
+      if (data?.email) setTwoFaEmail(data.email);
+      setPendingSecret("");
+      setPendingOtpUrl("");
+      setEmailOtpSent(false);
+      setOtpInput("");
+      flashNotice("Two-Factor Authentication enabled!");
+    } catch (err: any) {
+      setErrorText(err?.message || "Verification failed");
+    } finally {
+      setTwoFaBusy(false);
+    }
+  };
 
-  const navItems: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
-    { id: "account", label: "My Account", icon: <User className="w-4 h-4" /> },
-    { id: "profile", label: "User Profile", icon: <Shield className="w-4 h-4" /> },
-    { id: "appearance", label: "Appearance", icon: <Palette className="w-4 h-4" /> },
-    { id: "voice", label: "Voice & Video", icon: <Mic className="w-4 h-4" /> },
-    { id: "privacy", label: "E2EE & Privacy", icon: <Lock className="w-4 h-4" /> },
-    { id: "notifications", label: "Notifications", icon: <Bell className="w-4 h-4" /> },
-    { id: "keybinds", label: "Keybinds", icon: <Keyboard className="w-4 h-4" /> },
-    { id: "developer", label: "Developer & Data", icon: <Terminal className="w-4 h-4" /> },
-  ];
+  const handleDisable2FA = async () => {
+    const ok = await leafstyConfirm({
+      title: "Disable 2FA",
+      danger: true,
+      confirmLabel: "Disable 2FA",
+      message:
+        "Are you sure you want to disable Two-Factor Authentication on your account?",
+    });
+    if (!ok) return;
+    setTwoFaBusy(true);
+    setErrorText(null);
+    try {
+      const res = await fetch("/api/2fa", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "disable", userId: currentUserId }),
+      });
+      if (res.ok) {
+        setTwoFaEnabled(false);
+        flashNotice("2FA disabled.");
+      }
+    } finally {
+      setTwoFaBusy(false);
+    }
+  };
 
-  const isBannerImage =
-    form.bannerColor.startsWith("http") ||
-    form.bannerColor.startsWith("data:") ||
-    form.bannerColor.startsWith("/");
+  const handleSelectTheme = (themeId: LeafstyThemeId) => {
+    setSelectedTheme(themeId);
+    try {
+      localStorage.setItem("leafsty_theme", themeId);
+      window.dispatchEvent(
+        new CustomEvent("leafsty:theme-changed", { detail: { themeId } })
+      );
+    } catch {}
+    flashNotice("Theme applied!");
+  };
 
-  return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-    >
+  const togglePref = (
+    key: string,
+    nextVal: boolean,
+    setter: (v: boolean) => void,
+    label: string
+  ) => {
+    setter(nextVal);
+    try {
+      localStorage.setItem(key, String(nextVal));
+      window.dispatchEvent(new Event("leafsty:prefs-updated"));
+    } catch {}
+    flashNotice(`${label} ${nextVal ? "enabled" : "disabled"}`);
+  };
+
+  const handleUnblockUser = async (targetId: string) => {
+    const next = blockedUsers.filter((id) => id !== targetId);
+    setBlockedUsers(next);
+    try {
+      localStorage.setItem("leafsty_blocked_users", JSON.stringify(next));
+      window.dispatchEvent(new Event("leafsty:blocked-updated"));
+    } catch {}
+    await fetch("/api/moderation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "unblock",
+        userId: currentUserId,
+        targetUserId: targetId,
+      }),
+    }).catch(() => {});
+    flashNotice(`Unblocked @${targetId}`);
+  };
+
+  const isBannerUrl =
+    bannerColor.startsWith("http") || bannerColor.startsWith("data:");
+    return (
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl h-[620px] max-h-[90vh] rounded-3xl bg-[#081914] border border-emerald-500/25 shadow-2xl overflow-hidden flex text-emerald-50"
+        onClick={onClose}
+        className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
       >
-        <div className="w-56 sm:w-64 bg-[#061410] border-r border-emerald-500/15 p-4 flex flex-col justify-between shrink-0">
-          <div>
-            <div className="px-3 mb-3 text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80">
-              Leafsty Settings
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-4xl h-[88vh] rounded-3xl bg-[#081914] border border-emerald-500/25 shadow-2xl overflow-hidden text-emerald-50 flex flex-col sm:flex-row"
+        >
+          <aside className="w-full sm:w-56 bg-[#061410] border-b sm:border-b-0 sm:border-r border-emerald-500/15 p-3 sm:p-4 flex sm:flex-col justify-between gap-2 overflow-x-auto sm:overflow-y-auto shrink-0">
+            <div className="flex sm:flex-col gap-1 min-w-max sm:min-w-0">
+              <div className="hidden sm:block px-3 pb-2 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/70">
+                User Settings
+              </div>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("account")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "account"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <User className="w-4 h-4 shrink-0" />
+                <span>My Account</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("profile")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "profile"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span>Profile</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("security")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "security"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Shield className="w-4 h-4 shrink-0" />
+                <span>Security &amp; 2FA</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("appearance")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "appearance"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Palette className="w-4 h-4 shrink-0" />
+                <span>Appearance</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("voice")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "voice"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Mic className="w-4 h-4 shrink-0" />
+                <span>Voice &amp; Video</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("leaderboard")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "leaderboard"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Trophy className="w-4 h-4 shrink-0" />
+                <span>Leafs Leaderboard</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("marketplace")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "marketplace"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Store className="w-4 h-4 shrink-0" />
+                <span>Creator Shop</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("privacy")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "privacy"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Privacy &amp; Safety</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("keybinds")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "keybinds"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Keyboard className="w-4 h-4 shrink-0" />
+                <span>Keybinds</span>
+              </button>
+  
+              <button
+                type="button"
+                onClick={() => setActiveTab("developer")}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  activeTab === "developer"
+                    ? "bg-emerald-600 text-white"
+                    : "text-emerald-200/75 hover:text-white hover:bg-emerald-500/15"
+                }`}
+              >
+                <Code2 className="w-4 h-4 shrink-0" />
+                <span>Developer</span>
+              </button>
             </div>
-            <nav className="space-y-1">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    activeTab === item.id
-                      ? "bg-emerald-500/20 text-white border border-emerald-500/30"
-                      : "text-emerald-200/75 hover:bg-emerald-500/10 hover:text-emerald-50"
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </nav>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                localStorage.removeItem("leafsty_user");
-              } catch {}
-              if (onLogout) onLogout();
-              else window.location.reload();
-            }}
-            className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-extrabold text-red-400 hover:bg-red-500/15 transition cursor-pointer"
-          >
-            <span>Log Out</span>
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 flex flex-col min-w-0">
-          <div className="px-7 py-5 border-b border-emerald-500/15 flex items-center justify-between">
-            <div>
-              <h2 className="text-lg font-extrabold text-white">
-                {navItems.find((n) => n.id === activeTab)?.label}
-              </h2>
-              <p className="text-xs text-emerald-300/70">
-                Manage your Leafsty identity, security & workspace preferences
-              </p>
-            </div>
+  
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onLogout();
+              }}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-extrabold text-red-400 hover:bg-red-500/15 transition cursor-pointer shrink-0"
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span>Log Out</span>
+            </button>
+          </aside>
+          <div className="flex-1 flex flex-col min-w-0">
+          <div className="px-6 py-4 border-b border-emerald-500/15 bg-[#061410] flex items-center justify-between">
+            <h2 className="text-base font-extrabold text-white capitalize">
+              {activeTab === "security"
+                ? "Security & Two-Factor Auth"
+                : activeTab === "voice"
+                ? "Voice & Video"
+                : activeTab === "leaderboard"
+                ? "Leafs Leaderboard"
+                : activeTab === "marketplace"
+                ? "Creator Sticker Shop"
+                : activeTab === "privacy"
+                ? "Privacy & Safety"
+                : activeTab}
+            </h2>
             <button
               type="button"
               onClick={onClose}
-              title="Close Settings"
-              className="w-9 h-9 rounded-full bg-[#0d261e] border border-emerald-500/25 flex items-center justify-center text-emerald-200 hover:text-white cursor-pointer"
+              className="w-8 h-8 rounded-full bg-[#0d261e] border border-emerald-500/25 flex items-center justify-center text-emerald-200 hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto no-scrollbar p-7 space-y-6">
-            {savedBanner && (
+          <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            {savedNotice && (
               <div className="px-4 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-200 flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-400" />
-                <span>Saved! Your Leafsty profile and settings are updated.</span>
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{savedNotice}</span>
               </div>
             )}
 
-            {saveError && (
-              <div className="px-4 py-2.5 rounded-xl bg-red-500/20 border border-red-400/40 text-xs font-bold text-red-200">
-                {saveError}
+            {errorText && (
+              <div className="px-4 py-2.5 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
+                {errorText}
               </div>
             )}
 
-            {activeTab === "profile" && (
-              <form onSubmit={handleSave} className="space-y-5">
-                <div className="rounded-2xl overflow-hidden border border-emerald-500/25 bg-[#061410]">
+            {activeTab === "account" && (
+              <div className="space-y-5">
+                <div className="rounded-2xl bg-[#0d261e] border border-emerald-500/20 overflow-hidden">
                   <div
-                    className="h-24 w-full transition-all"
+                    className="h-24 w-full bg-cover bg-center"
                     style={
-                      isBannerImage
-                        ? {
-                            backgroundImage: `url(${form.bannerColor})`,
-                            backgroundSize: "cover",
-                            backgroundPosition: "center",
-                          }
-                        : { background: form.bannerColor }
+                      isBannerUrl
+                        ? { backgroundImage: `url(${bannerColor})` }
+                        : { backgroundColor: bannerColor || "#064e3b" }
                     }
                   />
-                  <div className="px-4 pb-3 -mt-8 flex items-end justify-between">
-                    <div className="flex items-end gap-3">
-                      {form.avatarUrl ? (
-                        <img
-                          src={form.avatarUrl}
-                          alt="Preview"
-                          className="w-16 h-16 rounded-2xl border-4 border-[#061410] object-cover bg-emerald-600"
-                        />
-                      ) : (
-                        <div className="w-16 h-16 rounded-2xl border-4 border-[#061410] bg-emerald-600 flex items-center justify-center text-xl font-black text-white">
-                          {(form.name || userId || "L").charAt(0).toUpperCase()}
-                        </div>
-                      )}
+                  <div className="px-5 pb-5 -mt-9 flex flex-wrap items-end justify-between gap-3">
+                    <div className="flex items-end gap-3.5">
+                      <div className="w-16 h-16 rounded-full bg-emerald-600 ring-4 ring-[#0d261e] text-white font-black text-2xl flex items-center justify-center overflow-hidden shrink-0">
+                        {avatarUrl ? (
+                          <img
+                            src={avatarUrl}
+                            alt={displayName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          (displayName || currentUserId || "L")
+                            .charAt(0)
+                            .toUpperCase()
+                        )}
+                      </div>
                       <div className="pb-0.5">
-                        <div className="text-sm font-extrabold text-white">
-                          {form.name || userId}
+                        <div className="text-base font-extrabold text-white">
+                          {displayName || currentUserId}
                         </div>
                         <div className="text-xs text-emerald-300/75">
-                          @{form.username || userId}
-                          {form.pronouns ? ` • ${form.pronouns}` : ""}
+                          @{currentUserId}
+                          {pronouns ? ` · ${pronouns}` : ""}
                         </div>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("profile")}
+                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Edit User Profile
+                    </button>
                   </div>
                 </div>
+
+                <form
+                  onSubmit={handleUpdatePassword}
+                  className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3"
+                >
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Change Password</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="New password (min 6 chars)"
+                      className="px-3.5 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+                    />
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm new password"
+                      className="px-3.5 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={saving || !newPassword}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    {saving ? "Updating..." : "Update Password"}
+                  </button>
+                </form>
+              </div>
+            )}
+            {activeTab === "profile" && (
+              <form onSubmit={handleSaveProfile} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                      Username (@handle)
-                    </label>
-                    <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-extrabold text-emerald-400">
-                        @
-                      </span>
-                      <input
-                        type="text"
-                        value={form.username}
-                        onChange={(e) =>
-                          setForm((p) => ({
-                            ...p,
-                            username: e.target.value
-                              .toLowerCase()
-                              .replace(/[^a-z0-9_.-]/g, ""),
-                          }))
-                        }
-                        maxLength={24}
-                        className="w-full pl-8 pr-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
                       Display Name
                     </label>
                     <input
                       type="text"
-                      value={form.name}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, name: e.target.value }))
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                    Avatar Image URL or Animated GIF Upload
-                  </label>
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      ref={avatarFileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => {
-                        handleAvatarFilePick(e.target.files?.[0]);
-                        e.target.value = "";
-                      }}
-                      className="hidden"
-                    />
-                    <input
-                      type="text"
-                      value={form.avatarUrl}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, avatarUrl: e.target.value }))
-                      }
-                      placeholder="https://... or click + to upload PNG/GIF"
-                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => avatarFileInputRef.current?.click()}
-                      title="Upload Avatar Image or Animated GIF"
-                      className="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center shrink-0 transition cursor-pointer shadow-md"
-                    >
-                      <Plus className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-2">
-                    Profile Banner Colour, Gradient, or Animated GIF
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {BANNER_COLORS.map((swatch) => (
-                      <button
-                        key={swatch}
-                        type="button"
-                        onClick={() =>
-                          setForm((p) => ({ ...p, bannerColor: swatch }))
-                        }
-                        style={{ background: swatch }}
-                        className={`w-8 h-8 rounded-full transition cursor-pointer ${
-                          form.bannerColor === swatch
-                            ? "ring-2 ring-white scale-110"
-                            : "opacity-80 hover:opacity-100"
-                        }`}
-                      />
-                    ))}
-                    <label
-                      title="Pick Custom Hex Color"
-                      className="w-8 h-8 rounded-full border border-emerald-400/50 bg-[#0d261e] flex items-center justify-center cursor-pointer overflow-hidden"
-                    >
-                      <input
-                        type="color"
-                        value={
-                          form.bannerColor.startsWith("#")
-                            ? form.bannerColor
-                            : "#10b981"
-                        }
-                        onChange={(e) =>
-                          setForm((p) => ({ ...p, bannerColor: e.target.value }))
-                        }
-                        className="w-10 h-10 cursor-pointer border-0 bg-transparent"
-                      />
-                    </label>
-                    <input
-                      ref={bannerFileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => {
-                        handleBannerFilePick(e.target.files?.[0]);
-                        e.target.value = "";
-                      }}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => bannerFileInputRef.current?.click()}
-                      className="px-3 py-1.5 rounded-xl bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/30 text-xs font-bold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <ImageIcon className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Upload Banner / GIF</span>
-                    </button>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
                       Pronouns
                     </label>
                     <input
                       type="text"
-                      value={form.pronouns}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, pronouns: e.target.value }))
-                      }
-                      placeholder="e.g. they/them, she/her, he/him"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                      Custom Status
-                    </label>
-                    <input
-                      type="text"
-                      value={form.status}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, status: e.target.value }))
-                      }
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 focus:outline-none focus:border-emerald-400"
+                      value={pronouns}
+                      onChange={(e) => setPronouns(e.target.value)}
+                      placeholder="e.g. they/them, he/him, she/her"
+                      className="w-full px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-1.5">
-                    About Me
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+                    Custom Status
+                  </label>
+                  <input
+                    type="text"
+                    value={statusText}
+                    onChange={(e) => setStatusText(e.target.value)}
+                    placeholder="Encrypted • Online"
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+                    About Me / Bio
                   </label>
                   <textarea
                     rows={3}
-                    value={form.bio}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, bio: e.target.value }))
-                    }
-                    placeholder="Share a short bio on your profile card..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400 resize-none"
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    placeholder="Tell friends a little about yourself..."
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400 resize-none"
                   />
                 </div>
 
-                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/85">
-                      Connected Socials (Shown on Your Profile Card)
-                    </div>
-                    <span className="text-[10px] font-bold text-emerald-300/60">
-                      {
-                        Object.values(form.socials || {}).filter((v) =>
-                          String(v || "").trim()
-                        ).length
-                      }{" "}
-                      linked
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {LEAFSTY_SOCIAL_PLATFORMS.map((platform) => (
-                      <div
-                        key={platform.key}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 focus-within:border-emerald-400"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+                      Avatar URL or Upload
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        ref={avatarFileRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          handleAvatarFile(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                        className="hidden"
+                      />
+                      <input
+                        type="text"
+                        value={avatarUrl}
+                        onChange={(e) => setAvatarUrl(e.target.value)}
+                        placeholder="https://..."
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => avatarFileRef.current?.click()}
+                        title="Upload Avatar"
+                        className="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold cursor-pointer shrink-0"
                       >
-                        <span
-                          title={platform.label}
-                          className="text-emerald-300 shrink-0"
-                        >
-                          <SocialBrandIcon
-                            platform={platform.key}
-                            className="w-4 h-4"
-                          />
-                        </span>
-                        <span className="text-[11px] font-bold text-emerald-300/75 shrink-0 w-16 truncate">
-                          {platform.label}
-                        </span>
-                        <input
-                          type="text"
-                          value={form.socials?.[platform.key] || ""}
-                          onChange={(e) =>
-                            setForm((p) => ({
-                              ...p,
-                              socials: {
-                                ...(p.socials || {}),
-                                [platform.key]: e.target.value,
-                              },
-                            }))
-                          }
-                          placeholder={platform.placeholder}
-                          className="flex-1 min-w-0 bg-transparent text-xs text-emerald-50 placeholder:text-emerald-300/35 focus:outline-none"
-                        />
-                      </div>
-                    ))}
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+                      Banner Color or Image
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        ref={bannerFileRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => {
+                          handleBannerFile(e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                        className="hidden"
+                      />
+                      <input
+                        type="text"
+                        value={bannerColor}
+                        onChange={(e) => setBannerColor(e.target.value)}
+                        placeholder="#064e3b or https://..."
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => bannerFileRef.current?.click()}
+                        title="Upload Banner"
+                        className="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold transition cursor-pointer shadow-lg"
-                  >
-                    {saving ? "Saving..." : "Save Profile"}
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="relative">
+                    <Link2 className="w-3.5 h-3.5 text-emerald-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={socialGithub}
+                      onChange={(e) => setSocialGithub(e.target.value)}
+                      placeholder="GitHub username"
+                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Link2 className="w-3.5 h-3.5 text-emerald-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={socialTwitter}
+                      onChange={(e) => setSocialTwitter(e.target.value)}
+                      placeholder="X / Twitter handle"
+                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Link2 className="w-3.5 h-3.5 text-emerald-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={socialWebsite}
+                      onChange={(e) => setSocialWebsite(e.target.value)}
+                      placeholder="Website URL"
+                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
+                    />
+                  </div>
                 </div>
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  {saving ? "Saving..." : "Save Profile"}
+                </button>
               </form>
             )}
+            {activeTab === "security" && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-extrabold text-white flex items-center gap-2">
+                      <span>Two-Factor Authentication (2FA)</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          twoFaEnabled
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
+                            : "bg-amber-500/20 text-amber-300 border border-amber-400/40"
+                        }`}
+                      >
+                        {twoFaEnabled
+                          ? `ENABLED (${twoFaMethod.toUpperCase()})`
+                          : "OFF"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-emerald-300/70 mt-0.5">
+                      {twoFaEnabled && twoFaMethod === "email"
+                        ? `6-digit codes sent to ${twoFaEmail} at sign-in.`
+                        : "Protect your Leafsty account with a 6-digit code at sign-in."}
+                    </p>
+                  </div>
 
+                  {twoFaEnabled ? (
+                    <button
+                      type="button"
+                      disabled={twoFaBusy}
+                      onClick={handleDisable2FA}
+                      className="px-4 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/40 text-red-300 text-xs font-extrabold cursor-pointer"
+                    >
+                      Disable 2FA
+                    </button>
+                  ) : (
+                    !pendingSecret &&
+                    !emailOtpSent && (
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                        <div className="flex rounded-xl bg-[#061410] p-1 border border-emerald-500/20">
+                          <button
+                            type="button"
+                            onClick={() => setSetupMethod("totp")}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              setupMethod === "totp"
+                                ? "bg-emerald-600 text-white"
+                                : "text-emerald-300/75"
+                            }`}
+                          >
+                            Authenticator App
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSetupMethod("email")}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              setupMethod === "email"
+                                ? "bg-emerald-600 text-white"
+                                : "text-emerald-300/75"
+                            }`}
+                          >
+                            Email OTP
+                          </button>
+                        </div>
+
+                        {setupMethod === "email" && (
+                          <input
+                            type="email"
+                            value={setupEmailInput}
+                            onChange={(e) => setSetupEmailInput(e.target.value)}
+                            placeholder="Enter email address"
+                            className="px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none"
+                          />
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={twoFaBusy}
+                          onClick={handleStart2FASetup}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          {twoFaBusy
+                            ? "Starting..."
+                            : setupMethod === "email"
+                            ? "Send Email Code"
+                            : "Enable 2FA"}
+                        </button>
+                      </div>
+                    )
+                  )}
+                </div>
+
+                {(pendingSecret || emailOtpSent) && !twoFaEnabled && (
+                  <form
+                    onSubmit={handleVerifyEnable2FA}
+                    className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-400/35 space-y-3"
+                  >
+                    {pendingSecret ? (
+                      <>
+                        <div className="text-xs font-extrabold text-emerald-200">
+                          Step 1: Add this setup key to Google Authenticator, Authy, or 1Password:
+                        </div>
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 font-mono text-xs text-emerald-300 select-all">
+                          <span className="truncate">{pendingSecret}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(pendingSecret);
+                              flashNotice("Setup key copied!");
+                            }}
+                            className="p-1.5 rounded-lg hover:bg-emerald-500/20 text-emerald-200 cursor-pointer shrink-0"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {pendingOtpUrl && (
+                          <div className="text-[11px] text-emerald-300/65 break-all">
+                            URI: {pendingOtpUrl}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-emerald-200">
+                        <Mail className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>
+                          We sent a 6-digit verification code to{" "}
+                          <strong>{setupEmailInput}</strong>.
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="text-xs font-extrabold text-emerald-200">
+                      Step 2: Enter the 6-digit code to activate 2FA:
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otpInput}
+                        onChange={(e) =>
+                          setOtpInput(e.target.value.replace(/\D/g, ""))
+                        }
+                        placeholder="000000"
+                        className="w-40 px-3.5 py-2 rounded-xl bg-[#061410] border border-emerald-500/30 font-mono text-sm tracking-widest text-white focus:outline-none focus:border-emerald-400"
+                      />
+                      <button
+                        type="submit"
+                        disabled={twoFaBusy || otpInput.length !== 6}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer"
+                      >
+                        {twoFaBusy ? "Verifying..." : "Verify & Enable"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
             {activeTab === "appearance" && (
               <div className="space-y-5">
                 <div>
-                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80 mb-2">
-                    Workspace Themes ({LEAFSTY_THEMES.length} Available)
-                  </label>
+                  <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-400/80 mb-2.5">
+                    Color Theme
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {LEAFSTY_THEMES.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => handleThemeChange(t.id)}
-                        className={`p-3.5 rounded-2xl border text-left transition cursor-pointer flex items-center gap-3 ${
-                          theme === t.id
-                            ? "bg-emerald-500/20 border-emerald-400 text-white shadow-md"
-                            : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80 hover:border-emerald-400/40"
-                        }`}
-                      >
-                        <div
-                          className={`w-10 h-10 rounded-xl bg-gradient-to-br ${t.swatch} border border-white/15 shrink-0`}
-                        />
-                        <div className="min-w-0">
-                          <div className="text-sm font-extrabold truncate">
-                            {t.name}
-                          </div>
-                          <div className="text-xs opacity-75 truncate">
-                            {t.desc}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <div className="text-sm font-extrabold text-white">
-                        Sleep Mode Curfew (10:00 PM – 4:00 AM)
-                      </div>
-                      <div className="text-xs text-emerald-300/70">
-                        Local UTC zone:{" "}
-                        <span className="font-mono text-emerald-200">
-                          {getLocalUtcLabel()}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateSleepCurfew({ enabled: !sleepCurfew.enabled })
-                      }
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 ${
-                        sleepCurfew.enabled
-                          ? "bg-emerald-600 text-white"
-                          : "bg-[#061410] border border-emerald-500/25 text-emerald-300/75"
-                      }`}
-                    >
-                      {sleepCurfew.enabled ? "Enabled" : "Off"}
-                    </button>
-                  </div>
-                </div>
-
-              </div>
-            )}
-            {activeTab === "voice" && (
-              <div className="space-y-5">
-                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-sm font-extrabold text-white">
-                        Microphone & Live Sound Waves
-                      </div>
-                      <div className="text-xs text-emerald-300/70">
-                        Speak to verify your input sensitivity in real time
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setTestingMic((v) => !v)}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                    >
-                      <Volume2 className="w-4 h-4" />
-                      <span>{testingMic ? "Stop Mic Test" : "Test Audio"}</span>
-                    </button>
-                  </div>
-
-                  <div className="h-16 px-4 rounded-xl bg-[#061410] border border-emerald-500/20 flex items-center justify-center gap-1.5">
-                    {micBars.map((height, idx) => (
-                      <div
-                        key={idx}
-                        style={{ height: `${height}%` }}
-                        className={`flex-1 rounded-full transition-all duration-75 ${
-                          testingMic ? "bg-emerald-400" : "bg-emerald-900/50"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  {micError && (
-                    <div className="text-xs text-red-400">{micError}</div>
-                  )}
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-sm font-extrabold text-white">
-                        Camera Video Test
-                      </div>
-                      <div className="text-xs text-emerald-300/70">
-                        Preview your webcam before joining a call
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setTestingVideo((v) => !v)}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer"
-                    >
-                      <Video className="w-4 h-4" />
-                      <span>
-                        {testingVideo ? "Stop Camera" : "Test Video"}
-                      </span>
-                    </button>
-                  </div>
-
-                  <div className="relative aspect-video w-full rounded-xl bg-[#061410] border border-emerald-500/20 overflow-hidden flex items-center justify-center">
-                    <video
-                      ref={videoPreviewRef}
-                      muted
-                      playsInline
-                      className={`w-full h-full object-cover scale-x-[-1] ${
-                        testingVideo ? "block" : "hidden"
-                      }`}
-                    />
-                    {!testingVideo && (
-                      <div className="flex flex-col items-center gap-1.5 text-xs text-emerald-300/60">
-                        <Video className="w-6 h-6 text-emerald-400/50" />
-                        <span>Click &ldquo;Test Video&rdquo; to preview camera</span>
-                      </div>
-                    )}
-                  </div>
-                  {videoError && (
-                    <div className="text-xs text-red-400">{videoError}</div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {activeTab === "notifications" && (
-              <div className="space-y-3">
-                {[
-                  {
-                    key: "dndMuteAll",
-                    title: "Mute All Sounds & Popups in Do Not Disturb",
-                    desc: "Silence incoming DM chimes and desktop banners when your status is Do Not Disturb",
-                  },
-                  {
-                    key: "soundEffects",
-                    title: "Notification Sound Effects",
-                    desc: "Play Leafsty chime when receiving new DMs or mentions",
-                  },
-                  {
-                    key: "desktopNotifications",
-                    title: "Desktop Push Notifications",
-                    desc: "Show browser notifications with sender display name & avatar when tabbed out",
-                  },
-                  {
-                    key: "showMessagePreview",
-                    title: "Show Message Content in Notifications",
-                    desc: "Include message text preview inside notifications instead of only sender name",
-                  },
-                  {
-                    key: "dmNotifications",
-                    title: "Direct Message Alerts",
-                    desc: "Notify for all incoming private direct messages",
-                  },
-                  {
-                    key: "serverNotifications",
-                    title: "Server Channel Alerts",
-                    desc: "Notify for new messages in your joined servers",
-                  },
-                ].map((item) => {
-                  const enabled = Boolean((prefs as any)[item.key]);
-                  return (
-                    <div
-                      key={item.key}
-                      className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-4"
-                    >
-                      <div>
-                        <div className="text-sm font-extrabold text-white">
-                          {item.title}
-                        </div>
-                        <div className="text-xs text-emerald-300/70">
-                          {item.desc}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = { ...prefs, [item.key]: !enabled };
-                          setPrefs(next);
-                          try {
-                            localStorage.setItem(
-                              "leafsty_prefs",
-                              JSON.stringify(next)
-                            );
-                          } catch {}
-                        }}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition cursor-pointer shrink-0 ${
-                          enabled
-                            ? "bg-emerald-600 text-white"
-                            : "bg-[#061410] border border-emerald-500/25 text-emerald-300/75"
-                        }`}
-                      >
-                        {enabled ? "On" : "Off"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            {activeTab === "account" && (
-              <div className="space-y-5">
-                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs text-emerald-300/70">Username</div>
-                    <div className="text-sm font-extrabold text-white">
-                      @{form.username || userId}
-                    </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">
-                    E2EE Active
-                  </span>
-                </div>
-
-                <form onSubmit={handleResetPassword} className="space-y-3">
-                  <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-400/80">
-                    Change Password
-                  </div>
-                  <input
-                    type="password"
-                    value={pwForm.newPassword}
-                    onChange={(e) =>
-                      setPwForm((p) => ({ ...p, newPassword: e.target.value }))
-                    }
-                    placeholder="New password"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50"
-                  />
-                  <input
-                    type="password"
-                    value={pwForm.confirmPassword}
-                    onChange={(e) =>
-                      setPwForm((p) => ({
-                        ...p,
-                        confirmPassword: e.target.value,
-                      }))
-                    }
-                    placeholder="Confirm new password"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50"
-                  />
-                  {pwStatus.error && (
-                    <div className="text-xs text-red-400">{pwStatus.error}</div>
-                  )}
-                  {pwStatus.success && (
-                    <div className="text-xs text-emerald-400">
-                      Password updated!
-                    </div>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={pwStatus.loading}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
-                  >
-                    {pwStatus.loading ? "Updating..." : "Update Password"}
-                  </button>
-                </form>
-                                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-xs text-emerald-300/70">
-                      Google Account Link
-                    </div>
-                    <div className="text-sm font-extrabold text-white">
-                      {sourceUser?.googleEmail ||
-                      sourceUser?.custom?.googleEmail ||
-                      form.socials?.google
-                        ? `Linked: ${
-                            sourceUser?.googleEmail ||
-                            sourceUser?.custom?.googleEmail ||
-                            form.socials?.google
-                          }`
-                        : "Not linked yet"}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const clientId = (
-                        process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ""
-                      ).trim();
-                      if (!clientId) {
-                        setSaveError("Google Client ID is not configured.");
-                        return;
-                      }
-                      const redirectUri = `${window.location.origin}/google-callback`;
-                       const cleanClientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "")
-      .replace(/^["']|["']$/g, "")
-      .trim();
-    if (!cleanClientId) {
-      setSaveError("Google Client ID is not configured.");
-      return;
-    }
-
-    const oauthUrl = new URL("https://google.com");
-    oauthUrl.searchParams.set("client_id", cleanClientId);
-    oauthUrl.searchParams.set("redirect_uri", redirectUri);
-    oauthUrl.searchParams.set("response_type", "code");
-    oauthUrl.searchParams.set("scope", "openid email profile");
-    oauthUrl.searchParams.set("prompt", "select_account");
-
-    const popup = window.open(oauthUrl.toString(), "_blank");
-
-                      const onMsg = async (event: MessageEvent) => {
-                        if (event.origin !== window.location.origin) return;
-                        if (event.data?.type !== "leafsty-google-oauth") return;
-                        window.removeEventListener("message", onMsg);
-                        if (!event.data?.code) return;
-
-                        const res = await fetch("/api/google-auth", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({
-                            code: event.data.code,
-                            redirectUri,
-                            linkToUserId: userId,
-                          }),
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (res.ok && data?.user) {
-                          try {
-                            const cur = JSON.parse(
-                              localStorage.getItem("leafsty_user") || "{}"
-                            );
-                            localStorage.setItem(
-                              "leafsty_user",
-                              JSON.stringify({ ...cur, ...data.user })
-                            );
-                          } catch {}
-                          setSavedBanner(true);
-                          setTimeout(() => setSavedBanner(false), 3000);
-                        } else {
-                          setSaveError(
-                            data?.error || "Could not link Google account."
-                          );
-                        }
-                      };
-                      window.addEventListener("message", onMsg);
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-gray-100 text-gray-900 text-xs font-extrabold cursor-pointer shrink-0"
-                  >
-                    Connect Google
-                  </button>
-                </div>
-                                {/* Two-Factor Authentication (Authenticator App OR Email Code) */}
-                                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
-                        <ShieldCheck className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="text-sm font-extrabold text-white flex items-center gap-2">
-                          <span>Two-Factor Authentication (2FA)</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                              twoFactorEnabled
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
-                                : "bg-white/5 text-emerald-300/60"
-                            }`}
-                          >
-                            {twoFactorEnabled
-                              ? `Enabled (${twoFactorMethod === "email" ? "Email Code" : "Authenticator App"})`
-                              : "Off"}
-                          </span>
-                        </div>
-                        <p className="text-xs text-emerald-300/70 mt-0.5">
-                          Protect your account at sign-in with an Authenticator App 6-digit code or an Email OTP code.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {twoFactorError && (
-                    <div className="px-3 py-2 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300">
-                      {twoFactorError}
-                    </div>
-                  )}
-
-                  {savedBackupCodes.length > 0 && (
-                    <div className="p-3.5 rounded-xl bg-[#061410] border border-amber-400/35 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold text-amber-300">
-                          Save Your One-Time Recovery Backup Codes
-                        </span>
+                    {LEAFSTY_THEMES.map((t) => {
+                      const active = selectedTheme === t.id;
+                      return (
                         <button
+                          key={t.id}
                           type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(savedBackupCodes.join("\n"));
-                            setSavedBanner(true);
-                            setTimeout(() => setSavedBanner(false), 2000);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          onClick={() => handleSelectTheme(t.id)}
+                          className={`p-3.5 rounded-2xl border text-left transition cursor-pointer flex items-center justify-between gap-3 ${
+                            active
+                              ? "bg-emerald-500/20 border-emerald-400"
+                              : "bg-[#0d261e] border-emerald-500/20 hover:border-emerald-400/45"
+                          }`}
                         >
-                          <Copy className="w-3 h-3" />
-                          <span>Copy All</span>
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 font-mono text-xs text-emerald-100">
-                        {savedBackupCodes.map((bc) => (
-                          <div
-                            key={bc}
-                            className="px-2 py-1 rounded bg-[#0d261e] border border-emerald-500/20 text-center"
-                          >
-                            {bc}
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-white truncate">
+                              {t.name}
+                            </div>
+                            <div className="text-[11px] text-emerald-300/70 truncate">
+                              {t.desc}
+                            </div>
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {!twoFactorEnabled && twoFactorStep === "idle" && (
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <button
-                        type="button"
-                        disabled={twoFactorBusy}
-                        onClick={async () => {
-                          setTwoFactorBusy(true);
-                          setTwoFactorError(null);
-                          try {
-                            const res = await fetch("/api/2fa", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ action: "setup-totp", userId }),
-                            });
-                            const data = await res.json();
-                            if (!res.ok) throw new Error(data?.error || "Setup failed");
-                            setTotpSetup({
-                              secret: data.secret,
-                              otpauthUrl: data.otpauthUrl,
-                              backupCodes: data.backupCodes || [],
-                            });
-                            setTwoFactorCodeInput("");
-                            setTwoFactorStep("setup-totp");
-                          } catch (err: any) {
-                            setTwoFactorError(err?.message || "Could not start 2FA setup");
-                          } finally {
-                            setTwoFactorBusy(false);
-                          }
-                        }}
-                        className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <KeyRound className="w-3.5 h-3.5" />
-                        <span>Enable Authenticator App</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTwoFactorError(null);
-                          setTwoFactorCodeInput("");
-                          setEmailCodeSentTo("");
-                          setTwoFactorStep("setup-email");
-                        }}
-                        className="px-3.5 py-2 rounded-xl bg-[#061410] hover:bg-emerald-500/15 border border-emerald-500/30 text-emerald-100 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Mail className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Enable Email Code 2FA</span>
-                      </button>
-                    </div>
-                  )}
-                  {twoFactorStep === "setup-totp" && totpSetup && (
-                    <div className="p-3.5 rounded-xl bg-[#061410] border border-emerald-500/25 space-y-3">
-                      <div className="text-xs font-bold text-emerald-100">
-                        1. Scan this QR code in Google Authenticator, Authy, or Apple Passwords (or copy the setup key):
-                      </div>
-                      <div className="flex flex-col sm:flex-row items-center gap-4">
-                      <img
-                          src={`https://qrserver.com{encodeURIComponent(
-                            totpSetup.otpauthUrl
-                          )}`}
-                          alt="2FA QR Code"
-                          className="w-32 h-32 rounded-xl bg-white p-1.5 shrink-0"
-                        />
-                        <div className="space-y-2 min-w-0 flex-1">
-                          <div className="text-[11px] uppercase tracking-wider font-bold text-emerald-400/80">
-                            Manual Setup Key
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <code className="px-2.5 py-1.5 rounded-lg bg-[#0d261e] border border-emerald-500/25 text-xs font-mono text-emerald-200 break-all">
-                              {totpSetup.secret}
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() => navigator.clipboard?.writeText(totpSetup.secret)}
-                              className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 cursor-pointer shrink-0"
-                              title="Copy Setup Key"
-                            >
-                              <Copy className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-xs font-bold text-emerald-100">
-                        2. Enter the 6-digit code shown in your app to activate:
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          maxLength={6}
-                          value={twoFactorCodeInput}
-                          onChange={(e) =>
-                            setTwoFactorCodeInput(e.target.value.replace(/\D/g, ""))
-                          }
-                          placeholder="000000"
-                          className="w-36 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/30 text-center font-mono text-sm font-extrabold tracking-widest text-white"
-                        />
-                        <button
-                          type="button"
-                          disabled={twoFactorBusy || twoFactorCodeInput.length !== 6}
-                          onClick={async () => {
-                            setTwoFactorBusy(true);
-                            setTwoFactorError(null);
-                            try {
-                              const res = await fetch("/api/2fa", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "enable",
-                                  method: "totp",
-                                  userId,
-                                  secret: totpSetup.secret,
-                                  code: twoFactorCodeInput,
-                                  backupCodes: totpSetup.backupCodes,
-                                }),
-                              });
-                              const data = await res.json();
-                              if (!res.ok) throw new Error(data?.error || "Verification failed");
-                              setTwoFactorEnabled(true);
-                              setTwoFactorMethod("totp");
-                              setSavedBackupCodes(totpSetup.backupCodes);
-                              setTwoFactorStep("idle");
-                              setTotpSetup(null);
-                            } catch (err: any) {
-                              setTwoFactorError(err?.message || "Invalid code");
-                            } finally {
-                              setTwoFactorBusy(false);
-                            }
-                          }}
-                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
-                        >
-                          {twoFactorBusy ? "Verifying..." : "Verify & Enable"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTwoFactorStep("idle");
-                            setTotpSetup(null);
-                          }}
-                          className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold text-emerald-200 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {twoFactorStep === "setup-email" && (
-                    <div className="p-3.5 rounded-xl bg-[#061410] border border-emerald-500/25 space-y-3">
-                      <div className="text-xs font-bold text-emerald-100">
-                        Enter the email address where Leafsty should send your 6-digit sign-in codes:
-                      </div>
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                        <input
-                          type="email"
-                          value={twoFactorEmail}
-                          onChange={(e) => setTwoFactorEmail(e.target.value)}
-                          placeholder="you@example.com"
-                          className="flex-1 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white"
-                        />
-                        <button
-                          type="button"
-                          disabled={twoFactorBusy || !twoFactorEmail.includes("@")}
-                          onClick={async () => {
-                            setTwoFactorBusy(true);
-                            setTwoFactorError(null);
-                            try {
-                              const res = await fetch("/api/2fa", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "send-email-code",
-                                  userId,
-                                  email: twoFactorEmail.trim(),
-                                }),
-                              });
-                              const data = await res.json();
-                              if (!res.ok) throw new Error(data?.error || "Failed to send email");
-                              setEmailCodeSentTo(data?.maskedEmail || twoFactorEmail.trim());
-                            } catch (err: any) {
-                              setTwoFactorError(err?.message || "Failed to send email code");
-                            } finally {
-                              setTwoFactorBusy(false);
-                            }
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shrink-0"
-                        >
-                          {twoFactorBusy ? "Sending..." : emailCodeSentTo ? "Resend Code" : "Send 6-Digit Code"}
-                        </button>
-                      </div>
-
-                      {emailCodeSentTo && (
-                        <div className="space-y-2 pt-1">
-                          <div className="text-xs text-emerald-300">
-                            Code sent to <span className="font-bold">{emailCodeSentTo}</span>. Enter it below:
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              maxLength={6}
-                              value={twoFactorCodeInput}
-                              onChange={(e) =>
-                                setTwoFactorCodeInput(e.target.value.replace(/\D/g, ""))
-                              }
-                              placeholder="000000"
-                              className="w-36 px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/30 text-center font-mono text-sm font-extrabold tracking-widest text-white"
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              style={{ backgroundColor: t.bg }}
+                              className="w-5 h-5 rounded-full border border-white/25"
                             />
-                            <button
-                              type="button"
-                              disabled={twoFactorBusy || twoFactorCodeInput.length !== 6}
-                              onClick={async () => {
-                                setTwoFactorBusy(true);
-                                setTwoFactorError(null);
-                                try {
-                                  const res = await fetch("/api/2fa", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({
-                                      action: "enable",
-                                      method: "email",
-                                      userId,
-                                      email: twoFactorEmail.trim(),
-                                      code: twoFactorCodeInput,
-                                    }),
-                                  });
-                                  const data = await res.json();
-                                  if (!res.ok) throw new Error(data?.error || "Invalid code");
-                                  setTwoFactorEnabled(true);
-                                  setTwoFactorMethod("email");
-                                  setSavedBackupCodes(data?.backupCodes || []);
-                                  setTwoFactorStep("idle");
-                                } catch (err: any) {
-                                  setTwoFactorError(err?.message || "Invalid email code");
-                                } finally {
-                                  setTwoFactorBusy(false);
-                                }
-                              }}
-                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
-                            >
-                              Verify & Enable
-                            </button>
+                            <span
+                              style={{ backgroundColor: t.accent }}
+                              className="w-5 h-5 rounded-full border border-white/25"
+                            />
                           </div>
-                        </div>
-                      )}
-
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() => setTwoFactorStep("idle")}
-                          className="text-xs font-bold text-emerald-300/75 hover:text-white cursor-pointer"
-                        >
-                          Cancel
                         </button>
-                      </div>
-                    </div>
-                  )}
-                  {twoFactorEnabled && twoFactorStep === "idle" && (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTwoFactorCodeInput("");
-                          setTwoFactorError(null);
-                          setTwoFactorStep("disable");
-                        }}
-                        className="px-3.5 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 text-xs font-extrabold cursor-pointer"
-                      >
-                        Disable Two-Factor Authentication
-                      </button>
-                    </div>
-                  )}
-
-                  {twoFactorEnabled && twoFactorStep === "disable" && (
-                    <div className="p-3.5 rounded-xl bg-[#061410] border border-red-500/30 space-y-2.5">
-                      <div className="text-xs text-red-200 font-bold">
-                        Enter your current 6-digit 2FA code or a recovery backup code to disable 2FA:
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={twoFactorCodeInput}
-                          onChange={(e) => setTwoFactorCodeInput(e.target.value)}
-                          placeholder="123456 or ABCD-EF12"
-                          className="w-40 px-3 py-2 rounded-xl bg-[#0d261e] border border-red-500/30 text-center font-mono text-xs font-bold text-white"
-                        />
-                        {twoFactorMethod === "email" && (
-                          <button
-                            type="button"
-                            disabled={twoFactorBusy}
-                            onClick={async () => {
-                              setTwoFactorBusy(true);
-                              await fetch("/api/2fa", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "send-email-code",
-                                  userId,
-                                }),
-                              }).catch(() => {});
-                              setTwoFactorBusy(false);
-                            }}
-                            className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold text-emerald-200 cursor-pointer"
-                          >
-                            Send Email Code
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={twoFactorBusy || !twoFactorCodeInput.trim()}
-                          onClick={async () => {
-                            setTwoFactorBusy(true);
-                            setTwoFactorError(null);
-                            try {
-                              const res = await fetch("/api/2fa", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "disable",
-                                  userId,
-                                  code: twoFactorCodeInput.trim(),
-                                }),
-                              });
-                              const data = await res.json();
-                              if (!res.ok) throw new Error(data?.error || "Could not disable 2FA");
-                              setTwoFactorEnabled(false);
-                              setSavedBackupCodes([]);
-                              setTwoFactorStep("idle");
-                            } catch (err: any) {
-                              setTwoFactorError(err?.message || "Invalid code");
-                            } finally {
-                              setTwoFactorBusy(false);
-                            }
-                          }}
-                          className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold cursor-pointer"
-                        >
-                          Confirm Disable
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setTwoFactorStep("idle")}
-                          className="px-3 py-2 rounded-xl bg-white/10 text-xs font-bold text-emerald-200 cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Self-Delete Account (Google Play Compliance) */}
-                <div className="p-4 rounded-2xl bg-red-950/20 border border-red-500/25 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-extrabold text-red-300">
-                      Delete Account
-                    </div>
-                    <div className="text-xs text-red-200/70">
-                      Permanently delete your Leafsty account, profile, and message history.
-                    </div>
+                      );
+                    })}
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await leafstyConfirm({
-                        title: "Delete Your Leafsty Account",
-                        danger: true,
-                        confirmLabel: "Permanently Delete",
-                        message:
-                          "This action cannot be undone. Your profile and messages will be permanently deleted.",
-                      });
-                      if (!ok) return;
-                      await fetch("/api/moderation", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          action: "delete-user",
-                          userId,
-                          targetUserId: userId,
-                        }),
-                      }).catch(() => {});
-                      try {
-                        localStorage.removeItem("leafsty_user");
-                      } catch {}
-                      if (onLogout) onLogout();
-                      else window.location.reload();
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete Account</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-                        {(activeTab === "privacy" ||
-              activeTab === "keybinds" ||
-              activeTab === "developer") && (
-              <div className="space-y-4 text-xs text-emerald-200/80">
-                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2">
-                  <div className="font-extrabold text-sm text-white">
-                    Leafsty Client Info
-                  </div>
-                  <div>User ID: {userId}</div>
-                  <div>Encryption: AES-GCM Room Key Derivation</div>
-                  <div>Shortcuts: Enter to send • /poll for live polls • Ctrl + ` for Terminal</div>
                 </div>
 
                 <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
                   <div>
-                    <div className="font-extrabold text-sm text-white">
-                      App Updates
+                    <div className="text-xs font-extrabold text-white">
+                      Compact Message Density
                     </div>
-                    <div className="text-xs text-emerald-300/70">
-                      Check if a new update is live on Leafsty
+                    <div className="text-[11px] text-emerald-300/70">
+                      Tighten spacing between messages in chat
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() =>
-                      window.dispatchEvent(new Event("leafsty:check-updates"))
+                      togglePref(
+                        "leafsty_compact",
+                        !compactMode,
+                        setCompactMode,
+                        "Compact density"
+                      )
                     }
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer shrink-0"
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+                      compactMode
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[#061410] border border-emerald-500/25 text-emerald-200"
+                    }`}
                   >
-                    Check for Updates
+                    {compactMode ? "On" : "Off"}
                   </button>
+                </div>
+              </div>
+            )}
+            {activeTab === "voice" && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-extrabold text-white">
+                        Microphone Input &amp; Live Level Test
+                      </div>
+                      <p className="text-xs text-emerald-300/70">
+                        Speak into your microphone to verify input sensitivity.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTestingMic((v) => !v)}
+                      className={`px-4 py-2 rounded-xl text-xs font-extrabold cursor-pointer inline-flex items-center gap-1.5 ${
+                        testingMic
+                          ? "bg-red-600 hover:bg-red-500 text-white"
+                          : "bg-emerald-600 hover:bg-emerald-500 text-white"
+                      }`}
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span>{testingMic ? "Stop Test" : "Test Mic"}</span>
+                    </button>
+                  </div>
+
+                  <div className="w-full h-3 rounded-full bg-[#061410] border border-emerald-500/20 overflow-hidden">
+                    <div
+                      style={{ width: `${micLevel}%` }}
+                      className="h-full bg-emerald-400 transition-all duration-75"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Bell className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <div>
+                      <div className="text-xs font-extrabold text-white">
+                        Call &amp; Message Sound Effects
+                      </div>
+                      <div className="text-[11px] text-emerald-300/70">
+                        Play ringtones, join/leave chimes, and ping alerts
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      togglePref(
+                        "leafsty_sounds",
+                        !soundEffects,
+                        setSoundEffects,
+                        "Sound effects"
+                      )
+                    }
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+                      soundEffects
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[#061410] border border-emerald-500/25 text-emerald-200"
+                    }`}
+                  >
+                    {soundEffects ? "On" : "Off"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "leaderboard" && (
+              <LeafsLeaderboard currentUserId={currentUserId} />
+            )}
+
+            {activeTab === "marketplace" && (
+              <CreatorMarketplace currentUserId={currentUserId} />
+            )}
+            {activeTab === "privacy" && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-extrabold text-white">
+                      Send Read Receipts
+                    </div>
+                    <div className="text-[11px] text-emerald-300/70">
+                      Let friends see when you have read their messages
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      togglePref(
+                        "leafsty_read_receipts",
+                        !readReceipts,
+                        setReadReceipts,
+                        "Read receipts"
+                      )
+                    }
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+                      readReceipts
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[#061410] border border-emerald-500/25 text-emerald-200"
+                    }`}
+                  >
+                    {readReceipts ? "On" : "Off"}
+                  </button>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-extrabold text-white">
+                      Show Online Status
+                    </div>
+                    <div className="text-[11px] text-emerald-300/70">
+                      Display your active emerald dot to other Leafsty members
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      togglePref(
+                        "leafsty_online_visible",
+                        !onlineStatusVisible,
+                        setOnlineStatusVisible,
+                        "Online status"
+                      )
+                    }
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+                      onlineStatusVisible
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[#061410] border border-emerald-500/25 text-emerald-200"
+                    }`}
+                  >
+                    {onlineStatusVisible ? "On" : "Off"}
+                  </button>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-extrabold text-white">
+                      Friends-Only Direct Messages
+                    </div>
+                    <div className="text-[11px] text-emerald-300/70">
+                      Only allow new DMs from people in your Friends list
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      togglePref(
+                        "leafsty_dm_friends_only",
+                        !dmFriendsOnly,
+                        setDmFriendsOnly,
+                        "Friends-only DMs"
+                      )
+                    }
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+                      dmFriendsOnly
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[#061410] border border-emerald-500/25 text-emerald-200"
+                    }`}
+                  >
+                    {dmFriendsOnly ? "On" : "Off"}
+                  </button>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2.5">
+                  <div className="text-xs font-extrabold text-white">
+                    Blocked Users ({blockedUsers.length})
+                  </div>
+                  {blockedUsers.length === 0 ? (
+                    <p className="text-xs text-emerald-300/65">
+                      You haven&apos;t blocked anyone.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {blockedUsers.map((uid) => (
+                        <div
+                          key={uid}
+                          className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#061410] text-xs"
+                        >
+                          <span className="font-bold text-emerald-100">
+                            @{uid}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleUnblockUser(uid)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 font-bold cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Unblock</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            {activeTab === "keybinds" && (
+              <div className="space-y-2.5">
+                {[
+                  {
+                    action: "Open Leafsty Terminal / Quick Switcher",
+                    keys: ["Ctrl / ⌘", "K"],
+                  },
+                  {
+                    action: "Open User Settings",
+                    keys: ["Ctrl / ⌘", ","],
+                  },
+                  {
+                    action: "Send Message",
+                    keys: ["Enter"],
+                  },
+                  {
+                    action: "Insert New Line in Message",
+                    keys: ["Shift", "Enter"],
+                  },
+                  {
+                    action: "Close Active Modal or Reply Bar",
+                    keys: ["Esc"],
+                  },
+                ].map((kb, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#0d261e] border border-emerald-500/20"
+                  >
+                    <span className="text-xs font-bold text-emerald-100">
+                      {kb.action}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {kb.keys.map((k, ki) => (
+                        <kbd
+                          key={ki}
+                          className="px-2 py-1 rounded-lg bg-[#061410] border border-emerald-500/30 font-mono text-[11px] font-extrabold text-emerald-300"
+                        >
+                          {k}
+                        </kbd>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {activeTab === "developer" && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-extrabold text-white">
+                      Developer Mode
+                    </div>
+                    <div className="text-[11px] text-emerald-300/70">
+                      Show message IDs, user IDs, and channel CIDs in context menus
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      togglePref(
+                        "leafsty_dev_mode",
+                        !devMode,
+                        setDevMode,
+                        "Developer mode"
+                      )
+                    }
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+                      devMode
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[#061410] border border-emerald-500/25 text-emerald-200"
+                    }`}
+                  >
+                    {devMode ? "On" : "Off"}
+                  </button>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3">
+                  <div className="text-xs font-extrabold text-white">
+                    App Diagnostics &amp; Updates
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.dispatchEvent(
+                          new Event("leafsty:check-updates")
+                        );
+                        flashNotice("Checking Netlify for latest deploy...");
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Check for Updates</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const diag = {
+                          userId: currentUserId,
+                          theme: selectedTheme,
+                          buildId:
+                            process.env.NEXT_PUBLIC_BUILD_ID || "local-dev",
+                          userAgent:
+                            typeof navigator !== "undefined"
+                              ? navigator.userAgent
+                              : "",
+                          timestamp: new Date().toISOString(),
+                        };
+                        const blob = new Blob([JSON.stringify(diag, null, 2)], {
+                          type: "application/json",
+                        });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `leafsty-diagnostics-${Date.now()}.json`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        flashNotice("Diagnostics exported!");
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#061410] hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Export Diagnostics</span>
+                    </button>
+
+                    <a
+                      href="mailto:support@https://realleafygreen.com"
+                      className="px-3.5 py-2 rounded-xl bg-[#061410] hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5"
+                    >
+                      <Bug className="w-3.5 h-3.5" />
+                      <span>Report Bug</span>
+                    </a>
+                  </div>
                 </div>
               </div>
             )}
@@ -1800,3 +1591,4 @@ const [twoFactorError, setTwoFactorError] = useState<string | null>(null);
     </div>
   );
 }
+  

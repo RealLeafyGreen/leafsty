@@ -7,6 +7,7 @@ import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import { registerRuntimeMods } from "../lib/admins";
 import DmSettingsModal from "./DmSettingsModal";
+import LeafsWalletButton from "./LeafsWalletButton";
 import RejoinCallPrompt, {
   saveRejoinCallSession,
 } from "./RejoinCallPrompt";
@@ -32,6 +33,7 @@ import {
   Phone,
   Search,
   Settings,
+  Store,
   Terminal,
   UserPlus,
   Users,
@@ -78,10 +80,21 @@ export default function MyChat() {
   } | null>(null);
   const [profileUser, setProfileUser] = useState<LeafstyProfileUser | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<
+    | "account"
+    | "profile"
+    | "security"
+    | "appearance"
+    | "voice"
+    | "leaderboard"
+    | "marketplace"
+    | "privacy"
+    | "keybinds"
+    | "developer"
+  >("account");
   const [showNews, setShowNews] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showCreateServerModal, setShowCreateServerModal] = useState(false);
-
   useEffect(() => {
     if (!activeChannel || !client?.userID) return;
 
@@ -109,6 +122,7 @@ export default function MyChat() {
       window.removeEventListener("leafsty:close-create-server", closeModal);
     };
   }, []);
+
   useEffect(() => {
     if (activeChannel?.id) setMobileSidebarOpen(false);
   }, [activeChannel?.id]);
@@ -144,7 +158,7 @@ export default function MyChat() {
         }
       })
       .catch(() => {});
-  }, [currentUserId]);  
+  }, [currentUserId]);
 
   useEffect(() => {
     const closeMenus = () => setMsgMenu(null);
@@ -159,7 +173,11 @@ export default function MyChat() {
         setShowTerminal((v) => !v);
       }
     };
-    const openSettings = () => setShowSettings(true);
+    const openSettings = (e: any) => {
+      const targetTab = e?.detail?.tab;
+      setSettingsInitialTab(targetTab || "account");
+      setShowSettings(true);
+    };
     const openOwnProfile = () => {
       const u: any = client?.user || {};
       setProfileUser({
@@ -313,6 +331,7 @@ export default function MyChat() {
         } catch {}
       }
     })();
+
     const syncFromChannel = (event?: any) => {
       const stateMsgs = Array.isArray(activeChannel?.state?.messages)
         ? [...activeChannel.state.messages]
@@ -378,423 +397,408 @@ export default function MyChat() {
         return next;
       });
     };
-
-    const matchesActiveChannel = (e: any) => {
-      const eventCid = e?.cid || e?.message?.cid || "";
-      const eventChannelId = e?.channel_id || e?.message?.channel?.id || "";
-      if (activeChannel?.cid && eventCid) return eventCid === activeChannel.cid;
-      if (activeChannel?.id && eventChannelId) {
-        return String(eventChannelId) === String(activeChannel.id);
-      }
-      return false;
-    };
-
-    const handleClientEvent = (e: any) => {
-      if (!matchesActiveChannel(e)) return;
-      if (e?.type === "message.new" || e?.type === "message.updated") {
-        syncFromChannel(e);
-      } else if (e?.type === "message.deleted") {
-        handleDeleted(e);
-      } else if (e?.type === "typing.start") {
-        handleTypingStart(e);
-      } else if (e?.type === "typing.stop") {
-        handleTypingStop(e);
-      } else if (e?.type === "message.read") {
-        const uid = String(e?.user?.id || "");
-        if (uid && activeChannel?.state) {
-          if (!activeChannel.state.read) activeChannel.state.read = {};
-          activeChannel.state.read[uid] = {
-            user: e.user,
-            last_read: e.created_at || new Date().toISOString(),
-            unread_messages: 0,
-          };
+        const matchesActiveChannel = (e: any) => {
+          const eventCid = e?.cid || e?.message?.cid || "";
+          const eventChannelId = e?.channel_id || e?.message?.channel?.id || "";
+          if (activeChannel?.cid && eventCid) return eventCid === activeChannel.cid;
+          if (activeChannel?.id && eventChannelId) {
+            return String(eventChannelId) === String(activeChannel.id);
+          }
+          return false;
+        };
+    
+        const handleClientEvent = (e: any) => {
+          if (!matchesActiveChannel(e)) return;
+          if (e?.type === "message.new" || e?.type === "message.updated") {
+            syncFromChannel(e);
+          } else if (e?.type === "message.deleted") {
+            handleDeleted(e);
+          } else if (e?.type === "typing.start") {
+            handleTypingStart(e);
+          } else if (e?.type === "typing.stop") {
+            handleTypingStop(e);
+          } else if (e?.type === "message.read") {
+            const uid = String(e?.user?.id || "");
+            if (uid && activeChannel?.state) {
+              if (!activeChannel.state.read) activeChannel.state.read = {};
+              activeChannel.state.read[uid] = {
+                user: e.user,
+                last_read: e.created_at || new Date().toISOString(),
+                unread_messages: 0,
+              };
+            }
+            window.dispatchEvent(new Event("leafsty:read-updated"));
+          }
+        };
+    
+        activeChannel?.watch?.({ state: true }).then(() => {
+          if (!cancelled) syncFromChannel();
+        }).catch(() => {});
+    
+        activeChannel?.on?.("message.new", syncFromChannel);
+        activeChannel?.on?.("message.updated", syncFromChannel);
+        activeChannel?.on?.("message.deleted", handleDeleted);
+        activeChannel?.on?.("typing.start", handleTypingStart);
+        activeChannel?.on?.("typing.stop", handleTypingStop);
+        const clientSub = client?.on?.(handleClientEvent);
+        window.addEventListener("leafsty:message-sent", handleSent);
+    
+        const handleLocalDeleted = (e: any) => {
+          const delId = e?.detail?.id;
+          if (delId) {
+            setLocalMessages((prev) =>
+              prev.filter((m) => String(m.id) !== String(delId))
+            );
+          }
+        };
+        window.addEventListener("leafsty:message-deleted", handleLocalDeleted);
+        window.addEventListener("focus", markActiveRead);
+        document.addEventListener("visibilitychange", markActiveRead);
+    
+        return () => {
+          cancelled = true;
+          activeChannel?.off?.("message.new", syncFromChannel);
+          activeChannel?.off?.("message.updated", syncFromChannel);
+          activeChannel?.off?.("message.deleted", handleDeleted);
+          activeChannel?.off?.("typing.start", handleTypingStart);
+          activeChannel?.off?.("typing.stop", handleTypingStop);
+          clientSub?.unsubscribe?.();
+          window.removeEventListener("leafsty:message-sent", handleSent);
+          window.removeEventListener("leafsty:message-deleted", handleLocalDeleted);
+          window.removeEventListener("focus", markActiveRead);
+          document.removeEventListener("visibilitychange", markActiveRead);
+        };
+      }, [activeChannel?.cid, activeChannel?.id, client, currentUserId]);
+    
+      const lastSwitchedChannelRef = useRef<string>("");
+    
+      useEffect(() => {
+        const cid = String(activeChannel?.cid || activeChannel?.id || "");
+        if (!cid || localMessages.length === 0) return;
+    
+        const isChannelSwitch = lastSwitchedChannelRef.current !== cid;
+        if (isChannelSwitch) {
+          lastSwitchedChannelRef.current = cid;
         }
-        window.dispatchEvent(new Event("leafsty:read-updated"));
-      }
-    };
-
-    activeChannel?.watch?.({ state: true }).then(() => {
-      if (!cancelled) syncFromChannel();
-    }).catch(() => {});
-
-    activeChannel?.on?.("message.new", syncFromChannel);
-    activeChannel?.on?.("message.updated", syncFromChannel);
-    activeChannel?.on?.("message.deleted", handleDeleted);
-    activeChannel?.on?.("typing.start", handleTypingStart);
-    activeChannel?.on?.("typing.stop", handleTypingStop);
-    const clientSub = client?.on?.(handleClientEvent);
-    window.addEventListener("leafsty:message-sent", handleSent);
-
-    const handleLocalDeleted = (e: any) => {
-      const delId = e?.detail?.id;
-      if (delId) {
-        setLocalMessages((prev) =>
-          prev.filter((m) => String(m.id) !== String(delId))
-        );
-      }
-    };
-    window.addEventListener("leafsty:message-deleted", handleLocalDeleted);
-    window.addEventListener("focus", markActiveRead);
-    document.addEventListener("visibilitychange", markActiveRead);
-
-    return () => {
-      cancelled = true;
-      activeChannel?.off?.("message.new", syncFromChannel);
-      activeChannel?.off?.("message.updated", syncFromChannel);
-      activeChannel?.off?.("message.deleted", handleDeleted);
-      activeChannel?.off?.("typing.start", handleTypingStart);
-      activeChannel?.off?.("typing.stop", handleTypingStop);
-      clientSub?.unsubscribe?.();
-      window.removeEventListener("leafsty:message-sent", handleSent);
-      window.removeEventListener("leafsty:message-deleted", handleLocalDeleted);
-      window.removeEventListener("focus", markActiveRead);
-      document.removeEventListener("visibilitychange", markActiveRead);
-    };
-  }, [activeChannel?.cid, activeChannel?.id, client, currentUserId]);
-  const lastSwitchedChannelRef = useRef<string>("");
-
-  useEffect(() => {
-    const cid = String(activeChannel?.cid || activeChannel?.id || "");
-    if (!cid || localMessages.length === 0) return;
-
-    const isChannelSwitch = lastSwitchedChannelRef.current !== cid;
-    if (isChannelSwitch) {
-      lastSwitchedChannelRef.current = cid;
-    }
-
-    const scrollToBottom = (behavior: ScrollBehavior) => {
-      bottomRef.current?.scrollIntoView({ behavior, block: "end" });
-    };
-
-    requestAnimationFrame(() => {
-      scrollToBottom(isChannelSwitch ? "auto" : "smooth");
-    });
-
-    if (isChannelSwitch) {
-      const t = setTimeout(() => scrollToBottom("auto"), 120);
-      return () => clearTimeout(t);
-    }
-  }, [localMessages.length, activeChannel?.cid, activeChannel?.id]);
-
-  const handleOpenDmWithUser = async (target: ContextTargetUser) => {
-    if (!client || !target?.id || target.id === currentUserId) return;
-    const sorted = [currentUserId, target.id].sort();
-    const dmId = `dm-${sorted.join("-")}`;
-    const ch = client.channel("messaging", dmId, {
-      members: sorted,
-    } as any);
-    await ch.watch({ state: true });
-    discordCtx?.setActiveChannel?.(ch);
-    window.dispatchEvent(new Event("leafsty:channels-updated"));
-  };
-
-  const handlePokeUser = async (target: ContextTargetUser) => {
-    if (!activeChannel || !target?.name) return;
-    await fetch("/api/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        channelType: activeChannel.type || "messaging",
-        channelId: activeChannel.id,
-        userId: currentUserId,
-        text: `👋 poked @${target.name}!`,
-      }),
-    }).catch(() => {});
-  };
-
-  const handleSaveProfile = async (updated: any) => {
-    if (!client || !currentUserId) return;
-    const normalized = {
-      ...updated,
-      aboutMe: updated.bio ?? updated.aboutMe ?? "",
-      statusText: updated.status ?? updated.statusText ?? "",
-    };
-
-    try {
-      await fetch("/api/profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: currentUserId,
-          updates: normalized,
-        }),
-      });
-
-      if (client.user) {
-        Object.assign(client.user, normalized);
-      }
-
-      const raw = localStorage.getItem("leafsty_user");
-      const parsed = raw ? JSON.parse(raw) : { id: currentUserId };
-      localStorage.setItem(
-        "leafsty_user",
-        JSON.stringify({ ...parsed, ...normalized })
-      );
-
-      setProfileUser((prev: any) =>
-        prev && String(prev.id) === String(currentUserId)
-          ? { ...prev, ...normalized }
-          : prev
-      );
-    } catch (err) {
-      console.error("Failed to save user settings:", err);
-    }
-  };
-
-  const isGroupDm = useMemo(() => {
-    if (!activeChannel) return false;
-    const chId = String(activeChannel.id || "");
-    return (
-      chId.startsWith("gdm-") ||
-      Boolean(activeChannel.data?.isGroupDm) ||
-      (chId.startsWith("dm-") &&
-        Object.keys(activeChannel.state?.members || {}).length > 2)
-    );
-  }, [activeChannel]);
-
-  const isDm = useMemo(() => {
-    if (!activeChannel) return false;
-    if (isGroupDm) return true;
-    const chId = String(activeChannel.id || "");
-    if (chId.startsWith("dm-") || activeChannel.type === "dm") return true;
-    if (
-      activeServer?.id ||
-      activeChannel.data?.serverId ||
-      activeChannel.data?.server ||
-      activeChannel.data?.guildId ||
-      chId.startsWith("server-") ||
-      chId.startsWith("channel-")
-    ) {
-      return false;
-    }
-    const membersCount = Object.keys(activeChannel.state?.members || {}).length;
-    return !activeChannel.data?.name && membersCount <= 2;
-  }, [activeChannel, activeServer, isGroupDm]);
-  const { channelTitle, peerImage } = useMemo(() => {
-    if (!activeChannel) return { channelTitle: "", peerImage: undefined };
-    const membersObj = activeChannel.state?.members || {};
-    const other: any = Object.values(membersObj).find(
-      (m: any) => String(m?.user?.id || m?.user_id) !== currentUserId
-    );
-    const otherName =
-      other?.user?.displayName ||
-      other?.user?.name ||
-      other?.user_id ||
-      "";
-
-    let serverChannelLabel =
-      activeChannel.data?.name ||
-      activeChannel.data?.custom?.name ||
-      "";
-    if (!serverChannelLabel) {
-      let cleaned = String(activeChannel.id || "");
-      const srvSlug = String(activeServer?.id || activeServer?.name || "")
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]/g, "-");
-      if (srvSlug && cleaned.toLowerCase().startsWith(`${srvSlug}-`)) {
-        cleaned = cleaned.slice(srvSlug.length + 1);
-      }
-      cleaned = cleaned.replace(/-[a-z0-9]{4}$/i, "");
-      serverChannelLabel = cleaned || "general";
-    }
-
-    const title = isGroupDm
-      ? activeChannel.data?.name ||
-        Object.values(membersObj)
-          .filter((m: any) => String(m?.user?.id || m?.user_id) !== currentUserId)
-          .map((m: any) => m?.user?.displayName || m?.user?.name || m?.user_id)
-          .filter(Boolean)
-          .join(", ") ||
-        "Group DM"
-      : isDm
-      ? otherName ||
-        activeChannel.data?.name ||
-        activeChannel.id ||
-        "Direct Message"
-      : serverChannelLabel;
-
-    return {
-      channelTitle: title,
-      peerImage: isDm && !isGroupDm ? other?.user?.image : undefined,
-    };
-  }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm, isGroupDm]);
-
-  const [serverMembers, setServerMembers] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (!activeChannel || isDm || typeof activeChannel.queryMembers !== "function") {
-      setServerMembers([]);
-      return;
-    }
-    let cancelled = false;
-    activeChannel
-      .queryMembers({}, { created_at: -1 }, { limit: 100 })
-      .then((res: any) => {
-        if (!cancelled && Array.isArray(res?.members)) {
-          setServerMembers(res.members);
+    
+        const scrollToBottom = (behavior: ScrollBehavior) => {
+          bottomRef.current?.scrollIntoView({ behavior, block: "end" });
+        };
+    
+        requestAnimationFrame(() => {
+          scrollToBottom(isChannelSwitch ? "auto" : "smooth");
+        });
+    
+        if (isChannelSwitch) {
+          const t = setTimeout(() => scrollToBottom("auto"), 120);
+          return () => clearTimeout(t);
         }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [activeChannel, isDm]);
-
-  const membersList = useMemo(() => {
-    if (!activeChannel) return [];
-    if (!isDm && serverMembers.length > 0) return serverMembers;
-    if (!activeChannel.state?.members) return [];
-    return Object.values(activeChannel.state.members);
-  }, [activeChannel, isDm, serverMembers, localMessages.length]);
-
-  const visibleMessages = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return localMessages;
-    return localMessages.filter((m: any) =>
-      String(m?.text || "").toLowerCase().includes(q)
-    );
-  }, [localMessages, searchQuery]);
-
-  const startOrToggleCall = (withVideo: boolean) => {
-    if (!activeChannel) return;
-    setActiveCall((prev) => {
-      if (prev && prev.channel?.id === activeChannel.id) {
-        if (prev.video === withVideo && !callMinimized) {
-          return null;
-        }
-        setCallMinimized(false);
-        return { ...prev, video: withVideo };
-      }
-      setCallMinimized(false);
-      return {
-        channel: activeChannel,
-        video: withVideo,
-        roomLabel: isDm ? channelTitle : `#${channelTitle}`,
-        peerName: isDm && !isGroupDm ? channelTitle : undefined,
-        peerImage: isDm && !isGroupDm ? peerImage : undefined,
+      }, [localMessages.length, activeChannel?.cid, activeChannel?.id]);
+    
+      const handleOpenDmWithUser = async (target: ContextTargetUser) => {
+        if (!client || !target?.id || target.id === currentUserId) return;
+        const sorted = [currentUserId, target.id].sort();
+        const dmId = `dm-${sorted.join("-")}`;
+        const ch = client.channel("messaging", dmId, {
+          members: sorted,
+        } as any);
+        await ch.watch({ state: true });
+        discordCtx?.setActiveChannel?.(ch);
+        window.dispatchEvent(new Event("leafsty:channels-updated"));
       };
-    });
-  };
-
-  useEffect(() => {
-    if (!activeCall?.channel?.id) return;
-    saveRejoinCallSession({
-      channelId: String(activeCall.channel.id),
-      channelType: String(activeCall.channel.type || "messaging"),
-      roomLabel: activeCall.roomLabel,
-      video: Boolean(activeCall.video),
-      peerName: activeCall.peerName,
-      peerImage: activeCall.peerImage,
-    });
-  }, [activeCall]);  
-
-  return (
-    <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
-      {mobileSidebarOpen && (
-        <div
-          onClick={() => setMobileSidebarOpen(false)}
-          className="fixed inset-0 z-30 bg-black/60 md:hidden"
-        />
-      )}
-
-      <div
-        className={`flex h-full max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:transition-transform max-md:duration-200 ${
-          (mobileSidebarOpen || !activeChannel) && !(activeCall && !callMinimized)
-            ? "max-md:translate-x-0"
-            : "max-md:-translate-x-full"
-        }`}
-      >
-        <ServerList />
-        <CustomChannelList />
-      </div>
-
-      <main className="relative flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
-        {!activeChannel ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0a1d17]">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-4">
-              L
-            </div>
-            <h1 className="text-xl font-extrabold text-emerald-50">
-              Your Leafsty Space
-            </h1>
-            <p className="text-sm text-emerald-300/70 mt-1 max-w-sm">
-              Pick a channel or DM from the sidebar to start chatting, or press{" "}
-              <kbd className="px-1.5 py-0.5 rounded bg-[#0d261e] border border-emerald-500/25 text-emerald-200 text-xs">
-                Ctrl + `
-              </kbd>{" "}
-              to open the Leafsty Terminal.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowNews(true)}
-              className="mt-5 px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-400/35 text-emerald-100 text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
-            >
-              <Newspaper className="w-4 h-4 text-emerald-300" />
-              <span>Open Leafsty Global News</span>
-            </button>
+    
+      const handlePokeUser = async (target: ContextTargetUser) => {
+        if (!activeChannel || !target?.name) return;
+        await fetch("/api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            channelType: activeChannel.type || "messaging",
+            channelId: activeChannel.id,
+            userId: currentUserId,
+            text: `👋 poked @${target.name}!`,
+          }),
+        }).catch(() => {});
+      };
+    
+      const handleLogout = () => {
+        try {
+          localStorage.removeItem("leafsty_user");
+        } catch {}
+        client?.disconnectUser?.().catch(() => {});
+        window.location.reload();
+      };
+    
+      const isGroupDm = useMemo(() => {
+        if (!activeChannel) return false;
+        const chId = String(activeChannel.id || "");
+        return (
+          chId.startsWith("gdm-") ||
+          Boolean(activeChannel.data?.isGroupDm) ||
+          (chId.startsWith("dm-") &&
+            Object.keys(activeChannel.state?.members || {}).length > 2)
+        );
+      }, [activeChannel]);
+    
+      const isDm = useMemo(() => {
+        if (!activeChannel) return false;
+        if (isGroupDm) return true;
+        const chId = String(activeChannel.id || "");
+        if (chId.startsWith("dm-") || activeChannel.type === "dm") return true;
+        if (
+          activeServer?.id ||
+          activeChannel.data?.serverId ||
+          activeChannel.data?.server ||
+          activeChannel.data?.guildId ||
+          chId.startsWith("server-") ||
+          chId.startsWith("channel-")
+        ) {
+          return false;
+        }
+        const membersCount = Object.keys(activeChannel.state?.members || {}).length;
+        return !activeChannel.data?.name && membersCount <= 2;
+      }, [activeChannel, activeServer, isGroupDm]);
+      const { channelTitle, peerImage } = useMemo(() => {
+        if (!activeChannel) return { channelTitle: "", peerImage: undefined };
+        const membersObj = activeChannel.state?.members || {};
+        const other: any = Object.values(membersObj).find(
+          (m: any) => String(m?.user?.id || m?.user_id) !== currentUserId
+        );
+        const otherName =
+          other?.user?.displayName ||
+          other?.user?.name ||
+          other?.user_id ||
+          "";
+    
+        let serverChannelLabel =
+          activeChannel.data?.name ||
+          activeChannel.data?.custom?.name ||
+          "";
+        if (!serverChannelLabel) {
+          let cleaned = String(activeChannel.id || "");
+          const srvSlug = String(activeServer?.id || activeServer?.name || "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, "-");
+          if (srvSlug && cleaned.toLowerCase().startsWith(`${srvSlug}-`)) {
+            cleaned = cleaned.slice(srvSlug.length + 1);
+          }
+          cleaned = cleaned.replace(/-[a-z0-9]{4}$/i, "");
+          serverChannelLabel = cleaned || "general";
+        }
+    
+        const title = isGroupDm
+          ? activeChannel.data?.name ||
+            Object.values(membersObj)
+              .filter((m: any) => String(m?.user?.id || m?.user_id) !== currentUserId)
+              .map((m: any) => m?.user?.displayName || m?.user?.name || m?.user_id)
+              .filter(Boolean)
+              .join(", ") ||
+            "Group DM"
+          : isDm
+          ? otherName ||
+            activeChannel.data?.name ||
+            activeChannel.id ||
+            "Direct Message"
+          : serverChannelLabel;
+    
+        return {
+          channelTitle: title,
+          peerImage: isDm && !isGroupDm ? other?.user?.image : undefined,
+        };
+      }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm, isGroupDm]);
+    
+      const [serverMembers, setServerMembers] = useState<any[]>([]);
+    
+      useEffect(() => {
+        if (!activeChannel || isDm || typeof activeChannel.queryMembers !== "function") {
+          setServerMembers([]);
+          return;
+        }
+        let cancelled = false;
+        activeChannel
+          .queryMembers({}, { created_at: -1 }, { limit: 100 })
+          .then((res: any) => {
+            if (!cancelled && Array.isArray(res?.members)) {
+              setServerMembers(res.members);
+            }
+          })
+          .catch(() => {});
+        return () => {
+          cancelled = true;
+        };
+      }, [activeChannel, isDm]);
+    
+      const membersList = useMemo(() => {
+        if (!activeChannel) return [];
+        if (!isDm && serverMembers.length > 0) return serverMembers;
+        if (!activeChannel.state?.members) return [];
+        return Object.values(activeChannel.state.members);
+      }, [activeChannel, isDm, serverMembers, localMessages.length]);
+    
+      const visibleMessages = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return localMessages;
+        return localMessages.filter((m: any) =>
+          String(m?.text || "").toLowerCase().includes(q)
+        );
+      }, [localMessages, searchQuery]);
+    
+      const startOrToggleCall = (withVideo: boolean) => {
+        if (!activeChannel) return;
+        setActiveCall((prev) => {
+          if (prev && prev.channel?.id === activeChannel.id) {
+            if (prev.video === withVideo && !callMinimized) {
+              return null;
+            }
+            setCallMinimized(false);
+            return { ...prev, video: withVideo };
+          }
+          setCallMinimized(false);
+          return {
+            channel: activeChannel,
+            video: withVideo,
+            roomLabel: isDm ? channelTitle : `#${channelTitle}`,
+            peerName: isDm && !isGroupDm ? channelTitle : undefined,
+            peerImage: isDm && !isGroupDm ? peerImage : undefined,
+          };
+        });
+      };
+    
+      useEffect(() => {
+        if (!activeCall?.channel?.id) return;
+        saveRejoinCallSession({
+          channelId: String(activeCall.channel.id),
+          channelType: String(activeCall.channel.type || "messaging"),
+          roomLabel: activeCall.roomLabel,
+          video: Boolean(activeCall.video),
+          peerName: activeCall.peerName,
+          peerImage: activeCall.peerImage,
+        });
+      }, [activeCall]);
+    
+      return (
+        <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
+          {mobileSidebarOpen && (
+            <div
+              onClick={() => setMobileSidebarOpen(false)}
+              className="fixed inset-0 z-30 bg-black/60 md:hidden"
+            />
+          )}
+    
+          <div
+            className={`flex h-full max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:transition-transform max-md:duration-200 ${
+              (mobileSidebarOpen || !activeChannel) && !(activeCall && !callMinimized)
+                ? "max-md:translate-x-0"
+                : "max-md:-translate-x-full"
+            }`}
+          >
+            <ServerList />
+            <CustomChannelList />
           </div>
-        ) : (
-          <>
-            <header className="h-14 px-3 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-2 shrink-0 overflow-hidden">
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(true)}
-                  title="Channels & DMs"
-                  className="p-1.5 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
-                >
-                  <Menu className="w-5 h-5" />
-                </button>
-                {isGroupDm ? (
-               <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
-                 {activeChannel.data?.image ? (
-                   <img
-                     src={activeChannel.data.image}
-                     alt={channelTitle}
-                     className="w-full h-full object-cover"
-                   />
-                 ) : (
-                   <Users className="w-4 h-4" />
-                 )}
-               </div>
-             ) : isDm ? (
-                  peerImage ? (
-                    <img
-                      src={peerImage}
-                      alt={channelTitle}
-                      className="w-7 h-7 rounded-full object-cover shrink-0 border border-emerald-500/30"
-                    />
-                  ) : (
-                    <AtSign className="w-5 h-5 text-emerald-400 shrink-0" />
-                  )
-                ) : (
-                  <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
-                )}
-                <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-[60px]">
-                  {channelTitle}
-                </h2>
-                {isDm && (
+    
+          <main className="relative flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
+            {!activeChannel ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0a1d17]">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-4">
+                  L
+                </div>
+                <h1 className="text-xl font-extrabold text-emerald-50">
+                  Your Leafsty Space
+                </h1>
+                <p className="text-sm text-emerald-300/70 mt-1 max-w-sm">
+                  Pick a channel or DM from the sidebar to start chatting, or press{" "}
+                  <kbd className="px-1.5 py-0.5 rounded bg-[#0d261e] border border-emerald-500/25 text-emerald-200 text-xs">
+                    Ctrl + `
+                  </kbd>{" "}
+                  to open the Leafsty Terminal.
+                </p>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setShowDmSettings(true)}
-                    title={isGroupDm ? "Group DM Settings" : "DM Settings"}
-                    className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+                    onClick={() => setShowNews(true)}
+                    className="px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-400/35 text-emerald-100 text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
                   >
-                    <Settings className="w-4 h-4" />
+                    <Newspaper className="w-4 h-4 text-emerald-300" />
+                    <span>Leafsty Global News</span>
                   </button>
-                )}
-                {isGroupDm && (
-                  <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-200 shrink-0">
-                    {membersList.length} Members
-                  </span>
-                )}
-                <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
-                  <Lock className="w-2.5 h-2.5" />
-                  <span>E2EE</span>
-                </span>
-                <div className="hidden xl:block shrink-0">
-                  <InstallAppButton />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsInitialTab("marketplace");
+                      setShowSettings(true);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
+                  >
+                    <Store className="w-4 h-4" />
+                    <span>Creator Sticker Shop</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <header className="h-14 px-3 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-2 shrink-0 overflow-visible">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setMobileSidebarOpen(true)}
+                      title="Channels & DMs"
+                      className="p-1.5 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
+                    >
+                      <Menu className="w-5 h-5" />
+                    </button>
+                    {isGroupDm ? (
+                      <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
+                        {activeChannel.data?.image ? (
+                          <img
+                            src={activeChannel.data.image}
+                            alt={channelTitle}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Users className="w-4 h-4" />
+                        )}
+                      </div>
+                    ) : isDm ? (
+                      peerImage ? (
+                        <img
+                          src={peerImage}
+                          alt={channelTitle}
+                          className="w-7 h-7 rounded-full object-cover shrink-0 border border-emerald-500/30"
+                        />
+                      ) : (
+                        <AtSign className="w-5 h-5 text-emerald-400 shrink-0" />
+                      )
+                    ) : (
+                      <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
+                    )}
+                    <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-[60px]">
+                      {channelTitle}
+                    </h2>
+                    {isDm && (
+                      <button
+                        type="button"
+                        onClick={() => setShowDmSettings(true)}
+                        title={isGroupDm ? "Group DM Settings" : "DM Settings"}
+                        className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+                      >
+                        <Settings className="w-4 h-4" />
+                      </button>
+                    )}
+                    {isGroupDm && (
+                      <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-200 shrink-0">
+                        {membersList.length} Members
+                      </span>
+                    )}
+                    <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>E2EE</span>
+                    </span>
+                    <div className="hidden xl:block shrink-0">
+                    <InstallAppButton />
+                </div>
+                <div className="shrink-0">
+                  <LeafsWalletButton currentUserId={currentUserId} />
                 </div>
               </div>
 
@@ -811,7 +815,16 @@ export default function MyChat() {
                         .toLowerCase()
                         .replace(/[^a-z0-9_-]/g, "");
                       if (!clean || !activeChannel) return;
-                      await activeChannel.addMembers?.([clean]).catch(() => {});
+                      await fetch("/api/channel", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "add-members",
+                          channelType: activeChannel.type || "messaging",
+                          channelId: activeChannel.id,
+                          members: [clean],
+                        }),
+                      }).catch(() => {});
                       window.dispatchEvent(new Event("leafsty:channels-updated"));
                     }}
                     title="Add Person to Group DM"
@@ -844,6 +857,17 @@ export default function MyChat() {
                   }`}
                 >
                   <Video className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsInitialTab("marketplace");
+                    setShowSettings(true);
+                  }}
+                  title="Creator Sticker Shop"
+                  className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+                >
+                  <Store className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
@@ -903,6 +927,7 @@ export default function MyChat() {
                 </div>
               </div>
             </header>
+
             <div className="flex-1 flex min-h-0">
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
                 <Channel channel={activeChannel}>
@@ -936,7 +961,6 @@ export default function MyChat() {
                           </span>
                         </p>
                       </div>
-
                       {hasMoreHistory && localMessages.length >= 100 && (
                         <div className="flex justify-center pb-2">
                           <button
@@ -1010,6 +1034,7 @@ export default function MyChat() {
                   </div>
                 </Channel>
               </div>
+
               {showMembers && (
                 <aside className="w-60 h-full border-l border-emerald-500/15 bg-[#081914] p-3 overflow-y-auto shrink-0 hidden lg:block">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/70 mb-3 px-1">
@@ -1081,8 +1106,6 @@ export default function MyChat() {
           </>
         )}
 
-<LeafsWalletButton currentUserId={currentUserId} />
-
         <LeafstyTerminal
           isOpen={showTerminal}
           onClose={() => setShowTerminal(false)}
@@ -1142,6 +1165,7 @@ export default function MyChat() {
                 });
               }}
             />
+
             {showCreateServerModal && (
               <CreateServerForm
                 onClose={() => setShowCreateServerModal(false)}
@@ -1175,6 +1199,7 @@ export default function MyChat() {
                     onClose={() => setProfileUser(null)}
                     onEditProfile={() => {
                       setProfileUser(null);
+                      setSettingsInitialTab("profile");
                       setShowSettings(true);
                     }}
                     onSendQuickMessage={async (text) => {
@@ -1207,12 +1232,12 @@ export default function MyChat() {
 
             <UserSettingsModal
               isOpen={showSettings}
-              user={client?.user}
-              profile={client?.user}
+              initialTab={settingsInitialTab}
               onClose={() => setShowSettings(false)}
-              onSave={handleSaveProfile}
+              onLogout={handleLogout}
             />
-                        <DmSettingsModal
+
+            <DmSettingsModal
               isOpen={showDmSettings}
               channel={activeChannel}
               isGroupDm={isGroupDm}
@@ -1228,26 +1253,27 @@ export default function MyChat() {
             />
 
             <LeafstyDialogHost />
+
             <RejoinCallPrompt
-  hasActiveCall={Boolean(activeCall)}
-  onRejoin={async (session) => {
-    if (!client || !session.channelId) return;
-    const targetCh = client.channel(
-      session.channelType || "messaging",
-      session.channelId
-    );
-    await targetCh.watch?.({ state: true }).catch(() => {});
-    discordCtx?.setActiveChannel?.(targetCh);
-    setCallMinimized(false);
-    setActiveCall({
-      channel: targetCh,
-      video: session.video,
-      roomLabel: session.roomLabel,
-      peerName: session.peerName,
-      peerImage: session.peerImage,
-    });
-  }}
-/>
+              hasActiveCall={Boolean(activeCall)}
+              onRejoin={async (session) => {
+                if (!client || !session.channelId) return;
+                const targetCh = client.channel(
+                  session.channelType || "messaging",
+                  session.channelId
+                );
+                await targetCh.watch?.({ state: true }).catch(() => {});
+                discordCtx?.setActiveChannel?.(targetCh);
+                setCallMinimized(false);
+                setActiveCall({
+                  channel: targetCh,
+                  video: session.video,
+                  roomLabel: session.roomLabel,
+                  peerName: session.peerName,
+                  peerImage: session.peerImage,
+                });
+              }}
+            />
 
             {msgMenu && (
               <div
@@ -1324,3 +1350,4 @@ export default function MyChat() {
     </div>
   );
 }
+    
