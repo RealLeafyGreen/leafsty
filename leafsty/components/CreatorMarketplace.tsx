@@ -8,10 +8,41 @@ import {
   X,
   Sparkles,
   ShoppingBag,
+  Upload,
+  Trash2,
+  Clock,
+  Crown,
 } from "lucide-react";
 import { isLeafstyAdmin } from "@/lib/admins";
 
 const CUSTOM_STICKERS_KEY = "leafsty_custom_stickers_v1";
+
+type MarketCategory = "sticker_pack" | "avatar_deco" | "banner";
+
+interface DraftStickerSlot {
+  title: string;
+  url: string;
+}
+
+const createInitialSlots = (): DraftStickerSlot[] => [
+  { title: "", url: "" },
+  { title: "", url: "" },
+  { title: "", url: "" },
+  { title: "", url: "" },
+];
+
+function formatTimeLeft(expiresAt?: number | null): string | null {
+  if (!expiresAt) return null;
+  const diff = Number(expiresAt) - Date.now();
+  if (diff <= 0) return "Ended";
+  const hrs = Math.floor(diff / (1000 * 60 * 60));
+  const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+  if (hrs >= 24) {
+    const days = Math.floor(hrs / 24);
+    return `${days}d ${hrs % 24}h left`;
+  }
+  return `${hrs}h ${mins}m left`;
+}
 
 export default function CreatorMarketplace({
   currentUserId,
@@ -19,15 +50,19 @@ export default function CreatorMarketplace({
   currentUserId: string;
 }) {
   const [view, setView] = useState<"shop" | "sell">("shop");
+  const [filterCat, setFilterCat] = useState<"all" | MarketCategory>("all");
   const [items, setItems] = useState<any[]>([]);
   const [myLeafs, setMyLeafs] = useState<number>(100);
+  const [equippedDeco, setEquippedDeco] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [category, setCategory] = useState<MarketCategory>("sticker_pack");
   const [title, setTitle] = useState("");
-  const [url, setUrl] = useState("");
   const [price, setPrice] = useState("50");
+  const [limitedHours, setLimitedHours] = useState<number>(0);
+  const [slots, setSlots] = useState<DraftStickerSlot[]>(createInitialSlots);
 
   const isAdmin = isLeafstyAdmin(currentUserId);
 
@@ -51,6 +86,8 @@ export default function CreatorMarketplace({
       ]);
       if (typeof balRes?.leafs === "number") setMyLeafs(balRes.leafs);
       if (Array.isArray(mktRes?.items)) setItems(mktRes.items);
+      const savedDeco = localStorage.getItem("leafsty_equipped_avatar_deco") || "";
+      setEquippedDeco(savedDeco);
     } catch {}
   };
 
@@ -58,9 +95,89 @@ export default function CreatorMarketplace({
     loadMarket();
   }, [currentUserId]);
 
+  const updateSlot = (idx: number, patch: Partial<DraftStickerSlot>) => {
+    setSlots((prev) =>
+      prev.map((s, i) => (i === idx ? { ...s, ...patch } : s))
+    );
+  };
+
+  const addSlot = () => {
+    if (slots.length >= 30) return;
+    setSlots((prev) => [...prev, { title: "", url: "" }]);
+  };
+
+  const removeSlot = (idx: number) => {
+    if (slots.length <= 1) {
+      updateSlot(0, { title: "", url: "" });
+      return;
+    }
+    setSlots((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const readFileAsDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Failed to read file"));
+      reader.readAsDataURL(file);
+    });
+
+  const handleSlotFileUpload = async (idx: number, file?: File) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    if (file.size > 350 * 1024) {
+      setError("Each image file must be under 350 KB (or paste an image URL).");
+      return;
+    }
+    setError(null);
+    const dataUrl = await readFileAsDataUrl(file).catch(() => "");
+    if (!dataUrl) return;
+    updateSlot(idx, {
+      url: dataUrl,
+      title:
+        slots[idx]?.title ||
+        file.name.replace(/\.[^.]+$/, "").slice(0, 24) ||
+        `Item #${idx + 1}`,
+    });
+  };
+  const handleBulkFileUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setError(null);
+    const files = Array.from(fileList)
+      .filter((f) => f.type.startsWith("image/"))
+      .slice(0, 30);
+
+    const newEntries: DraftStickerSlot[] = [];
+    for (const file of files) {
+      if (file.size > 350 * 1024) {
+        setError(`Skipped "${file.name}" (must be under 350 KB).`);
+        continue;
+      }
+      const dataUrl = await readFileAsDataUrl(file).catch(() => "");
+      if (dataUrl) {
+        newEntries.push({
+          title: file.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Sticker",
+          url: dataUrl,
+        });
+      }
+    }
+
+    if (newEntries.length === 0) return;
+    setSlots((prev) => {
+      const nonEmpty = prev.filter((s) => s.url.trim() || s.title.trim());
+      return [...nonEmpty, ...newEntries].slice(0, 30);
+    });
+  };
+
   const handleSubmitItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy || !title.trim() || !url.trim()) return;
+    const validStickers = slots
+      .map((s, i) => ({
+        title: s.title.trim() || `${title.trim() || "Item"} #${i + 1}`,
+        url: s.url.trim(),
+      }))
+      .filter((s) => Boolean(s.url));
+
+    if (busy || !title.trim() || validStickers.length === 0) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -71,16 +188,20 @@ export default function CreatorMarketplace({
         body: JSON.stringify({
           action: "submit-item",
           userId: currentUserId,
+          category,
           title: title.trim(),
-          url: url.trim(),
-          price: Number(price || 25),
+          url: validStickers[0].url,
+          stickers: validStickers,
+          price: Number(price || 50),
+          limitedHours,
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Could not submit sticker");
+      if (!res.ok) throw new Error(data?.error || "Could not submit item");
       if (Array.isArray(data?.items)) setItems(data.items);
       setTitle("");
-      setUrl("");
+      setLimitedHours(0);
+      setSlots(createInitialSlots());
       setNotice("Submitted for mod approval! You earn 80% Leafs per sale.");
       setView("shop");
     } catch (err: any) {
@@ -107,8 +228,34 @@ export default function CreatorMarketplace({
       if (res.ok && Array.isArray(data?.items)) {
         setItems(data.items);
         setNotice(
-          approve ? "Sticker approved & live in Shop!" : "Submission rejected."
+          approve ? "Item approved & live in Shop!" : "Submission rejected."
         );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEquipDeco = async (decoType: "avatar_deco" | "banner", url: string) => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/leafs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "equip-deco",
+          userId: currentUserId,
+          decoType,
+          url,
+        }),
+      });
+      if (res.ok) {
+        if (decoType === "avatar_deco") {
+          setEquippedDeco(url);
+          localStorage.setItem("leafsty_equipped_avatar_deco", url);
+        }
+        window.dispatchEvent(new Event("leafsty:profile-updated"));
+        setNotice(url ? "Cosmetic equipped!" : "Cosmetic unequipped.");
       }
     } finally {
       setBusy(false);
@@ -135,33 +282,57 @@ export default function CreatorMarketplace({
       if (typeof data?.leafs === "number") setMyLeafs(data.leafs);
       if (Array.isArray(data?.items)) setItems(data.items);
 
-      try {
-        const existing = JSON.parse(
-          localStorage.getItem(CUSTOM_STICKERS_KEY) || "[]"
-        );
-        const next = [
-          {
-            id: item.id,
-            title: item.title,
-            url: item.url,
+      if ((item.category || "sticker_pack") === "sticker_pack") {
+        const packStickers =
+          Array.isArray(item.stickers) && item.stickers.length > 0
+            ? item.stickers
+            : [{ title: item.title, url: item.url }];
+
+        try {
+          const existing = JSON.parse(
+            localStorage.getItem(CUSTOM_STICKERS_KEY) || "[]"
+          );
+          const unlocked = packStickers.map((st: any, idx: number) => ({
+            id: `${item.id}-${idx}`,
+            title: st.title || item.title,
+            url: st.url,
             pack: "Custom",
-          },
-          ...(Array.isArray(existing)
-            ? existing.filter((x: any) => x.id !== item.id)
-            : []),
-        ];
-        localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(next));
-      } catch {}
+          }));
+          const unlockedIds = new Set(unlocked.map((u: any) => u.id));
+          const next = [
+            ...unlocked,
+            ...(Array.isArray(existing)
+              ? existing.filter((x: any) => !unlockedIds.has(x.id))
+              : []),
+          ];
+          localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(next));
+        } catch {}
+        setNotice(`Bought "${item.title}" (${packStickers.length} stickers unlocked)!`);
+      } else if (item.category === "avatar_deco") {
+        setEquippedDeco(item.url);
+        localStorage.setItem("leafsty_equipped_avatar_deco", item.url);
+        window.dispatchEvent(new Event("leafsty:profile-updated"));
+        setNotice(`Bought & equipped Avatar Decoration "${item.title}"!`);
+      } else {
+        window.dispatchEvent(new Event("leafsty:profile-updated"));
+        setNotice(`Bought & equipped Profile Banner "${item.title}"!`);
+      }
 
       window.dispatchEvent(new Event("leafsty:leafs-updated"));
-      setNotice(`Bought "${item.title}"! Added to your Sticker Picker.`);
     } catch (err: any) {
       setError(err?.message || "Purchase failed");
     } finally {
       setBusy(false);
     }
   };
-  const approvedItems = items.filter((i) => i.status === "approved");
+  const now = Date.now();
+  const approvedItems = items.filter((i) => {
+    if (i.status !== "approved") return false;
+    if (i.expiresAt && now > Number(i.expiresAt)) return false;
+    const cat = i.category || "sticker_pack";
+    if (filterCat !== "all" && cat !== filterCat) return false;
+    return true;
+  });
   const pendingItems = items.filter((i) => i.status === "pending");
 
   return (
@@ -184,6 +355,16 @@ export default function CreatorMarketplace({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {equippedDeco && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleEquipDeco("avatar_deco", "")}
+              className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-[11px] font-bold cursor-pointer"
+            >
+              Unequip Frame
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setView("shop")}
@@ -194,7 +375,7 @@ export default function CreatorMarketplace({
             }`}
           >
             <Store className="w-3.5 h-3.5" />
-            <span>Sticker Shop</span>
+            <span>Shop</span>
           </button>
           <button
             type="button"
@@ -226,159 +407,373 @@ export default function CreatorMarketplace({
 
       {view === "shop" && (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: "All Items" },
+                { id: "sticker_pack", label: "Sticker Packs" },
+                { id: "avatar_deco", label: "Avatar Frames" },
+                { id: "banner", label: "Profile Banners" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterCat(tab.id)}
+                className={`px-3 py-1 rounded-full text-[11px] font-extrabold cursor-pointer ${
+                  filterCat === tab.id
+                    ? "bg-emerald-600 text-white"
+                    : "bg-[#0d261e] border border-emerald-500/20 text-emerald-200/80 hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           {isAdmin && pendingItems.length > 0 && (
             <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/35 space-y-2.5">
               <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
                 Mod Approval Queue ({pendingItems.length} Pending)
               </div>
               <div className="space-y-2">
-                {pendingItems.map((it) => (
-                  <div
-                    key={it.id}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#081914] border border-amber-400/20"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <img
-                        src={it.url}
-                        alt={it.title}
-                        className="w-10 h-10 object-contain rounded-lg bg-black/30 p-1 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-extrabold text-white truncate">
-                          {it.title} · {it.price} Leafs
-                        </div>
-                        <div className="text-[10px] text-emerald-300/70">
-                          by @{it.creatorId}
+                {pendingItems.map((it) => {
+                  const count = Array.isArray(it.stickers) ? it.stickers.length : 1;
+                  return (
+                    <div
+                      key={it.id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#081914] border border-amber-400/20"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={it.url}
+                          alt={it.title}
+                          className="w-10 h-10 object-contain rounded-lg bg-black/30 p-1 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-white truncate">
+                            {it.title} · {it.price} Leafs ({count}{" "}
+                            {it.category === "avatar_deco"
+                              ? "frame"
+                              : it.category === "banner"
+                              ? "banner"
+                              : count === 1
+                              ? "sticker"
+                              : "stickers"}
+                            )
+                          </div>
+                          <div className="text-[10px] text-emerald-300/70">
+                            by @{it.creatorId}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleReviewItem(it.id, true)}
-                        title="Approve Sticker"
-                        className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                      >
-                        <Check className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleReviewItem(it.id, false)}
-                        title="Reject Sticker"
-                        className="p-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReviewItem(it.id, true)}
+                          className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReviewItem(it.id, false)}
+                          className="p-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
-
           {approvedItems.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[#0d261e] border border-emerald-500/20 text-center text-xs text-emerald-300/70">
-              No approved stickers in the shop yet. Click{" "}
+              No items in this category yet. Click{" "}
               <strong className="text-emerald-200">Create &amp; Sell</strong>{" "}
-              above to submit the first one!
+              above to submit one!
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {approvedItems.map((it) => (
-                <div
-                  key={it.id}
-                  className="p-3 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex flex-col items-center text-center gap-2"
-                >
-                  <img
-                    src={it.url}
-                    alt={it.title}
-                    className="w-16 h-16 object-contain"
-                  />
-                  <div className="w-full min-w-0">
-                    <div className="text-xs font-extrabold text-white truncate">
-                      {it.title}
-                    </div>
-                    <div className="text-[10px] text-emerald-300/65 truncate">
-                      by @{it.creatorId} · {it.sales || 0} sold
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleBuyItem(it)}
-                    className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+              {approvedItems.map((it) => {
+                const packList =
+                  Array.isArray(it.stickers) && it.stickers.length > 0
+                    ? it.stickers
+                    : [{ title: it.title, url: it.url }];
+                const timeLeft = formatTimeLeft(it.expiresAt);
+                const cat = it.category || "sticker_pack";
+
+                return (
+                  <div
+                    key={it.id}
+                    className="relative p-3 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex flex-col items-center text-center gap-2"
                   >
-                    <ShoppingBag className="w-3 h-3" />
-                    <span>{it.price} Leafs</span>
-                  </button>
-                </div>
-              ))}
+                    {timeLeft && (
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-[9px] font-black text-amber-200 inline-flex items-center gap-1">
+                        <Clock className="w-2.5 h-2.5" />
+                        <span>{timeLeft}</span>
+                      </span>
+                    )}
+
+                    {cat === "avatar_deco" ? (
+                      <div className="relative w-16 h-16 mt-2 flex items-center justify-center">
+                        <div className="w-12 h-12 rounded-full bg-emerald-700/60 flex items-center justify-center text-xs font-black text-white">
+                          L
+                        </div>
+                        <img
+                          src={it.url}
+                          alt={it.title}
+                          className="absolute inset-0 w-16 h-16 object-contain pointer-events-none"
+                        />
+                      </div>
+                    ) : cat === "banner" ? (
+                      <img
+                        src={it.url}
+                        alt={it.title}
+                        className="w-full h-16 mt-2 rounded-xl object-cover border border-emerald-500/20"
+                      />
+                    ) : packList.length > 1 ? (
+                      <div className="grid grid-cols-2 gap-1 w-16 h-16 mt-2 p-1 rounded-xl bg-black/25">
+                        {packList.slice(0, 4).map((st: any, si: number) => (
+                          <img
+                            key={si}
+                            src={st.url}
+                            alt={st.title}
+                            className="w-full h-full object-contain"
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <img
+                        src={it.url}
+                        alt={it.title}
+                        className="w-16 h-16 mt-2 object-contain"
+                      />
+                    )}
+
+                    <div className="w-full min-w-0">
+                      <div className="text-xs font-extrabold text-white truncate">
+                        {it.title}
+                      </div>
+                      <div className="text-[10px] text-emerald-300/65 truncate">
+                        {cat === "sticker_pack"
+                          ? `${packList.length} ${
+                              packList.length === 1 ? "sticker" : "stickers"
+                            }`
+                          : cat === "avatar_deco"
+                          ? "Avatar Frame"
+                          : "Profile Banner"}{" "}
+                        · @{it.creatorId}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleBuyItem(it)}
+                      className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <ShoppingBag className="w-3 h-3" />
+                      <span>{it.price} Leafs</span>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
       )}
-
       {view === "sell" && (
         <form
           onSubmit={handleSubmitItem}
           className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3"
         >
-          <div className="text-sm font-extrabold text-white">
-            Create &amp; Sell a Custom Sticker
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-sm font-extrabold text-white flex items-center gap-1.5">
+              <Crown className="w-4 h-4 text-amber-400" />
+              <span>Create &amp; Sell Cosmetic</span>
+            </div>
+            <div className="flex gap-1">
+              {(
+                [
+                  { id: "sticker_pack", label: "Sticker Pack" },
+                  { id: "avatar_deco", label: "Avatar Frame" },
+                  { id: "banner", label: "Profile Banner" },
+                ] as const
+              ).map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => {
+                    setCategory(c.id);
+                    if (c.id !== "sticker_pack") {
+                      setSlots((prev) => [prev[0] || { title: "", url: "" }]);
+                    } else if (slots.length < 4) {
+                      setSlots(createInitialSlots());
+                    }
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                    category === c.id
+                      ? "bg-emerald-600 text-white"
+                      : "bg-[#061410] text-emerald-200/75"
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <p className="text-xs text-emerald-300/75">
-            Set your own price in Leafs. Once a Leafsty mod approves it, you
-            earn <strong className="text-emerald-200">80% commission</strong>{" "}
-            every time someone buys it!
-          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="sm:col-span-2">
+              <label className="block text-[10px] font-bold uppercase text-emerald-300/75 mb-1">
+                Item / Pack Name
+              </label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Emerald Aura Pack"
+                className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-emerald-300/75 mb-1">
+                Limited-Time Drop
+              </label>
+              <select
+                value={limitedHours}
+                onChange={(e) => setLimitedHours(Number(e.target.value))}
+                className="w-full px-2.5 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none"
+              >
+                <option value={0}>Permanent</option>
+                <option value={24}>24 Hours</option>
+                <option value={72}>3 Days (72h)</option>
+                <option value={168}>7 Days</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase text-emerald-300/75">
+                {category === "sticker_pack"
+                  ? `Stickers (${slots.filter((s) => s.url.trim()).length}/${slots.length})`
+                  : "Cosmetic Image (PNG / GIF / WebP)"}
+              </span>
+              {category === "sticker_pack" && (
+                <div className="flex items-center gap-1.5">
+                  <label className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-[10px] font-extrabold text-emerald-200 cursor-pointer inline-flex items-center gap-1">
+                    <Upload className="w-3 h-3" />
+                    <span>Bulk Upload</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => {
+                        handleBulkFileUpload(e.target.files);
+                        e.target.value = "";
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={addSlot}
+                    className="px-2.5 py-1 rounded-lg bg-[#061410] hover:bg-emerald-500/20 border border-emerald-500/25 text-[10px] font-extrabold text-emerald-200 cursor-pointer"
+                  >
+                    + Add Slot
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+              {slots.map((slot, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 p-2 rounded-xl bg-[#061410] border border-emerald-500/20"
+                >
+                  {slot.url ? (
+                    <img
+                      src={slot.url}
+                      alt=""
+                      className="w-9 h-9 rounded-lg object-contain bg-black/30 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-lg bg-[#0d261e] flex items-center justify-center text-[10px] font-bold text-emerald-400/60 shrink-0">
+                      #{idx + 1}
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    value={slot.title}
+                    onChange={(e) => updateSlot(idx, { title: e.target.value })}
+                    placeholder={`Name #${idx + 1}`}
+                    className="w-28 px-2.5 py-1.5 rounded-lg bg-[#0d261e] border border-emerald-500/20 text-xs text-white focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={slot.url}
+                    onChange={(e) => updateSlot(idx, { url: e.target.value })}
+                    placeholder="Image URL or upload →"
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#0d261e] border border-emerald-500/20 text-xs text-white focus:outline-none"
+                  />
+                  <label
+                    title="Upload Image File"
+                    className="p-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 cursor-pointer shrink-0"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => {
+                        handleSlotFileUpload(idx, e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                  {category === "sticker_pack" && slots.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeSlot(idx)}
+                      className="p-1.5 rounded-lg text-red-400/75 hover:text-red-300 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
 
           <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
-              Sticker Name
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Hyper Leafy"
-              className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
-              Sticker Image URL (PNG / GIF / WebP)
-            </label>
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://..."
-              className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+            <label className="block text-[10px] font-bold uppercase text-emerald-300/75 mb-1">
               Price in Leafs (You earn{" "}
               {Math.max(1, Math.floor(Number(price || 0) * 0.8))} Leafs per sale)
             </label>
             <input
               type="number"
               min={5}
-              max={10000}
+              max={50000}
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+              className="w-full px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
-            disabled={busy || !title.trim() || !url.trim()}
+            disabled={
+              busy || !title.trim() || slots.every((s) => !s.url.trim())
+            }
             className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
           >
             {busy ? "Submitting..." : "Submit for Mod Approval"}

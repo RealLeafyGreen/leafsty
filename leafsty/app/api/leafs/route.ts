@@ -219,43 +219,70 @@ export async function POST(req: NextRequest) {
         }
   
         if (action === "submit-item") {
-          const title = String(body?.title || "").trim().slice(0, 40);
-          const url = String(body?.url || "").trim();
-          const price = Math.max(5, Math.min(10000, Math.floor(Number(body?.price || 25))));
-  
-          if (!title || !url) {
-            return NextResponse.json(
-              { error: "Title and sticker image are required." },
-              { status: 400 }
+            const title = String(body?.title || "").trim().slice(0, 40);
+            const category = ["sticker_pack", "avatar_deco", "banner"].includes(
+              body?.category
+            )
+              ? String(body.category)
+              : "sticker_pack";
+            const price = Math.max(
+              5,
+              Math.min(50000, Math.floor(Number(body?.price || 50)))
             );
-          }
-  
-          const newItem = {
-            id: `mkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            title,
-            url,
-            price,
-            creatorId: userId,
-            creatorName: String(
-              custom.displayName || user.displayName || user.name || userId
-            ),
-            status: "pending",
-            sales: 0,
-            earnedLeafs: 0,
-            createdAt: Date.now(),
-          };
-  
-          const nextItems = [newItem, ...items];
-          await serverClient.upsertUsers([
-            {
-              id: MARKET_ID,
-              name: "Leafsty Market",
-              custom: { items: nextItems },
-            },
-          ]);
-  
-          return NextResponse.json({ ok: true, item: newItem, items: nextItems });
-        }
+            const limitedHours = Math.max(0, Math.floor(Number(body?.limitedHours || 0)));
+            const expiresAt =
+              limitedHours > 0 ? Date.now() + limitedHours * 60 * 60 * 1000 : null;
+    
+            const rawStickers = Array.isArray(body?.stickers)
+              ? body.stickers
+              : body?.url
+              ? [{ title, url: String(body.url).trim() }]
+              : [];
+    
+            const cleanStickers = rawStickers
+              .map((s: any, i: number) => ({
+                title: String(s?.title || `${title} #${i + 1}`).trim().slice(0, 32),
+                url: String(s?.url || "").trim(),
+              }))
+              .filter((s: any) => Boolean(s.url))
+              .slice(0, category === "sticker_pack" ? 30 : 1);
+    
+            if (!title || cleanStickers.length === 0) {
+              return NextResponse.json(
+                { error: "Title and at least 1 image are required." },
+                { status: 400 }
+              );
+            }
+    
+            const newItem = {
+              id: `mkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              title,
+              category,
+              url: cleanStickers[0].url,
+              stickers: cleanStickers,
+              price,
+              expiresAt,
+              creatorId: userId,
+              creatorName: String(
+                custom.displayName || user.displayName || user.name || userId
+              ),
+              status: "pending",
+              sales: 0,
+              earnedLeafs: 0,
+              createdAt: Date.now(),
+            };
+    
+            const nextItems = [newItem, ...items];
+            await serverClient.upsertUsers([
+              {
+                id: MARKET_ID,
+                name: "Leafsty Market",
+                custom: { items: nextItems },
+              },
+            ]);
+    
+            return NextResponse.json({ ok: true, item: newItem, items: nextItems });
+          }    
   
         if (action === "approve-item" || action === "reject-item") {
           const { isLeafstyAdmin } = await import("@/lib/admins");
@@ -288,96 +315,122 @@ export async function POST(req: NextRequest) {
         }
   
         if (action === "buy-item") {
-          const itemId = String(body?.itemId || "");
-          const idx = items.findIndex((it: any) => it.id === itemId);
-          if (idx === -1 || items[idx].status !== "approved") {
-            return NextResponse.json(
-              { error: "Item is not available for purchase." },
-              { status: 404 }
-            );
-          }
-  
-          const item = items[idx];
-          const price = Number(item.price || 0);
-          const ownedIds: string[] = Array.isArray(custom.ownedMarketIds)
-            ? custom.ownedMarketIds
-            : [];
-  
-          if (ownedIds.includes(itemId)) {
-            return NextResponse.json(
-              { error: "You already own this sticker!" },
-              { status: 400 }
-            );
-          }
-          if (item.creatorId === userId) {
-            return NextResponse.json(
-              { error: "You created this sticker—it's already yours!" },
-              { status: 400 }
-            );
-          }
-          if (currentLeafs < price) {
-            return NextResponse.json(
-              { error: `Need ${price} Leafs (you have ${currentLeafs}).` },
-              { status: 400 }
-            );
-          }
-  
-          // 80% commission goes straight to the creator!
-          const commission = Math.max(1, Math.floor(price * 0.8));
-          const nextBuyerLeafs = currentLeafs - price;
-  
-          const cq = await serverClient
-            .queryUsers({
-              payload: { filter_conditions: { id: item.creatorId }, limit: 1 },
-            })
-            .catch(() => ({ users: [] }));
-          const creatorUser: any = cq?.users?.[0];
-  
-          const upserts: any[] = [
-            {
-              id: userId,
-              custom: {
-                ...custom,
-                leafs: nextBuyerLeafs,
-                ownedMarketIds: [...ownedIds, itemId],
-              },
-            },
-          ];
-  
-          if (creatorUser) {
-            const cCustom = { ...(creatorUser.custom || {}) };
-            const creatorLeafs =
-              typeof cCustom.leafs === "number" ? cCustom.leafs : STARTING_LEAFS;
+            const itemId = String(body?.itemId || "");
+            const idx = items.findIndex((it: any) => it.id === itemId);
+            if (idx === -1 || items[idx].status !== "approved") {
+              return NextResponse.json(
+                { error: "Item is not available for purchase." },
+                { status: 404 }
+              );
+            }
+    
+            const item = items[idx];
+            if (item.expiresAt && Date.now() > Number(item.expiresAt)) {
+              return NextResponse.json(
+                { error: "This Limited-Time drop has ended!" },
+                { status: 400 }
+              );
+            }
+    
+            const price = Number(item.price || 0);
+            const ownedIds: string[] = Array.isArray(custom.ownedMarketIds)
+              ? custom.ownedMarketIds
+              : [];
+    
+            if (ownedIds.includes(itemId)) {
+              return NextResponse.json(
+                { error: "You already own this item!" },
+                { status: 400 }
+              );
+            }
+            if (item.creatorId === userId) {
+              return NextResponse.json(
+                { error: "You created this item—it's already yours!" },
+                { status: 400 }
+              );
+            }
+            if (currentLeafs < price) {
+              return NextResponse.json(
+                { error: `Need ${price} Leafs (you have ${currentLeafs}).` },
+                { status: 400 }
+              );
+            }
+    
+            const commission = Math.max(1, Math.floor(price * 0.8));
+            const nextBuyerLeafs = currentLeafs - price;
+    
+            const cq = await serverClient
+              .queryUsers({
+                payload: { filter_conditions: { id: item.creatorId }, limit: 1 },
+              })
+              .catch(() => ({ users: [] }));
+            const creatorUser: any = cq?.users?.[0];
+    
+            const nextBuyerCustom: any = {
+              ...custom,
+              leafs: nextBuyerLeafs,
+              ownedMarketIds: [...ownedIds, itemId],
+            };
+            if (item.category === "avatar_deco") {
+              nextBuyerCustom.equippedAvatarDeco = item.url;
+            } else if (item.category === "banner") {
+              nextBuyerCustom.banner = item.url;
+            }
+    
+            const upserts: any[] = [{ id: userId, custom: nextBuyerCustom }];
+    
+            if (creatorUser) {
+              const cCustom = { ...(creatorUser.custom || {}) };
+              const creatorLeafs =
+                typeof cCustom.leafs === "number" ? cCustom.leafs : STARTING_LEAFS;
+              upserts.push({
+                id: item.creatorId,
+                custom: {
+                  ...cCustom,
+                  leafs: creatorLeafs + commission,
+                },
+              });
+            }
+    
+            items[idx] = {
+              ...item,
+              sales: Number(item.sales || 0) + 1,
+              earnedLeafs: Number(item.earnedLeafs || 0) + commission,
+            };
+    
             upserts.push({
-              id: item.creatorId,
-              custom: {
-                ...cCustom,
-                leafs: creatorLeafs + commission,
-              },
+              id: MARKET_ID,
+              name: "Leafsty Market",
+              custom: { items },
+            });
+    
+            await serverClient.upsertUsers(upserts);
+    
+            return NextResponse.json({
+              ok: true,
+              leafs: nextBuyerLeafs,
+              equippedAvatarDeco: nextBuyerCustom.equippedAvatarDeco || "",
+              banner: nextBuyerCustom.banner || "",
+              item: items[idx],
+              items,
             });
           }
-  
-          items[idx] = {
-            ...item,
-            sales: Number(item.sales || 0) + 1,
-            earnedLeafs: Number(item.earnedLeafs || 0) + commission,
-          };
-  
-          upserts.push({
-            id: MARKET_ID,
-            name: "Leafsty Market",
-            custom: { items },
-          });
-  
-          await serverClient.upsertUsers(upserts);
-  
-          return NextResponse.json({
-            ok: true,
-            leafs: nextBuyerLeafs,
-            item: items[idx],
-            items,
-          });
-        }
+          if (action === "equip-deco") {
+            const decoType = String(body?.decoType || "avatar_deco");
+            const decoUrl = String(body?.url || "");
+            const nextCustom = { ...custom };
+            if (decoType === "banner") {
+              nextCustom.banner = decoUrl || "#064e3b";
+            } else {
+              nextCustom.equippedAvatarDeco = decoUrl;
+            }
+            await serverClient.upsertUsers([{ id: userId, custom: nextCustom }]);
+            return NextResponse.json({
+              ok: true,
+              equippedAvatarDeco: nextCustom.equippedAvatarDeco || "",
+              banner: nextCustom.banner || "",
+            });
+          }          
       }  
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
