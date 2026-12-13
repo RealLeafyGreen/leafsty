@@ -412,4 +412,45 @@ body {
   padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
 }
 
+@keyframes leafstyDmPingPop {
+  0% {
+    opacity: 0;
+    max-height: 0px;
+    margin-bottom: -8px;
+    transform: scale(0.35) translateY(-10px);
+  }
+  65% {
+    opacity: 1;
+    max-height: 52px;
+    margin-bottom: 0px;
+    transform: scale(1.1) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    max-height: 52px;
+    margin-bottom: 0px;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes leafstyBadgeBounce {
+  0% {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.leafsty-dm-ping-enter {
+  animation: leafstyDmPingPop 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.leafsty-badge-bounce {
+  animation: leafstyBadgeBounce 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s both;
+}
+
 

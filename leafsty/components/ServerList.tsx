@@ -343,43 +343,52 @@ useEffect(() => {
 
   return (
     <aside className="w-[74px] bg-[#0f241d] border-r border-emerald-950 flex flex-col items-center py-4 select-none shrink-0 z-20">
-        {unreadDms.length > 0 && (
+              {unreadDms.length > 0 && (
         <div className="flex flex-col items-center gap-2 pb-2 mb-2 border-b border-emerald-500/20 w-full">
           {unreadDms.map((dm) => (
-            <button
+            <div
               key={dm.id}
-              type="button"
-              onClick={async () => {
-                discordCtx?.setActiveServer?.(null);
-                await dm.channel?.watch?.({ state: true }).catch(() => {});
-                await dm.channel?.markRead?.().catch(() => {});
-                discordCtx?.setActiveChannel?.(dm.channel);
-                setUnreadDms((prev) => prev.filter((x) => x.id !== dm.id));
-                window.dispatchEvent(
-                  new CustomEvent("leafsty:channel-read", {
-                    detail: { id: dm.id },
-                  })
-                );
-              }}
-              title={`${dm.label} (${dm.count} unread)`}
-              className="group relative w-11 h-11 rounded-2xl hover:rounded-xl bg-[#0d261e] border border-emerald-400/40 text-white font-extrabold text-sm flex items-center justify-center transition-all duration-150 cursor-pointer shadow-md"
+              className="leafsty-dm-ping-enter relative w-full flex items-center justify-center"
             >
-              <span className="w-full h-full rounded-[inherit] overflow-hidden flex items-center justify-center">
-                {dm.image ? (
-                  <img
-                    src={dm.image}
-                    alt={dm.label}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  dm.label.charAt(0).toUpperCase()
-                )}
-              </span>
+              <span className="absolute left-0 w-1 h-5 rounded-r-full bg-white transition-all duration-200" />
 
-              <span className="absolute -bottom-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 ring-2 ring-[#04120e] text-[10px] font-black text-white flex items-center justify-center leading-none">
-                {dm.count > 99 ? "99+" : dm.count}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  discordCtx?.setActiveServer?.(null);
+                  await dm.channel?.watch?.({ state: true }).catch(() => {});
+                  await dm.channel?.markRead?.().catch(() => {});
+                  discordCtx?.setActiveChannel?.(dm.channel);
+                  setUnreadDms((prev) => prev.filter((x) => x.id !== dm.id));
+                  window.dispatchEvent(
+                    new CustomEvent("leafsty:channel-read", {
+                      detail: { id: dm.id },
+                    })
+                  );
+                }}
+                title={`${dm.label} (${dm.count} unread)`}
+                className="group relative w-11 h-11 rounded-full hover:rounded-2xl bg-[#0d261e] border border-emerald-400/40 text-white font-extrabold text-sm flex items-center justify-center transition-all duration-200 cursor-pointer shadow-md"
+              >
+                <span className="w-full h-full rounded-[inherit] overflow-hidden flex items-center justify-center">
+                  {dm.image ? (
+                    <img
+                      src={dm.image}
+                      alt={dm.label}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    dm.label.charAt(0).toUpperCase()
+                  )}
+                </span>
+
+                <span
+                  key={dm.count}
+                  className="leafsty-badge-bounce absolute -bottom-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 ring-2 ring-[#04120e] text-[10px] font-black text-white flex items-center justify-center leading-none"
+                >
+                  {dm.count > 99 ? "99+" : dm.count}
+                </span>
+              </button>
+            </div>
           ))}
         </div>
       )}
