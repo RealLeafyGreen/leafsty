@@ -10,6 +10,7 @@ export interface LeafstySocialPlatform {
   key: string;
   label: string;
   placeholder: string;
+  prefix?: string;
   baseUrl?: string;
 }
 
