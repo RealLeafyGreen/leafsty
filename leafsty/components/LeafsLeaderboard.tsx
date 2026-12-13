@@ -49,7 +49,7 @@ export default function LeafsLeaderboard({
           </div>
           <div>
             <div className="text-sm font-extrabold text-white">
-              Leafs Leaderboard
+              Leafs-terboard
             </div>
             <div className="text-[11px] text-emerald-300/70">
               Top Leaf collectors across Leafsty

@@ -174,35 +174,35 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "leaderboard") {
-        const allQ = await serverClient
-          .queryUsers({ payload: { filter_conditions: {}, limit: 100 } })
-          .catch(() => ({ users: [] }));
-  
-        const board = (allQ?.users || [])
-          .filter((u: any) => u?.id && !String(u.id).startsWith("system-"))
-          .map((u: any) => {
-            const c = u.custom || {};
-            return {
-              id: String(u.id),
-              name: String(c.displayName || u.displayName || u.name || u.id),
-              image: String(c.image || u.image || ""),
-              leafs: typeof c.leafs === "number" ? c.leafs : STARTING_LEAFS,
-            };
-          })
-          .sort((a: any, b: any) => b.leafs - a.leafs)
-          .slice(0, 25);
-  
-        return NextResponse.json({ ok: true, leaderboard: board });
-      }
-  
-      if (
+      const allQ = await serverClient
+        .queryUsers({ payload: { filter_conditions: {}, limit: 100 } })
+        .catch(() => ({ users: [] }));
+
+      const board = (allQ?.users || [])
+        .filter((u: any) => u?.id && !String(u.id).startsWith("system-"))
+        .map((u: any) => {
+          const c = u.custom || {};
+          return {
+            id: String(u.id),
+            name: String(c.displayName || u.displayName || u.name || u.id),
+            image: String(c.image || u.image || ""),
+            leafs: typeof c.leafs === "number" ? c.leafs : STARTING_LEAFS,
+          };
+        })
+        .sort((a: any, b: any) => b.leafs - a.leafs)
+        .slice(0, 25);
+
+      return NextResponse.json({ ok: true, leaderboard: board });
+    }
+    if (
         action === "list-market" ||
         action === "submit-item" ||
         action === "approve-item" ||
         action === "reject-item" ||
+        action === "edit-item" ||
+        action === "delete-item" ||
         action === "buy-item"
       ) {
-        // Store marketplace items on the system-market Stream user record
         const MARKET_ID = "system-leafsty-market";
         const mq = await serverClient
           .queryUsers({
@@ -219,70 +219,73 @@ export async function POST(req: NextRequest) {
         }
   
         if (action === "submit-item") {
-            const title = String(body?.title || "").trim().slice(0, 40);
-            const category = ["sticker_pack", "avatar_deco", "banner"].includes(
-              body?.category
-            )
-              ? String(body.category)
-              : "sticker_pack";
-            const price = Math.max(
-              5,
-              Math.min(50000, Math.floor(Number(body?.price || 50)))
+          const title = String(body?.title || "").trim().slice(0, 40);
+          const category = ["sticker_pack", "avatar_deco", "banner"].includes(
+            body?.category
+          )
+            ? String(body.category)
+            : "sticker_pack";
+          const price = Math.max(
+            5,
+            Math.min(50000, Math.floor(Number(body?.price || 50)))
+          );
+          const limitedHours = Math.max(
+            0,
+            Math.floor(Number(body?.limitedHours || 0))
+          );
+          const expiresAt =
+            limitedHours > 0 ? Date.now() + limitedHours * 60 * 60 * 1000 : null;
+  
+          const rawStickers = Array.isArray(body?.stickers)
+            ? body.stickers
+            : body?.url
+            ? [{ title, url: String(body.url).trim() }]
+            : [];
+  
+          const cleanStickers = rawStickers
+            .map((s: any, i: number) => ({
+              title: String(s?.title || `${title} #${i + 1}`).trim().slice(0, 32),
+              url: String(s?.url || "").trim(),
+            }))
+            .filter((s: any) => Boolean(s.url))
+            .slice(0, category === "sticker_pack" ? 30 : 1);
+  
+          if (!title || cleanStickers.length === 0) {
+            return NextResponse.json(
+              { error: "Title and at least 1 image are required." },
+              { status: 400 }
             );
-            const limitedHours = Math.max(0, Math.floor(Number(body?.limitedHours || 0)));
-            const expiresAt =
-              limitedHours > 0 ? Date.now() + limitedHours * 60 * 60 * 1000 : null;
-    
-            const rawStickers = Array.isArray(body?.stickers)
-              ? body.stickers
-              : body?.url
-              ? [{ title, url: String(body.url).trim() }]
-              : [];
-    
-            const cleanStickers = rawStickers
-              .map((s: any, i: number) => ({
-                title: String(s?.title || `${title} #${i + 1}`).trim().slice(0, 32),
-                url: String(s?.url || "").trim(),
-              }))
-              .filter((s: any) => Boolean(s.url))
-              .slice(0, category === "sticker_pack" ? 30 : 1);
-    
-            if (!title || cleanStickers.length === 0) {
-              return NextResponse.json(
-                { error: "Title and at least 1 image are required." },
-                { status: 400 }
-              );
-            }
-    
-            const newItem = {
-              id: `mkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              title,
-              category,
-              url: cleanStickers[0].url,
-              stickers: cleanStickers,
-              price,
-              expiresAt,
-              creatorId: userId,
-              creatorName: String(
-                custom.displayName || user.displayName || user.name || userId
-              ),
-              status: "pending",
-              sales: 0,
-              earnedLeafs: 0,
-              createdAt: Date.now(),
-            };
-    
-            const nextItems = [newItem, ...items];
-            await serverClient.upsertUsers([
-              {
-                id: MARKET_ID,
-                name: "Leafsty Market",
-                custom: { items: nextItems },
-              },
-            ]);
-    
-            return NextResponse.json({ ok: true, item: newItem, items: nextItems });
-          }    
+          }
+  
+          const newItem = {
+            id: `mkt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            title,
+            category,
+            url: cleanStickers[0].url,
+            stickers: cleanStickers,
+            price,
+            expiresAt,
+            creatorId: userId,
+            creatorName: String(
+              custom.displayName || user.displayName || user.name || userId
+            ),
+            status: "pending",
+            sales: 0,
+            earnedLeafs: 0,
+            createdAt: Date.now(),
+          };
+  
+          const nextItems = [newItem, ...items];
+          await serverClient.upsertUsers([
+            {
+              id: MARKET_ID,
+              name: "Leafsty Market",
+              custom: { items: nextItems },
+            },
+          ]);
+  
+          return NextResponse.json({ ok: true, item: newItem, items: nextItems });
+        }
   
         if (action === "approve-item" || action === "reject-item") {
           const { isLeafstyAdmin } = await import("@/lib/admins");
@@ -313,86 +316,90 @@ export async function POST(req: NextRequest) {
   
           return NextResponse.json({ ok: true, items: nextItems });
         }
-
+  
         if (action === "edit-item") {
-            const itemId = String(body?.itemId || "");
-            const idx = items.findIndex((it: any) => it.id === itemId);
-            if (idx === -1) {
-              return NextResponse.json({ error: "Item not found." }, { status: 404 });
-            }
-    
-            const { isLeafstyAdmin } = await import("@/lib/admins");
-            const canEdit =
-              items[idx].creatorId === userId ||
-              isLeafstyAdmin(userId, user) ||
-              Boolean(custom.isMod || user.isMod);
-    
-            if (!canEdit) {
-              return NextResponse.json(
-                { error: "Only the creator or a Leafsty mod can edit this item." },
-                { status: 403 }
-              );
-            }
-    
-            const title = String(body?.title || items[idx].title).trim().slice(0, 40);
-            const category = ["sticker_pack", "avatar_deco", "banner"].includes(
-              body?.category
-            )
-              ? String(body.category)
-              : items[idx].category || "sticker_pack";
-            const price = Math.max(
-              5,
-              Math.min(50000, Math.floor(Number(body?.price || items[idx].price || 50)))
-            );
-    
-            const rawStickers = Array.isArray(body?.stickers)
-              ? body.stickers
-              : items[idx].stickers || [{ title, url: items[idx].url }];
-    
-            const cleanStickers = rawStickers
-              .map((s: any, i: number) => ({
-                title: String(s?.title || `${title} #${i + 1}`).trim().slice(0, 32),
-                url: String(s?.url || "").trim(),
-              }))
-              .filter((s: any) => Boolean(s.url))
-              .slice(0, category === "sticker_pack" ? 30 : 1);
-    
-            if (!title || cleanStickers.length === 0) {
-              return NextResponse.json(
-                { error: "Title and at least 1 image are required." },
-                { status: 400 }
-              );
-            }
-    
-            let expiresAt = items[idx].expiresAt ?? null;
-            if (body?.limitedHours !== undefined) {
-              const hrs = Math.max(0, Math.floor(Number(body.limitedHours || 0)));
-              expiresAt = hrs > 0 ? Date.now() + hrs * 60 * 60 * 1000 : null;
-            }
-    
-            items[idx] = {
-              ...items[idx],
-              title,
-              category,
-              url: cleanStickers[0].url,
-              stickers: cleanStickers,
-              price,
-              expiresAt,
-              updatedAt: Date.now(),
-            };
-    
-            await serverClient.upsertUsers([
-              {
-                id: MARKET_ID,
-                name: "Leafsty Market",
-                custom: { items },
-              },
-            ]);
-    
-            return NextResponse.json({ ok: true, item: items[idx], items });
+          const itemId = String(body?.itemId || "");
+          const idx = items.findIndex((it: any) => it.id === itemId);
+          if (idx === -1) {
+            return NextResponse.json({ error: "Item not found." }, { status: 404 });
           }
-    
-          if (action === "delete-item") {
+  
+          const { isLeafstyAdmin } = await import("@/lib/admins");
+          const canEdit =
+            items[idx].creatorId === userId ||
+            isLeafstyAdmin(userId, user) ||
+            Boolean(custom.isMod || user.isMod);
+  
+          if (!canEdit) {
+            return NextResponse.json(
+              { error: "Only the creator or a Leafsty mod can edit this item." },
+              { status: 403 }
+            );
+          }
+  
+          const title = String(body?.title || items[idx].title)
+            .trim()
+            .slice(0, 40);
+          const category = ["sticker_pack", "avatar_deco", "banner"].includes(
+            body?.category
+          )
+            ? String(body.category)
+            : items[idx].category || "sticker_pack";
+          const price = Math.max(
+            5,
+            Math.min(
+              50000,
+              Math.floor(Number(body?.price || items[idx].price || 50))
+            )
+          );
+  
+          const rawStickers = Array.isArray(body?.stickers)
+            ? body.stickers
+            : items[idx].stickers || [{ title, url: items[idx].url }];
+  
+          const cleanStickers = rawStickers
+            .map((s: any, i: number) => ({
+              title: String(s?.title || `${title} #${i + 1}`).trim().slice(0, 32),
+              url: String(s?.url || "").trim(),
+            }))
+            .filter((s: any) => Boolean(s.url))
+            .slice(0, category === "sticker_pack" ? 30 : 1);
+  
+          if (!title || cleanStickers.length === 0) {
+            return NextResponse.json(
+              { error: "Title and at least 1 image are required." },
+              { status: 400 }
+            );
+          }
+  
+          let expiresAt = items[idx].expiresAt ?? null;
+          if (body?.limitedHours !== undefined) {
+            const hrs = Math.max(0, Math.floor(Number(body.limitedHours || 0)));
+            expiresAt = hrs > 0 ? Date.now() + hrs * 60 * 60 * 1000 : null;
+          }
+  
+          items[idx] = {
+            ...items[idx],
+            title,
+            category,
+            url: cleanStickers[0].url,
+            stickers: cleanStickers,
+            price,
+            expiresAt,
+            updatedAt: Date.now(),
+          };
+  
+          await serverClient.upsertUsers([
+            {
+              id: MARKET_ID,
+              name: "Leafsty Market",
+              custom: { items },
+            },
+          ]);
+  
+          return NextResponse.json({ ok: true, item: items[idx], items });
+        }
+        if (action === "delete-item") {
             const itemId = String(body?.itemId || "");
             const target = items.find((it: any) => it.id === itemId);
             if (!target) {
@@ -423,8 +430,8 @@ export async function POST(req: NextRequest) {
     
             return NextResponse.json({ ok: true, items: nextItems });
           }
-  
-        if (action === "buy-item") {
+    
+          if (action === "buy-item") {
             const itemId = String(body?.itemId || "");
             const idx = items.findIndex((it: any) => it.id === itemId);
             if (idx === -1 || items[idx].status !== "approved") {
@@ -525,29 +532,37 @@ export async function POST(req: NextRequest) {
               items,
             });
           }
-          if (action === "equip-deco") {
-            const decoType = String(body?.decoType || "avatar_deco");
-            const decoUrl = String(body?.url || "");
-            const nextCustom = { ...custom };
-            if (decoType === "banner") {
-              nextCustom.banner = decoUrl || "#064e3b";
-            } else {
-              nextCustom.equippedAvatarDeco = decoUrl;
-            }
-            await serverClient.upsertUsers([{ id: userId, custom: nextCustom }]);
-            return NextResponse.json({
-              ok: true,
-              equippedAvatarDeco: nextCustom.equippedAvatarDeco || "",
-              banner: nextCustom.banner || "",
-            });
-          }          
-      }  
-
-    return NextResponse.json({ error: "Invalid action" }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err?.message || "Leafs request failed" },
-      { status: 500 }
-    );
-  }
-}
+        }
+    
+        if (action === "equip-deco") {
+          const decoType = String(body?.decoType || "avatar_deco");
+          const decoUrl = String(body?.url || "");
+          const nextCustom = { ...custom };
+          if (decoType === "banner") {
+            nextCustom.banner = decoUrl || "#064e3b";
+          } else {
+            nextCustom.equippedAvatarDeco = decoUrl;
+          }
+          await serverClient.upsertUsers([{ id: userId, custom: nextCustom }]);
+          return NextResponse.json({
+            ok: true,
+            leafs: currentLeafs,
+            canClaimDaily: Date.now() >= nextDailyAt,
+            nextDailyAt,
+            ownedMarketIds: Array.isArray(custom.ownedMarketIds)
+              ? custom.ownedMarketIds
+              : [],
+            equippedAvatarDeco: String(custom.equippedAvatarDeco || ""),
+            banner: String(custom.banner || ""),
+          });       
+        }
+    
+        return NextResponse.json({ error: "Invalid action" }, { status: 400 });
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err?.message || "Leafs request failed" },
+          { status: 500 }
+        );
+      }
+    }
+      

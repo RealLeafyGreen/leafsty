@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useChatContext } from "stream-chat-react";
 import {
   Store,
   Plus,
@@ -15,6 +16,8 @@ import {
   Pencil,
 } from "lucide-react";
 import { isLeafstyAdmin } from "@/lib/admins";
+import AvatarWithFrame from "./AvatarWithFrame";
+import { getInitialLeafs } from "@/utils/leafs";
 
 const CUSTOM_STICKERS_KEY = "leafsty_custom_stickers_v1";
 
@@ -50,11 +53,18 @@ export default function CreatorMarketplace({
 }: {
   currentUserId: string;
 }) {
+  const { client } = useChatContext() as any;
   const [view, setView] = useState<"shop" | "sell">("shop");
-  const [filterCat, setFilterCat] = useState<"all" | MarketCategory>("all");
+  const [filterCat, setFilterCat] = useState<"all" | "owned" | MarketCategory>(
+    "all"
+  );
   const [items, setItems] = useState<any[]>([]);
-  const [myLeafs, setMyLeafs] = useState<number>(100);
+  const [myLeafs, setMyLeafs] = useState<number>(() =>
+    getInitialLeafs(client?.user)
+  );
+  const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [equippedDeco, setEquippedDeco] = useState<string>("");
+  const [equippedBanner, setEquippedBanner] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -87,10 +97,19 @@ export default function CreatorMarketplace({
         }).then((r) => r.json()),
       ]);
       if (typeof balRes?.leafs === "number") setMyLeafs(balRes.leafs);
+      if (Array.isArray(balRes?.ownedMarketIds)) {
+        setOwnedIds(balRes.ownedMarketIds);
+      }
+      const serverDeco =
+        typeof balRes?.equippedAvatarDeco === "string"
+          ? balRes.equippedAvatarDeco
+          : localStorage.getItem("leafsty_equipped_avatar_deco") || "";
+      setEquippedDeco(serverDeco);
+      localStorage.setItem("leafsty_equipped_avatar_deco", serverDeco);
+      if (typeof balRes?.banner === "string") {
+        setEquippedBanner(balRes.banner);
+      }
       if (Array.isArray(mktRes?.items)) setItems(mktRes.items);
-      const savedDeco =
-        localStorage.getItem("leafsty_equipped_avatar_deco") || "";
-      setEquippedDeco(savedDeco);
     } catch {}
   };
 
@@ -147,7 +166,6 @@ export default function CreatorMarketplace({
     setLimitedHours(0);
     setSlots(createInitialSlots());
   };
-
   const readFileAsDataUrl = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -173,6 +191,7 @@ export default function CreatorMarketplace({
         `Item #${idx + 1}`,
     });
   };
+
   const handleBulkFileUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setError(null);
@@ -322,6 +341,10 @@ export default function CreatorMarketplace({
         if (decoType === "avatar_deco") {
           setEquippedDeco(url);
           localStorage.setItem("leafsty_equipped_avatar_deco", url);
+          if (client?.user) (client.user as any).equippedAvatarDeco = url;
+        } else {
+          setEquippedBanner(url);
+          if (client?.user) (client.user as any).banner = url || "#064e3b";
         }
         window.dispatchEvent(new Event("leafsty:profile-updated"));
         setNotice(url ? "Cosmetic equipped!" : "Cosmetic unequipped.");
@@ -350,6 +373,7 @@ export default function CreatorMarketplace({
       if (!res.ok) throw new Error(data?.error || "Purchase failed");
       if (typeof data?.leafs === "number") setMyLeafs(data.leafs);
       if (Array.isArray(data?.items)) setItems(data.items);
+      setOwnedIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
 
       if ((item.category || "sticker_pack") === "sticker_pack") {
         const packStickers =
@@ -382,9 +406,12 @@ export default function CreatorMarketplace({
       } else if (item.category === "avatar_deco") {
         setEquippedDeco(item.url);
         localStorage.setItem("leafsty_equipped_avatar_deco", item.url);
+        if (client?.user) (client.user as any).equippedAvatarDeco = item.url;
         window.dispatchEvent(new Event("leafsty:profile-updated"));
-        setNotice(`Bought & equipped Avatar Decoration "${item.title}"!`);
+        setNotice(`Bought & equipped Avatar Frame "${item.title}"!`);
       } else {
+        setEquippedBanner(item.url);
+        if (client?.user) (client.user as any).banner = item.url;
         window.dispatchEvent(new Event("leafsty:profile-updated"));
         setNotice(`Bought & equipped Profile Banner "${item.title}"!`);
       }
@@ -397,10 +424,16 @@ export default function CreatorMarketplace({
     }
   };
   const now = Date.now();
+  const isOwnedOrCreator = (it: any) =>
+    ownedIds.includes(it.id) ||
+    String(it.creatorId || "").toLowerCase() === currentUserId.toLowerCase();
+
   const approvedItems = items.filter((i) => {
     if (i.status !== "approved") return false;
-    if (i.expiresAt && now > Number(i.expiresAt)) return false;
+    const owned = isOwnedOrCreator(i);
+    if (!owned && i.expiresAt && now > Number(i.expiresAt)) return false;
     const cat = i.category || "sticker_pack";
+    if (filterCat === "owned") return owned;
     if (filterCat !== "all" && cat !== filterCat) return false;
     return true;
   });
@@ -488,6 +521,7 @@ export default function CreatorMarketplace({
             {(
               [
                 { id: "all", label: "All Items" },
+                { id: "owned", label: "My Cosmetics" },
                 { id: "sticker_pack", label: "Sticker Packs" },
                 { id: "avatar_deco", label: "Avatar Frames" },
                 { id: "banner", label: "Profile Banners" },
@@ -507,7 +541,6 @@ export default function CreatorMarketplace({
               </button>
             ))}
           </div>
-
           {isAdmin && pendingItems.length > 0 && (
             <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-400/35 space-y-2.5">
               <div className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
@@ -582,9 +615,9 @@ export default function CreatorMarketplace({
           )}
           {approvedItems.length === 0 ? (
             <div className="p-8 rounded-2xl bg-[#0d261e] border border-emerald-500/20 text-center text-xs text-emerald-300/70">
-              No items in this category yet. Click{" "}
-              <strong className="text-emerald-200">Create &amp; Sell</strong>{" "}
-              above to submit one!
+              {filterCat === "owned"
+                ? "You don't own any cosmetics yet. Buy or create a Frame, Banner, or Sticker Pack!"
+                : "No items in this category yet. Click Create & Sell above to submit one!"}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -595,6 +628,7 @@ export default function CreatorMarketplace({
                     : [{ title: it.title, url: it.url }];
                 const timeLeft = formatTimeLeft(it.expiresAt);
                 const cat = it.category || "sticker_pack";
+                const owned = isOwnedOrCreator(it);
                 const canManage =
                   isAdmin ||
                   String(it.creatorId || "").toLowerCase() ===
@@ -606,7 +640,7 @@ export default function CreatorMarketplace({
                     className="relative p-3 rounded-2xl bg-[#0d261e] border border-emerald-500/20 flex flex-col items-center text-center gap-2"
                   >
                     {timeLeft && (
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-[9px] font-black text-amber-200 inline-flex items-center gap-1">
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-[9px] font-black text-amber-200 inline-flex items-center gap-1 z-10">
                         <Clock className="w-2.5 h-2.5" />
                         <span>{timeLeft}</span>
                       </span>
@@ -634,24 +668,23 @@ export default function CreatorMarketplace({
                     )}
 
                     {cat === "avatar_deco" ? (
-                      <div className="relative w-16 h-16 mt-2 flex items-center justify-center">
-                        <div className="w-12 h-12 rounded-full bg-emerald-700/60 flex items-center justify-center text-xs font-black text-white">
-                          L
-                        </div>
-                        <img
-                          src={it.url}
-                          alt={it.title}
-                          className="absolute inset-0 w-16 h-16 object-contain pointer-events-none"
+                      <div className="mt-3">
+                        <AvatarWithFrame
+                          name={currentUserId}
+                          image={(client?.user as any)?.image}
+                          frameUrl={it.url}
+                          sizeClass="w-14 h-14"
+                          textClass="text-sm"
                         />
                       </div>
                     ) : cat === "banner" ? (
                       <img
                         src={it.url}
                         alt={it.title}
-                        className="w-full h-16 mt-2 rounded-xl object-cover border border-emerald-500/20"
+                        className="w-full h-16 mt-3 rounded-xl object-cover border border-emerald-500/20"
                       />
                     ) : packList.length > 1 ? (
-                      <div className="grid grid-cols-2 gap-1 w-16 h-16 mt-2 p-1 rounded-xl bg-black/25">
+                      <div className="grid grid-cols-2 gap-1 w-16 h-16 mt-3 p-1 rounded-xl bg-black/25">
                         {packList.slice(0, 4).map((st: any, si: number) => (
                           <img
                             key={si}
@@ -665,7 +698,7 @@ export default function CreatorMarketplace({
                       <img
                         src={it.url}
                         alt={it.title}
-                        className="w-16 h-16 mt-2 object-contain"
+                        className="w-16 h-16 mt-3 object-contain"
                       />
                     )}
 
@@ -685,23 +718,70 @@ export default function CreatorMarketplace({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleBuyItem(it)}
-                      className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
-                    >
-                      <ShoppingBag className="w-3 h-3" />
-                      <span>{it.price} Leafs</span>
-                    </button>
+                    {owned ? (
+                      cat === "avatar_deco" ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            handleEquipDeco(
+                              "avatar_deco",
+                              equippedDeco === it.url ? "" : it.url
+                            )
+                          }
+                          className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold cursor-pointer ${
+                            equippedDeco === it.url
+                              ? "bg-amber-500/20 border border-amber-400/40 text-amber-200"
+                              : "bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-100"
+                          }`}
+                        >
+                          {equippedDeco === it.url
+                            ? "Equipped (Unequip)"
+                            : "Equip Frame"}
+                        </button>
+                      ) : cat === "banner" ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            handleEquipDeco(
+                              "banner",
+                              equippedBanner === it.url ? "" : it.url
+                            )
+                          }
+                          className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold cursor-pointer ${
+                            equippedBanner === it.url
+                              ? "bg-amber-500/20 border border-amber-400/40 text-amber-200"
+                              : "bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-100"
+                          }`}
+                        >
+                          {equippedBanner === it.url
+                            ? "Equipped (Reset)"
+                            : "Equip Banner"}
+                        </button>
+                      ) : (
+                        <span className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 text-[11px] font-extrabold">
+                          Owned ✓
+                        </span>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleBuyItem(it)}
+                        className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <ShoppingBag className="w-3 h-3" />
+                        <span>{it.price} Leafs</span>
+                      </button>
+                    )}
                   </div>
                 );
               })}
             </div>
           )}
         </div>
-      )}
-      {view === "sell" && (
+      )}      {view === "sell" && (
         <form
           onSubmit={handleSubmitItem}
           className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-3"

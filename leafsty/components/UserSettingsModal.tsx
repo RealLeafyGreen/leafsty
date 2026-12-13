@@ -670,7 +670,7 @@ export default function UserSettingsModal({
                 }`}
               >
                 <Trophy className="w-4 h-4 shrink-0" />
-                <span>Leafs Leaderboard</span>
+                <span>Leafs-terboard</span>
               </button>
   
               <button
@@ -754,9 +754,9 @@ export default function UserSettingsModal({
                 : activeTab === "voice"
                 ? "Voice & Video"
                 : activeTab === "leaderboard"
-                ? "Leafs Leaderboard"
+                ? "Leafs-terboard"
                 : activeTab === "marketplace"
-                ? "Creator Sticker Shop"
+                ? "Creator Shop"
                 : activeTab === "privacy"
                 ? "Privacy & Safety"
                 : activeTab}

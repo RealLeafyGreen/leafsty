@@ -731,7 +731,7 @@ export default function MyChat() {
                     className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
                   >
                     <Store className="w-4 h-4" />
-                    <span>Creator Sticker Shop</span>
+                    <span>Creator Shop</span>
                   </button>
                 </div>
               </div>
@@ -827,7 +827,7 @@ export default function MyChat() {
                     setSettingsInitialTab("marketplace");
                     setShowSettings(true);
                   }}
-                  title="Creator Sticker Shop"
+                  title="Creator Shop"
                   className="hidden sm:inline-flex p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
                 >
                   <Store className="w-4 h-4" />
