@@ -196,12 +196,14 @@ export default function MyChat() {
     window.addEventListener("keydown", onKeyDown);
     const openShop = () => setShowShop(true);
     window.addEventListener("leafsty:open-shop", openShop);
+    window.addEventListener("leafsty:open-settings", openSettings);
     window.addEventListener("leafsty:open-own-profile", openOwnProfile);
 
     return () => {
       window.removeEventListener("click", closeMenus);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("leafsty:open-shop", openShop);
+      window.removeEventListener("leafsty:open-settings", openSettings);
       window.removeEventListener("leafsty:open-own-profile", openOwnProfile);
     };
   }, [client, currentUserId]);
