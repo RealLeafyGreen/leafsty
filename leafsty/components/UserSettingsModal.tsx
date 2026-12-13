@@ -141,9 +141,7 @@ export default function UserSettingsModal({
   const [pronouns, setPronouns] = useState("");
   const [bio, setBio] = useState("");
   const [bannerColor, setBannerColor] = useState("#064e3b");
-  const [socialGithub, setSocialGithub] = useState("");
-  const [socialTwitter, setSocialTwitter] = useState("");
-  const [socialWebsite, setSocialWebsite] = useState("");
+  const [socialsMap, setSocialsMap] = useState<Record<string, string>>({});
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
   const bannerFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -190,9 +188,11 @@ export default function UserSettingsModal({
     setPronouns(user.pronouns || "");
     setBio(user.bio || user.aboutMe || "");
     setBannerColor(user.banner || user.bannerColor || "#064e3b");
-    setSocialGithub(user.socials?.github || "");
-    setSocialTwitter(user.socials?.twitter || "");
-    setSocialWebsite(user.socials?.website || "");
+    const nextSocials: Record<string, string> = {};
+    for (const p of SOCIAL_PLATFORMS) {
+      nextSocials[p.key] = String(user.socials?.[p.key] || "");
+    }
+    setSocialsMap(nextSocials);
     setNewPassword("");
     setConfirmPassword("");
     setPendingSecret("");
@@ -356,16 +356,16 @@ export default function UserSettingsModal({
     setErrorText(null);
     try {
       const trimmedDisplayName = displayName.trim() || currentUserId;
+      const cleanSocials: Record<string, string> = {};
+      for (const p of SOCIAL_PLATFORMS) {
+        const val = String(socialsMap[p.key] || "").trim();
+        if (val) cleanSocials[p.key] = val;
+      }
       const cleanImage = avatarUrl.trim();
       const cleanStatus = statusText.trim() || "Encrypted • Online";
       const cleanPronouns = pronouns.trim();
       const cleanBio = bio.trim();
       const cleanBanner = bannerColor.trim() || "#064e3b";
-      const cleanSocials = {
-        github: socialGithub.trim(),
-        twitter: socialTwitter.trim(),
-        website: socialWebsite.trim(),
-      };
 
       const res = await fetch("/api/profile", {
         method: "POST",
@@ -986,36 +986,38 @@ export default function UserSettingsModal({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="relative">
-                    <Link2 className="w-3.5 h-3.5 text-emerald-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={socialGithub}
-                      onChange={(e) => setSocialGithub(e.target.value)}
-                      placeholder="GitHub username"
-                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
-                    />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75">
+                      Connected Socials (20 Platforms)
+                    </label>
+                    <span className="text-[10px] text-emerald-400/70">
+                      {
+                        Object.values(socialsMap).filter((v) => v.trim())
+                          .length
+                      }{" "}
+                      linked
+                    </span>
                   </div>
-                  <div className="relative">
-                    <Link2 className="w-3.5 h-3.5 text-emerald-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={socialTwitter}
-                      onChange={(e) => setSocialTwitter(e.target.value)}
-                      placeholder="X / Twitter handle"
-                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Link2 className="w-3.5 h-3.5 text-emerald-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={socialWebsite}
-                      onChange={(e) => setSocialWebsite(e.target.value)}
-                      placeholder="Website URL"
-                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {SOCIAL_PLATFORMS.map((p) => (
+                      <div key={p.key} className="relative">
+                        <Link2 className="w-3.5 h-3.5 text-emerald-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={socialsMap[p.key] || ""}
+                          onChange={(e) =>
+                            setSocialsMap((prev) => ({
+                              ...prev,
+                              [p.key]: e.target.value,
+                            }))
+                          }
+                          placeholder={p.placeholder}
+                          title={p.label}
+                          className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none focus:border-emerald-400"
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
 
