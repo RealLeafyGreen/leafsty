@@ -760,7 +760,7 @@ export default function UserSettingsModal({
     : activeTab === "privacy"
     ? "Privacy & Safety"
     : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
-</h2>
+</h2> 
             <button
               type="button"
               onClick={onClose}
