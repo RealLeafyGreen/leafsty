@@ -404,3 +404,12 @@ body {
   transform-origin: bottom left;
 }
 
+.leafsty-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.leafsty-safe-bottom {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom, 0px));
+}
+
+

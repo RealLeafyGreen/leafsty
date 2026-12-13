@@ -737,108 +737,71 @@ export default function MyChat() {
               </div>
             ) : (
               <>
-                <header className="h-14 px-3 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-2 shrink-0 overflow-visible">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => setMobileSidebarOpen(true)}
-                      title="Channels & DMs"
-                      className="p-1.5 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
-                    >
-                      <Menu className="w-5 h-5" />
-                    </button>
-                    {isGroupDm ? (
-                      <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
-                        {activeChannel.data?.image ? (
-                          <img
-                            src={activeChannel.data.image}
-                            alt={channelTitle}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <Users className="w-4 h-4" />
-                        )}
-                      </div>
-                    ) : isDm ? (
-                      peerImage ? (
-                        <img
-                          src={peerImage}
-                          alt={channelTitle}
-                          className="w-7 h-7 rounded-full object-cover shrink-0 border border-emerald-500/30"
-                        />
-                      ) : (
-                        <AtSign className="w-5 h-5 text-emerald-400 shrink-0" />
-                      )
+                            <header className="leafsty-safe-top min-h-14 px-2.5 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 overflow-visible">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => setMobileSidebarOpen(true)}
+                  title="Channels & DMs"
+                  className="p-1.5 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+                {isGroupDm ? (
+                  <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
+                    {activeChannel.data?.image ? (
+                      <img
+                        src={activeChannel.data.image}
+                        alt={channelTitle}
+                        className="w-full h-full object-cover"
+                      />
                     ) : (
-                      <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
+                      <Users className="w-4 h-4" />
                     )}
-                    <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-[60px]">
-                      {channelTitle}
-                    </h2>
-                    {isDm && (
-                      <button
-                        type="button"
-                        onClick={() => setShowDmSettings(true)}
-                        title={isGroupDm ? "Group DM Settings" : "DM Settings"}
-                        className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
-                      >
-                        <Settings className="w-4 h-4" />
-                      </button>
-                    )}
-                    {isGroupDm && (
-                      <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-200 shrink-0">
-                        {membersList.length} Members
-                      </span>
-                    )}
-                    <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
-                      <Lock className="w-2.5 h-2.5" />
-                      <span>E2EE</span>
-                    </span>
-                    <div className="hidden xl:block shrink-0">
-                    <InstallAppButton />
-                </div>
-                <div className="shrink-0">
-                  <LeafsWalletButton currentUserId={currentUserId} />
+                  </div>
+                ) : isDm ? (
+                  peerImage ? (
+                    <img
+                      src={peerImage}
+                      alt={channelTitle}
+                      className="w-7 h-7 rounded-full object-cover shrink-0 border border-emerald-500/30"
+                    />
+                  ) : (
+                    <AtSign className="w-5 h-5 text-emerald-400 shrink-0" />
+                  )
+                ) : (
+                  <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
+                )}
+                <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-0">
+                  {channelTitle}
+                </h2>
+                {isDm && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDmSettings(true)}
+                    title={isGroupDm ? "Group DM Settings" : "DM Settings"}
+                    className="p-1.5 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                )}
+                <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>E2EE</span>
+                </span>
+                <div className="hidden xl:block shrink-0">
+                  <InstallAppButton />
                 </div>
               </div>
 
               <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                {isGroupDm && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const raw = window.prompt(
-                        "Enter username to add to this Group DM:"
-                      );
-                      const clean = String(raw || "")
-                        .trim()
-                        .toLowerCase()
-                        .replace(/[^a-z0-9_-]/g, "");
-                      if (!clean || !activeChannel) return;
-                      await fetch("/api/channel", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          action: "add-members",
-                          channelType: activeChannel.type || "messaging",
-                          channelId: activeChannel.id,
-                          members: [clean],
-                        }),
-                      }).catch(() => {});
-                      window.dispatchEvent(new Event("leafsty:channels-updated"));
-                    }}
-                    title="Add Person to Group DM"
-                    className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                  </button>
-                )}
+                <LeafsWalletButton currentUserId={currentUserId} />
 
                 <button
                   type="button"
                   onClick={() => startOrToggleCall(false)}
                   title="Voice Call"
-                  className={`p-2 rounded-lg transition cursor-pointer ${
+                  className={`p-1.5 sm:p-2 rounded-lg transition cursor-pointer ${
                     activeCall && !activeCall.video
                       ? "bg-emerald-600 text-white"
                       : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
@@ -850,7 +813,7 @@ export default function MyChat() {
                   type="button"
                   onClick={() => startOrToggleCall(true)}
                   title="Video Call"
-                  className={`p-2 rounded-lg transition cursor-pointer ${
+                  className={`p-1.5 sm:p-2 rounded-lg transition cursor-pointer ${
                     activeCall && activeCall.video
                       ? "bg-emerald-600 text-white"
                       : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
@@ -865,7 +828,7 @@ export default function MyChat() {
                     setShowSettings(true);
                   }}
                   title="Creator Sticker Shop"
-                  className="p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+                  className="hidden sm:inline-flex p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
                 >
                   <Store className="w-4 h-4" />
                 </button>
@@ -873,7 +836,7 @@ export default function MyChat() {
                   type="button"
                   onClick={() => setShowMembers((v) => !v)}
                   title="Toggle Members"
-                  className={`p-2 rounded-lg transition cursor-pointer ${
+                  className={`hidden lg:inline-flex p-2 rounded-lg transition cursor-pointer ${
                     showMembers
                       ? "bg-emerald-500/20 text-emerald-200"
                       : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
@@ -885,7 +848,7 @@ export default function MyChat() {
                   type="button"
                   onClick={() => setShowTerminal((v) => !v)}
                   title="Toggle Leafsty Terminal (Ctrl + `)"
-                  className={`p-2 rounded-lg transition cursor-pointer ${
+                  className={`hidden sm:inline-flex p-2 rounded-lg transition cursor-pointer ${
                     showTerminal
                       ? "bg-emerald-500/20 text-emerald-200"
                       : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
@@ -897,7 +860,7 @@ export default function MyChat() {
                   type="button"
                   onClick={() => setShowNews(true)}
                   title="Leafsty Global News"
-                  className={`p-2 rounded-lg transition cursor-pointer ${
+                  className={`hidden md:inline-flex p-2 rounded-lg transition cursor-pointer ${
                     showNews
                       ? "bg-emerald-500/20 text-emerald-200"
                       : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
