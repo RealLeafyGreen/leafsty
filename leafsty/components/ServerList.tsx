@@ -212,8 +212,178 @@ export default function ServerList() {
     };
   }, [client, showCreateServer, loadServerList]);
 
+  const [unreadDms, setUnreadDms] = useState<
+  Array<{
+    id: string;
+    channel: any;
+    label: string;
+    image?: string;
+    count: number;
+    isGroup: boolean;
+  }>
+>([]);
+
+useEffect(() => {
+  const currentUserId = String(
+    client?.userID || (client?.user as any)?.id || ""
+  );
+  if (!client || !currentUserId || !(client as any)?.tokenManager?.token) {
+    return;
+  }
+
+  let cancelled = false;
+
+  const refreshUnreadDms = async () => {
+    try {
+      const res = await (client as any).queryChannels({
+        filter_conditions: {
+          type: "messaging",
+          members: { $in: [currentUserId] },
+        },
+        sort: [{ field: "last_message_at", direction: -1 }],
+        watch: true,
+        state: true,
+        limit: 30,
+      });
+
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.channels)
+        ? res.channels
+        : [];
+
+      const next: Array<{
+        id: string;
+        channel: any;
+        label: string;
+        image?: string;
+        count: number;
+        isGroup: boolean;
+      }> = [];
+
+      for (const item of list) {
+        const ch = item?.channel
+          ? client.channel("messaging", item.channel.id)
+          : item;
+        const cid = String(ch?.id || "");
+        if (!cid) continue;
+
+        const isGroup =
+          cid.startsWith("gdm-") ||
+          Boolean(ch?.data?.isGroupDm) ||
+          Object.keys(ch?.state?.members || {}).length > 2;
+        const isDm = cid.startsWith("dm-") || isGroup;
+        if (!isDm) continue;
+
+        // Skip if currently viewing this exact DM
+        if (activeChannel?.id && String(activeChannel.id) === cid) continue;
+
+        let count = 0;
+        try {
+          count = typeof ch.countUnread === "function" ? ch.countUnread() : 0;
+        } catch {}
+        if (count <= 0) continue;
+
+        const membersObj = ch?.state?.members || {};
+        const otherMembers: any[] = Object.values(membersObj).filter(
+          (m: any) => String(m?.user?.id || m?.user_id) !== currentUserId
+        );
+        const peer = otherMembers[0]?.user;
+
+        const label = isGroup
+          ? ch?.data?.name ||
+            otherMembers
+              .map(
+                (m: any) =>
+                  m?.user?.displayName || m?.user?.name || m?.user_id
+              )
+              .filter(Boolean)
+              .join(", ") ||
+            "Group DM"
+          : peer?.displayName ||
+            peer?.name ||
+            otherMembers[0]?.user_id ||
+            cid.replace(/^dm-/, "");
+
+        const image = isGroup ? ch?.data?.image : peer?.image;
+
+        next.push({
+          id: cid,
+          channel: ch,
+          label: String(label),
+          image: image ? String(image) : undefined,
+          count,
+          isGroup,
+        });
+      }
+
+      if (!cancelled) {
+        setUnreadDms(next.slice(0, 5));
+      }
+    } catch {}
+  };
+
+  refreshUnreadDms();
+
+  client.on?.("notification.message_new", refreshUnreadDms);
+  client.on?.("message.new", refreshUnreadDms);
+  client.on?.("message.read", refreshUnreadDms);
+  window.addEventListener("leafsty:channel-read", refreshUnreadDms);
+  window.addEventListener("leafsty:channels-updated", refreshUnreadDms);
+
+  return () => {
+    cancelled = true;
+    client.off?.("notification.message_new", refreshUnreadDms);
+    client.off?.("message.new", refreshUnreadDms);
+    client.off?.("message.read", refreshUnreadDms);
+    window.removeEventListener("leafsty:channel-read", refreshUnreadDms);
+    window.removeEventListener("leafsty:channels-updated", refreshUnreadDms);
+  };
+}, [client, activeChannel?.id]);
+
   return (
     <aside className="w-[74px] bg-[#0f241d] border-r border-emerald-950 flex flex-col items-center py-4 select-none shrink-0 z-20">
+        {unreadDms.length > 0 && (
+        <div className="flex flex-col items-center gap-2 pb-2 mb-2 border-b border-emerald-500/20 w-full">
+          {unreadDms.map((dm) => (
+            <button
+              key={dm.id}
+              type="button"
+              onClick={async () => {
+                discordCtx?.setActiveServer?.(null);
+                await dm.channel?.watch?.({ state: true }).catch(() => {});
+                await dm.channel?.markRead?.().catch(() => {});
+                discordCtx?.setActiveChannel?.(dm.channel);
+                setUnreadDms((prev) => prev.filter((x) => x.id !== dm.id));
+                window.dispatchEvent(
+                  new CustomEvent("leafsty:channel-read", {
+                    detail: { id: dm.id },
+                  })
+                );
+              }}
+              title={`${dm.label} (${dm.count} unread)`}
+              className="group relative w-11 h-11 rounded-2xl hover:rounded-xl bg-[#0d261e] border border-emerald-400/40 text-white font-extrabold text-sm flex items-center justify-center transition-all duration-150 cursor-pointer shadow-md"
+            >
+              <span className="w-full h-full rounded-[inherit] overflow-hidden flex items-center justify-center">
+                {dm.image ? (
+                  <img
+                    src={dm.image}
+                    alt={dm.label}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  dm.label.charAt(0).toUpperCase()
+                )}
+              </span>
+
+              <span className="absolute -bottom-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 ring-2 ring-[#04120e] text-[10px] font-black text-white flex items-center justify-center leading-none">
+                {dm.count > 99 ? "99+" : dm.count}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <button
         type="button"
         onClick={() => {
