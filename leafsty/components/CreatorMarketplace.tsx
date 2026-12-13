@@ -444,7 +444,7 @@ export default function CreatorMarketplace({
       <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-[#0d261e] border border-emerald-500/25">
         <div className="flex items-center gap-2">
           <img
-            src="/logoEyes.png"
+            src="/leafstyToken.png"
             alt="Leafs"
             className="w-6 h-6 object-contain"
           />

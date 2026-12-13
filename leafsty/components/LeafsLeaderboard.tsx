@@ -130,7 +130,7 @@ export default function LeafsLeaderboard({
 
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#061410] border border-emerald-500/20 text-xs font-black text-emerald-200 shrink-0">
                   <img
-                    src="/logoEyes.png"
+                    src="/leafstyToken.png"
                     alt="Leafs"
                     className="w-3.5 h-3.5 object-contain"
                   />

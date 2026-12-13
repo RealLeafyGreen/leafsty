@@ -106,7 +106,7 @@ export default function LeafsWalletButton({
         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-xs font-extrabold text-emerald-100 cursor-pointer transition"
       >
         <img
-          src="/logoEyes.png"
+          src="/leafstyToken.png"
           alt="Leafs"
           className="w-4 h-4 object-contain"
         />
@@ -121,7 +121,7 @@ export default function LeafsWalletButton({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <img
-                src="/logoEyes.png"
+                src="/leafstyToken.png"
                 alt="Leafs"
                 className="w-7 h-7 object-contain"
               />

@@ -40,19 +40,24 @@ export async function POST(req: NextRequest) {
     const lastDailyAt = Number(custom.lastDailyLeafsAt || 0);
 
     if (action === "balance") {
-      if (typeof custom.leafs !== "number") {
-        await serverClient.upsertUsers([
-          { id: userId, custom: { ...custom, leafs: STARTING_LEAFS } },
-        ]);
-      }
-      const nextDailyAt = lastDailyAt ? lastDailyAt + DAILY_COOLDOWN_MS : 0;
-      return NextResponse.json({
-        ok: true,
-        leafs: currentLeafs,
-        canClaimDaily: Date.now() >= nextDailyAt,
-        nextDailyAt,
-      });
-    }
+        if (typeof custom.leafs !== "number") {
+          await serverClient.upsertUsers([
+            { id: userId, custom: { ...custom, leafs: STARTING_LEAFS } },
+          ]);
+        }
+        const nextDailyAt = lastDailyAt ? lastDailyAt + DAILY_COOLDOWN_MS : 0;
+        return NextResponse.json({
+          ok: true,
+          leafs: currentLeafs,
+          canClaimDaily: Date.now() >= nextDailyAt,
+          nextDailyAt,
+          ownedMarketIds: Array.isArray(custom.ownedMarketIds)
+            ? custom.ownedMarketIds
+            : [],
+          equippedAvatarDeco: String(custom.equippedAvatarDeco || ""),
+          banner: String(custom.banner || ""),
+        });
+      }     
 
     if (action === "daily") {
       const nextDailyAt = lastDailyAt ? lastDailyAt + DAILY_COOLDOWN_MS : 0;
@@ -535,27 +540,21 @@ export async function POST(req: NextRequest) {
         }
     
         if (action === "equip-deco") {
-          const decoType = String(body?.decoType || "avatar_deco");
-          const decoUrl = String(body?.url || "");
-          const nextCustom = { ...custom };
-          if (decoType === "banner") {
-            nextCustom.banner = decoUrl || "#064e3b";
-          } else {
-            nextCustom.equippedAvatarDeco = decoUrl;
-          }
-          await serverClient.upsertUsers([{ id: userId, custom: nextCustom }]);
-          return NextResponse.json({
-            ok: true,
-            leafs: currentLeafs,
-            canClaimDaily: Date.now() >= nextDailyAt,
-            nextDailyAt,
-            ownedMarketIds: Array.isArray(custom.ownedMarketIds)
-              ? custom.ownedMarketIds
-              : [],
-            equippedAvatarDeco: String(custom.equippedAvatarDeco || ""),
-            banner: String(custom.banner || ""),
-          });       
-        }
+            const decoType = String(body?.decoType || "avatar_deco");
+            const decoUrl = String(body?.url || "");
+            const nextCustom = { ...custom };
+            if (decoType === "banner") {
+              nextCustom.banner = decoUrl || "#064e3b";
+            } else {
+              nextCustom.equippedAvatarDeco = decoUrl;
+            }
+            await serverClient.upsertUsers([{ id: userId, custom: nextCustom }]);
+            return NextResponse.json({
+              ok: true,
+              equippedAvatarDeco: String(nextCustom.equippedAvatarDeco || ""),
+              banner: String(nextCustom.banner || ""),
+            });
+          }     
     
         return NextResponse.json({ error: "Invalid action" }, { status: 400 });
       } catch (err: any) {
