@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { leafstyConfirm } from "./LeafstyDialog";
 import LeafsLeaderboard from "./LeafsLeaderboard";
+import { SOCIAL_PLATFORMS } from "../utils/leafstySocials";
 import CreatorMarketplace from "./CreatorMarketplace";
 
 export type LeafstyThemeId =
