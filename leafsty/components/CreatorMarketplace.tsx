@@ -174,52 +174,55 @@ export default function CreatorMarketplace({
       reader.readAsDataURL(file);
     });
 
-  const handleSlotFileUpload = async (idx: number, file?: File) => {
-    if (!file || !file.type.startsWith("image/")) return;
-    if (file.size > 350 * 1024) {
-      setError("Each image file must be under 350 KB (or paste an image URL).");
-      return;
-    }
-    setError(null);
-    const dataUrl = await readFileAsDataUrl(file).catch(() => "");
-    if (!dataUrl) return;
-    updateSlot(idx, {
-      url: dataUrl,
-      title:
-        slots[idx]?.title ||
-        file.name.replace(/\.[^.]+$/, "").slice(0, 24) ||
-        `Item #${idx + 1}`,
-    });
-  };
-
-  const handleBulkFileUpload = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    setError(null);
-    const files = Array.from(fileList)
-      .filter((f) => f.type.startsWith("image/"))
-      .slice(0, 30);
-
-    const newEntries: DraftStickerSlot[] = [];
-    for (const file of files) {
-      if (file.size > 350 * 1024) {
-        setError(`Skipped "${file.name}" (must be under 350 KB).`);
-        continue;
-      }
-      const dataUrl = await readFileAsDataUrl(file).catch(() => "");
-      if (dataUrl) {
-        newEntries.push({
-          title: file.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Sticker",
-          url: dataUrl,
-        });
-      }
-    }
-
-    if (newEntries.length === 0) return;
-    setSlots((prev) => {
-      const nonEmpty = prev.filter((s) => s.url.trim() || s.title.trim());
-      return [...nonEmpty, ...newEntries].slice(0, 30);
-    });
-  };
+    const handleSlotFileUpload = async (idx: number, file?: File) => {
+        if (!file || !file.type.startsWith("image/")) return;
+        setBusy(true);
+        setError(null);
+        try {
+          const cdnUrl = await uploadFileToVercelBlob(file);
+          updateSlot(idx, {
+            url: cdnUrl,
+            title:
+              slots[idx]?.title ||
+              file.name.replace(/\.[^.]+$/, "").slice(0, 24) ||
+              `Item #${idx + 1}`,
+          });
+        } catch (err: any) {
+          setError(err?.message || "Could not upload image");
+        } finally {
+          setBusy(false);
+        }
+      };
+    
+      const handleBulkFileUpload = async (fileList: FileList | null) => {
+        if (!fileList || fileList.length === 0) return;
+        setBusy(true);
+        setError(null);
+        try {
+          const files = Array.from(fileList)
+            .filter((f) => f.type.startsWith("image/"))
+            .slice(0, 30);
+    
+          const newEntries: DraftStickerSlot[] = [];
+          for (const file of files) {
+            const cdnUrl = await uploadFileToVercelBlob(file);
+            newEntries.push({
+              title: file.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Sticker",
+              url: cdnUrl,
+            });
+          }
+    
+          if (newEntries.length === 0) return;
+          setSlots((prev) => {
+            const nonEmpty = prev.filter((s) => s.url.trim() || s.title.trim());
+            return [...nonEmpty, ...newEntries].slice(0, 30);
+          });
+        } catch (err: any) {
+          setError(err?.message || "Bulk upload failed");
+        } finally {
+          setBusy(false);
+        }
+      };    
 
   const handleSubmitItem = async (e: React.FormEvent) => {
     e.preventDefault();

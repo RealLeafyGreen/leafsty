@@ -3,6 +3,7 @@
 import { useChatContext } from "stream-chat-react";
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Search, Sticker, Trash2, X, Star, Loader2 } from "lucide-react";
+import { uploadFileToVercelBlob} from "@/lib/blobUpload";
 
 export interface LeafstyStickerItem {
   id: string;
@@ -149,88 +150,51 @@ export default function StickerPicker({
   const currentUserId = String(client?.userID || client?.user?.id || "").toLowerCase();
 
   useEffect(() => {
-    let localSaved: LeafstyStickerItem[] = [];
-    try {
-      const raw = JSON.parse(
-        localStorage.getItem(CUSTOM_STICKERS_KEY) || "[]"
-      );
-      if (Array.isArray(raw)) localSaved = raw;
-    } catch {}
-    setCustomStickers(localSaved);
-
-    if (!currentUserId) return;
+    if (activePack !== "Klipy") return;
     let cancelled = false;
-
-    (async () => {
+    const timer = setTimeout(async () => {
       try {
-        const [balRes, mktRes] = await Promise.all([
-          fetch("/api/leafs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "balance", userId: currentUserId }),
-          }).then((r) => r.json()),
-          fetch("/api/leafs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "list-market",
-              userId: currentUserId,
-            }),
-          }).then((r) => r.json()),
-        ]);
-
-        if (cancelled) return;
-        const ownedSet = new Set<string>(
-          Array.isArray(balRes?.ownedMarketIds) ? balRes.ownedMarketIds : []
+        setLoadingKlipy(true);
+        const trimmed = query.trim();
+        const searchTerm = trimmed ? `${trimmed} sticker` : "cute sticker";
+        const res = await fetch(
+          `/api/gifs?q=${encodeURIComponent(searchTerm)}&type=stickers`
         );
-        const marketItems: any[] = Array.isArray(mktRes?.items)
-          ? mktRes.items
+        const data = await res.json().catch(() => ({ gifs: [] }));
+        const rawList = Array.isArray(data?.gifs)
+          ? data.gifs
+          : Array.isArray(data?.stickers)
+          ? data.stickers
           : [];
-
-        const shopStickers: LeafstyStickerItem[] = [];
-        for (const it of marketItems) {
-          if (it?.status !== "approved") continue;
-          const cat = it?.category || "sticker_pack";
-          if (cat !== "sticker_pack") continue;
-          const isMine =
-            ownedSet.has(it.id) ||
-            String(it.creatorId || "").toLowerCase() === currentUserId;
-          if (!isMine) continue;
-
-          const packList =
-            Array.isArray(it.stickers) && it.stickers.length > 0
-              ? it.stickers
-              : [{ title: it.title, url: it.url }];
-
-          packList.forEach((st: any, idx: number) => {
-            if (!st?.url) return;
-            shopStickers.push({
-              id: `${it.id}-${idx}`,
-              title: String(st.title || it.title || "Shop Sticker"),
-              url: String(st.url),
-              pack: "Custom",
-            });
-          });
-        }
-
-        if (shopStickers.length > 0) {
-          const shopIds = new Set(shopStickers.map((s) => s.id));
-          const merged = [
-            ...shopStickers,
-            ...localSaved.filter((s) => !shopIds.has(s.id)),
-          ];
-          setCustomStickers(merged);
-          try {
-            localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(merged));
-          } catch {}
-        }
-      } catch {}
-    })();
-
+  
+        const mapped: LeafstyStickerItem[] = rawList
+          .map((item: any, idx: number) => {
+            const url = String(
+              item?.fullUrl || item?.previewUrl || item?.url || ""
+            );
+            if (!url) return null;
+            return {
+              id: String(item?.id || `klipy-st-${idx}`),
+              title: String(item?.title || "Klipy Sticker"),
+              url,
+              pack: "Klipy",
+            };
+          })
+          .filter(Boolean) as LeafstyStickerItem[];
+  
+        if (!cancelled) setKlipyStickers(mapped);
+      } catch {
+        if (!cancelled) setKlipyStickers([]);
+      } finally {
+        if (!cancelled) setLoadingKlipy(false);
+      }
+    }, 250);
+  
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [currentUserId]);
+  }, [activePack, query]);  
 
   useEffect(() => {
     if (!KLIPY_API_KEY) return;
@@ -283,32 +247,27 @@ export default function StickerPicker({
     }
   };
 
-  const handleFilePick = (file?: File) => {
+  const handleFilePick = async (file?: File) => {
     if (!file || !file.type.startsWith("image/")) return;
-    if (file.size > 450 * 1024) {
-      alert("Custom sticker image must be under 450 KB (or paste an image URL).");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      if (!dataUrl) return;
-      const title =
-        newTitle.trim() || file.name.replace(/\.[^.]+$/, "") || "Sticker";
-      const created: LeafstyStickerItem = {
+    try {
+      const cdnUrl = await uploadFileToVercelBlob(file);
+      const newSticker: LeafstyStickerItem = {
         id: `custom-${Date.now()}`,
-        title,
-        url: dataUrl,
+        title:
+          file.name.replace(/\.[^.]+$/, "").slice(0, 24) || "Custom Sticker",
+        url: cdnUrl,
         pack: "Custom",
       };
-      saveCustomStickers([created, ...customStickers]);
-      setNewTitle("");
-      setNewUrl("");
-      setShowAddForm(false);
-      setTab("Custom");
-    };
-    reader.readAsDataURL(file);
-  };
+      const next = [newSticker, ...customStickers];
+      setCustomStickers(next);
+      try {
+        localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(next));
+      } catch {}
+      setActivePack("Custom");
+    } catch (err) {
+      console.error("Failed to upload custom sticker:", err);
+    }
+  };  
 
   const handleAddUrlSticker = (e: React.FormEvent) => {
     e.preventDefault();

@@ -1099,11 +1099,12 @@ export default function CustomMessage({
                       src={stickerUrl}
                       alt={att?.title || "Sticker"}
                       title={att?.title || "Sticker"}
+                      referrerPolicy="no-referrer"
                       className="w-32 h-32 sm:w-36 sm:h-36 object-contain hover:scale-105 transition-transform select-none"
                     />
                   </div>
                 );
-              }   
+              }                
 
               if (att?.type === "leafsty_call") {
                 return (
