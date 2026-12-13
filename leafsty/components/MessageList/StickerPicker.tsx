@@ -1,5 +1,6 @@
 "use client";
 
+import { useChatContext } from "stream-chat-react";
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Search, Sticker, Trash2, X, Star, Loader2 } from "lucide-react";
 
@@ -144,14 +145,92 @@ export default function StickerPicker({
   const [newUrl, setNewUrl] = useState("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const { client } = useChatContext() as any;
+  const currentUserId = String(client?.userID || client?.user?.id || "").toLowerCase();
+
   useEffect(() => {
+    let localSaved: LeafstyStickerItem[] = [];
     try {
       const raw = JSON.parse(
         localStorage.getItem(CUSTOM_STICKERS_KEY) || "[]"
       );
-      if (Array.isArray(raw)) setCustomStickers(raw);
+      if (Array.isArray(raw)) localSaved = raw;
     } catch {}
-  }, []);
+    setCustomStickers(localSaved);
+
+    if (!currentUserId) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const [balRes, mktRes] = await Promise.all([
+          fetch("/api/leafs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "balance", userId: currentUserId }),
+          }).then((r) => r.json()),
+          fetch("/api/leafs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "list-market",
+              userId: currentUserId,
+            }),
+          }).then((r) => r.json()),
+        ]);
+
+        if (cancelled) return;
+        const ownedSet = new Set<string>(
+          Array.isArray(balRes?.ownedMarketIds) ? balRes.ownedMarketIds : []
+        );
+        const marketItems: any[] = Array.isArray(mktRes?.items)
+          ? mktRes.items
+          : [];
+
+        const shopStickers: LeafstyStickerItem[] = [];
+        for (const it of marketItems) {
+          if (it?.status !== "approved") continue;
+          const cat = it?.category || "sticker_pack";
+          if (cat !== "sticker_pack") continue;
+          const isMine =
+            ownedSet.has(it.id) ||
+            String(it.creatorId || "").toLowerCase() === currentUserId;
+          if (!isMine) continue;
+
+          const packList =
+            Array.isArray(it.stickers) && it.stickers.length > 0
+              ? it.stickers
+              : [{ title: it.title, url: it.url }];
+
+          packList.forEach((st: any, idx: number) => {
+            if (!st?.url) return;
+            shopStickers.push({
+              id: `${it.id}-${idx}`,
+              title: String(st.title || it.title || "Shop Sticker"),
+              url: String(st.url),
+              pack: "Custom",
+            });
+          });
+        }
+
+        if (shopStickers.length > 0) {
+          const shopIds = new Set(shopStickers.map((s) => s.id));
+          const merged = [
+            ...shopStickers,
+            ...localSaved.filter((s) => !shopIds.has(s.id)),
+          ];
+          setCustomStickers(merged);
+          try {
+            localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(merged));
+          } catch {}
+        }
+      } catch {}
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUserId]);
 
   useEffect(() => {
     if (!KLIPY_API_KEY) return;
