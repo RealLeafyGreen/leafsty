@@ -12,6 +12,7 @@ import {
   Trash2,
   Clock,
   Crown,
+  Pencil,
 } from "lucide-react";
 import { isLeafstyAdmin } from "@/lib/admins";
 
@@ -58,6 +59,7 @@ export default function CreatorMarketplace({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [category, setCategory] = useState<MarketCategory>("sticker_pack");
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("50");
@@ -86,7 +88,8 @@ export default function CreatorMarketplace({
       ]);
       if (typeof balRes?.leafs === "number") setMyLeafs(balRes.leafs);
       if (Array.isArray(mktRes?.items)) setItems(mktRes.items);
-      const savedDeco = localStorage.getItem("leafsty_equipped_avatar_deco") || "";
+      const savedDeco =
+        localStorage.getItem("leafsty_equipped_avatar_deco") || "";
       setEquippedDeco(savedDeco);
     } catch {}
   };
@@ -112,6 +115,37 @@ export default function CreatorMarketplace({
       return;
     }
     setSlots((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const startEditingItem = (item: any) => {
+    setEditingItemId(item.id);
+    setCategory(
+      ["sticker_pack", "avatar_deco", "banner"].includes(item.category)
+        ? item.category
+        : "sticker_pack"
+    );
+    setTitle(String(item.title || ""));
+    setPrice(String(item.price || 50));
+    setLimitedHours(0);
+    const existingStickers =
+      Array.isArray(item.stickers) && item.stickers.length > 0
+        ? item.stickers.map((s: any) => ({
+            title: String(s.title || ""),
+            url: String(s.url || ""),
+          }))
+        : [{ title: String(item.title || ""), url: String(item.url || "") }];
+    setSlots(existingStickers);
+    setError(null);
+    setNotice(null);
+    setView("sell");
+  };
+
+  const cancelEditing = () => {
+    setEditingItemId(null);
+    setTitle("");
+    setPrice("50");
+    setLimitedHours(0);
+    setSlots(createInitialSlots());
   };
 
   const readFileAsDataUrl = (file: File): Promise<string> =>
@@ -182,11 +216,13 @@ export default function CreatorMarketplace({
     setError(null);
     setNotice(null);
     try {
+      const isEditing = Boolean(editingItemId);
       const res = await fetch("/api/leafs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "submit-item",
+          action: isEditing ? "edit-item" : "submit-item",
+          itemId: editingItemId || undefined,
           userId: currentUserId,
           category,
           title: title.trim(),
@@ -197,15 +233,20 @@ export default function CreatorMarketplace({
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || "Could not submit item");
+      if (!res.ok) throw new Error(data?.error || "Could not save item");
       if (Array.isArray(data?.items)) setItems(data.items);
+      setEditingItemId(null);
       setTitle("");
       setLimitedHours(0);
       setSlots(createInitialSlots());
-      setNotice("Submitted for mod approval! You earn 80% Leafs per sale.");
+      setNotice(
+        isEditing
+          ? "Shop listing updated!"
+          : "Submitted for mod approval! You earn 80% Leafs per sale."
+      );
       setView("shop");
     } catch (err: any) {
-      setError(err?.message || "Submission failed");
+      setError(err?.message || "Save failed");
     } finally {
       setBusy(false);
     }
@@ -236,7 +277,35 @@ export default function CreatorMarketplace({
     }
   };
 
-  const handleEquipDeco = async (decoType: "avatar_deco" | "banner", url: string) => {
+  const handleDeleteItem = async (item: any) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/leafs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "delete-item",
+          userId: currentUserId,
+          itemId: item.id,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || "Delete failed");
+      if (Array.isArray(data?.items)) setItems(data.items);
+      setNotice(`Removed "${item.title}" from the shop.`);
+    } catch (err: any) {
+      setError(err?.message || "Delete failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEquipDeco = async (
+    decoType: "avatar_deco" | "banner",
+    url: string
+  ) => {
     setBusy(true);
     try {
       const res = await fetch("/api/leafs", {
@@ -307,7 +376,9 @@ export default function CreatorMarketplace({
           ];
           localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(next));
         } catch {}
-        setNotice(`Bought "${item.title}" (${packStickers.length} stickers unlocked)!`);
+        setNotice(
+          `Bought "${item.title}" (${packStickers.length} stickers unlocked)!`
+        );
       } else if (item.category === "avatar_deco") {
         setEquippedDeco(item.url);
         localStorage.setItem("leafsty_equipped_avatar_deco", item.url);
@@ -367,7 +438,10 @@ export default function CreatorMarketplace({
           )}
           <button
             type="button"
-            onClick={() => setView("shop")}
+            onClick={() => {
+              cancelEditing();
+              setView("shop");
+            }}
             className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
               view === "shop"
                 ? "bg-emerald-600 text-white"
@@ -379,7 +453,10 @@ export default function CreatorMarketplace({
           </button>
           <button
             type="button"
-            onClick={() => setView("sell")}
+            onClick={() => {
+              cancelEditing();
+              setView("sell");
+            }}
             className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
               view === "sell"
                 ? "bg-emerald-600 text-white"
@@ -472,7 +549,17 @@ export default function CreatorMarketplace({
                         <button
                           type="button"
                           disabled={busy}
+                          onClick={() => startEditingItem(it)}
+                          title="Edit"
+                          className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
                           onClick={() => handleReviewItem(it.id, true)}
+                          title="Approve"
                           className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
                         >
                           <Check className="w-4 h-4" />
@@ -481,6 +568,7 @@ export default function CreatorMarketplace({
                           type="button"
                           disabled={busy}
                           onClick={() => handleReviewItem(it.id, false)}
+                          title="Reject"
                           className="p-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white cursor-pointer"
                         >
                           <X className="w-4 h-4" />
@@ -507,6 +595,10 @@ export default function CreatorMarketplace({
                     : [{ title: it.title, url: it.url }];
                 const timeLeft = formatTimeLeft(it.expiresAt);
                 const cat = it.category || "sticker_pack";
+                const canManage =
+                  isAdmin ||
+                  String(it.creatorId || "").toLowerCase() ===
+                    currentUserId.toLowerCase();
 
                 return (
                   <div
@@ -518,6 +610,27 @@ export default function CreatorMarketplace({
                         <Clock className="w-2.5 h-2.5" />
                         <span>{timeLeft}</span>
                       </span>
+                    )}
+
+                    {canManage && (
+                      <div className="absolute top-2 right-2 flex items-center gap-1 z-10">
+                        <button
+                          type="button"
+                          onClick={() => startEditingItem(it)}
+                          title="Edit Listing"
+                          className="p-1.5 rounded-lg bg-black/70 hover:bg-emerald-600 text-emerald-200 hover:text-white transition cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteItem(it)}
+                          title="Delete Listing"
+                          className="p-1.5 rounded-lg bg-black/70 hover:bg-red-600 text-red-300 hover:text-white transition cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     )}
 
                     {cat === "avatar_deco" ? (
@@ -596,9 +709,25 @@ export default function CreatorMarketplace({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm font-extrabold text-white flex items-center gap-1.5">
               <Crown className="w-4 h-4 text-amber-400" />
-              <span>Create &amp; Sell Cosmetic</span>
+              <span>
+                {editingItemId
+                  ? "Edit Shop Listing"
+                  : "Create & Sell Cosmetic"}
+              </span>
             </div>
-            <div className="flex gap-1">
+            <div className="flex items-center gap-1">
+              {editingItemId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    cancelEditing();
+                    setView("shop");
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 text-[10px] font-extrabold cursor-pointer mr-1"
+                >
+                  Cancel Edit
+                </button>
+              )}
               {(
                 [
                   { id: "sticker_pack", label: "Sticker Pack" },
@@ -652,7 +781,9 @@ export default function CreatorMarketplace({
                 onChange={(e) => setLimitedHours(Number(e.target.value))}
                 className="w-full px-2.5 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs text-white focus:outline-none"
               >
-                <option value={0}>Permanent</option>
+                <option value={0}>
+                  {editingItemId ? "Keep Current Timer" : "Permanent"}
+                </option>
                 <option value={24}>24 Hours</option>
                 <option value={72}>3 Days (72h)</option>
                 <option value={168}>7 Days</option>
@@ -776,7 +907,11 @@ export default function CreatorMarketplace({
             }
             className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
           >
-            {busy ? "Submitting..." : "Submit for Mod Approval"}
+            {busy
+              ? "Saving..."
+              : editingItemId
+              ? "Save Listing Changes"
+              : "Submit for Mod Approval"}
           </button>
         </form>
       )}

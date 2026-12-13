@@ -313,6 +313,116 @@ export async function POST(req: NextRequest) {
   
           return NextResponse.json({ ok: true, items: nextItems });
         }
+
+        if (action === "edit-item") {
+            const itemId = String(body?.itemId || "");
+            const idx = items.findIndex((it: any) => it.id === itemId);
+            if (idx === -1) {
+              return NextResponse.json({ error: "Item not found." }, { status: 404 });
+            }
+    
+            const { isLeafstyAdmin } = await import("@/lib/admins");
+            const canEdit =
+              items[idx].creatorId === userId ||
+              isLeafstyAdmin(userId, user) ||
+              Boolean(custom.isMod || user.isMod);
+    
+            if (!canEdit) {
+              return NextResponse.json(
+                { error: "Only the creator or a Leafsty mod can edit this item." },
+                { status: 403 }
+              );
+            }
+    
+            const title = String(body?.title || items[idx].title).trim().slice(0, 40);
+            const category = ["sticker_pack", "avatar_deco", "banner"].includes(
+              body?.category
+            )
+              ? String(body.category)
+              : items[idx].category || "sticker_pack";
+            const price = Math.max(
+              5,
+              Math.min(50000, Math.floor(Number(body?.price || items[idx].price || 50)))
+            );
+    
+            const rawStickers = Array.isArray(body?.stickers)
+              ? body.stickers
+              : items[idx].stickers || [{ title, url: items[idx].url }];
+    
+            const cleanStickers = rawStickers
+              .map((s: any, i: number) => ({
+                title: String(s?.title || `${title} #${i + 1}`).trim().slice(0, 32),
+                url: String(s?.url || "").trim(),
+              }))
+              .filter((s: any) => Boolean(s.url))
+              .slice(0, category === "sticker_pack" ? 30 : 1);
+    
+            if (!title || cleanStickers.length === 0) {
+              return NextResponse.json(
+                { error: "Title and at least 1 image are required." },
+                { status: 400 }
+              );
+            }
+    
+            let expiresAt = items[idx].expiresAt ?? null;
+            if (body?.limitedHours !== undefined) {
+              const hrs = Math.max(0, Math.floor(Number(body.limitedHours || 0)));
+              expiresAt = hrs > 0 ? Date.now() + hrs * 60 * 60 * 1000 : null;
+            }
+    
+            items[idx] = {
+              ...items[idx],
+              title,
+              category,
+              url: cleanStickers[0].url,
+              stickers: cleanStickers,
+              price,
+              expiresAt,
+              updatedAt: Date.now(),
+            };
+    
+            await serverClient.upsertUsers([
+              {
+                id: MARKET_ID,
+                name: "Leafsty Market",
+                custom: { items },
+              },
+            ]);
+    
+            return NextResponse.json({ ok: true, item: items[idx], items });
+          }
+    
+          if (action === "delete-item") {
+            const itemId = String(body?.itemId || "");
+            const target = items.find((it: any) => it.id === itemId);
+            if (!target) {
+              return NextResponse.json({ error: "Item not found." }, { status: 404 });
+            }
+    
+            const { isLeafstyAdmin } = await import("@/lib/admins");
+            const canDelete =
+              target.creatorId === userId ||
+              isLeafstyAdmin(userId, user) ||
+              Boolean(custom.isMod || user.isMod);
+    
+            if (!canDelete) {
+              return NextResponse.json(
+                { error: "Only the creator or a Leafsty mod can delete this item." },
+                { status: 403 }
+              );
+            }
+    
+            const nextItems = items.filter((it: any) => it.id !== itemId);
+            await serverClient.upsertUsers([
+              {
+                id: MARKET_ID,
+                name: "Leafsty Market",
+                custom: { items: nextItems },
+              },
+            ]);
+    
+            return NextResponse.json({ ok: true, items: nextItems });
+          }
   
         if (action === "buy-item") {
             const itemId = String(body?.itemId || "");
