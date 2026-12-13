@@ -748,19 +748,19 @@ export default function UserSettingsModal({
           </aside>
           <div className="flex-1 flex flex-col min-w-0">
           <div className="px-6 py-4 border-b border-emerald-500/15 bg-[#061410] flex items-center justify-between">
-            <h2 className="text-base font-extrabold text-white capitalize">
-              {activeTab === "security"
-                ? "Security & Two-Factor Auth"
-                : activeTab === "voice"
-                ? "Voice & Video"
-                : activeTab === "leaderboard"
-                ? "Leafs-terboard"
-                : activeTab === "marketplace"
-                ? "Creator Shop"
-                : activeTab === "privacy"
-                ? "Privacy & Safety"
-                : activeTab}
-            </h2>
+          <h2 className="text-base font-extrabold text-white">
+  {activeTab === "security"
+    ? "Security & Two-Factor Auth"
+    : activeTab === "voice"
+    ? "Voice & Video"
+    : activeTab === "leaderboard"
+    ? "Leafs-terboard"
+    : activeTab === "marketplace"
+    ? "Creator Sticker Shop"
+    : activeTab === "privacy"
+    ? "Privacy & Safety"
+    : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+</h2>
             <button
               type="button"
               onClick={onClose}
