@@ -25,6 +25,7 @@ import LeafstyCallStage from "./LeafstyCallStage";
 import LeafstyTerminal from "./LeafstyTerminal";
 import IncomingCallBanner, { IncomingCallAlert } from "./IncomingCallBanner";
 import { useDiscordContext } from "../types/DiscordContext";
+import LeafstyShopModal from "./LeafstyShopModal";
 import {
   AtSign,
   Hash,
@@ -95,6 +96,7 @@ export default function MyChat() {
   const [showNews, setShowNews] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showCreateServerModal, setShowCreateServerModal] = useState(false);
+  const [showShop, setShowShop] = useState(false);
   useEffect(() => {
     if (!activeChannel || !client?.userID) return;
 
@@ -192,13 +194,13 @@ export default function MyChat() {
 
     window.addEventListener("click", closeMenus);
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("leafsty:open-settings", openSettings);
+    window.addEventListener("leafsty:open-shop", openShop);
     window.addEventListener("leafsty:open-own-profile", openOwnProfile);
 
     return () => {
       window.removeEventListener("click", closeMenus);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("leafsty:open-settings", openSettings);
+      window.removeEventListener("leafsty:open-shop", openShop);
       window.removeEventListener("leafsty:open-own-profile", openOwnProfile);
     };
   }, [client, currentUserId]);
@@ -723,16 +725,13 @@ export default function MyChat() {
                     <span>Leafsty Global News</span>
                   </button>
                   <button
-                    type="button"
-                    onClick={() => {
-                      setSettingsInitialTab("marketplace");
-                      setShowSettings(true);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
-                  >
-                    <Store className="w-4 h-4" />
-                    <span>Creator Shop</span>
-                  </button>
+  type="button"
+  onClick={() => setShowShop(true)}
+  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
+>
+  <Store className="w-4 h-4" />
+  <span>Creator Shop</span>
+</button>
                 </div>
               </div>
             ) : (
@@ -822,16 +821,13 @@ export default function MyChat() {
                   <Video className="w-4 h-4" />
                 </button>
                 <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsInitialTab("marketplace");
-                    setShowSettings(true);
-                  }}
-                  title="Creator Shop"
-                  className="hidden sm:inline-flex p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
-                >
-                  <Store className="w-4 h-4" />
-                </button>
+  type="button"
+  onClick={() => setShowShop(true)}
+  title="Leafsty Creator Store"
+  className="hidden sm:inline-flex p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+>
+  <Store className="w-4 h-4" />
+</button>
                 <button
                   type="button"
                   onClick={() => setShowMembers((v) => !v)}
@@ -1237,6 +1233,12 @@ export default function MyChat() {
                 });
               }}
             />
+
+<LeafstyShopModal
+  isOpen={showShop}
+  currentUserId={currentUserId}
+  onClose={() => setShowShop(false)}
+/>
 
             {msgMenu && (
               <div

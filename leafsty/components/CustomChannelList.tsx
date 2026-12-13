@@ -961,11 +961,7 @@ export default function CustomChannelList() {
             <button
               type="button"
               onClick={() =>
-                window.dispatchEvent(
-                  new CustomEvent("leafsty:open-settings", {
-                    detail: { tab: "marketplace" },
-                  })
-                )
+                window.dispatchEvent(new Event("leafsty:open-shop"))
               }
               className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-extrabold text-emerald-100 transition cursor-pointer shadow-xs"
             >
