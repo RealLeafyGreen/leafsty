@@ -18,6 +18,7 @@ import {
 import { isLeafstyAdmin } from "@/lib/admins";
 import AvatarWithFrame from "./AvatarWithFrame";
 import { getInitialLeafs } from "@/utils/leafs";
+import { uploadFileToVercelBlob } from "@/lib/blobUpload";
 
 const CUSTOM_STICKERS_KEY = "leafsty_custom_stickers_v1";
 

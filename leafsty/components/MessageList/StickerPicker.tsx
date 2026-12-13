@@ -150,7 +150,7 @@ export default function StickerPicker({
   const currentUserId = String(client?.userID || client?.user?.id || "").toLowerCase();
 
   useEffect(() => {
-    if (activePack !== "Klipy") return;
+    if (tab !== "Klipy") return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
@@ -166,7 +166,7 @@ export default function StickerPicker({
           : Array.isArray(data?.stickers)
           ? data.stickers
           : [];
-  
+
         const mapped: LeafstyStickerItem[] = rawList
           .map((item: any, idx: number) => {
             const url = String(
@@ -181,7 +181,7 @@ export default function StickerPicker({
             };
           })
           .filter(Boolean) as LeafstyStickerItem[];
-  
+
         if (!cancelled) setKlipyStickers(mapped);
       } catch {
         if (!cancelled) setKlipyStickers([]);
@@ -189,45 +189,97 @@ export default function StickerPicker({
         if (!cancelled) setLoadingKlipy(false);
       }
     }, 250);
-  
+
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [activePack, query]);  
+  }, [tab, query]);
 
   useEffect(() => {
-    if (!KLIPY_API_KEY) return;
+    let localSaved: LeafstyStickerItem[] = [];
+    try {
+      const raw = JSON.parse(
+        localStorage.getItem(CUSTOM_STICKERS_KEY) || "[]"
+      );
+      if (Array.isArray(raw)) localSaved = raw;
+    } catch {}
+    setCustomStickers(localSaved);
+
+    if (!currentUserId) return;
     let cancelled = false;
-    const timer = setTimeout(
-      async () => {
-        setLoadingKlipy(true);
-        try {
-          const cleanQ = query.trim();
-          const endpoint = cleanQ
-            ? `${KLIPY_BASE}/${KLIPY_API_KEY}/stickers/search?q=${encodeURIComponent(
-                cleanQ
-              )}&per_page=24`
-            : `${KLIPY_BASE}/${KLIPY_API_KEY}/stickers/trending?per_page=24`;
-          const res = await fetch(endpoint);
-          const data = await res.json().catch(() => ({}));
-          if (!cancelled) {
-            setKlipyStickers(parseKlipyStickers(data));
-          }
-        } catch {
-          if (!cancelled) setKlipyStickers([]);
-        } finally {
-          if (!cancelled) setLoadingKlipy(false);
+
+    (async () => {
+      try {
+        const [balRes, mktRes] = await Promise.all([
+          fetch("/api/leafs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "balance", userId: currentUserId }),
+          }).then((r) => r.json()),
+          fetch("/api/leafs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "list-market",
+              userId: currentUserId,
+            }),
+          }).then((r) => r.json()),
+        ]);
+
+        if (cancelled) return;
+        const ownedSet = new Set<string>(
+          Array.isArray(balRes?.ownedMarketIds) ? balRes.ownedMarketIds : []
+        );
+        const marketItems: any[] = Array.isArray(mktRes?.items)
+          ? mktRes.items
+          : [];
+
+        const shopStickers: LeafstyStickerItem[] = [];
+        for (const it of marketItems) {
+          if (it?.status !== "approved") continue;
+          const cat = it?.category || "sticker_pack";
+          if (cat !== "sticker_pack") continue;
+          const isMine =
+            ownedSet.has(it.id) ||
+            String(it.creatorId || "").toLowerCase() === currentUserId;
+          if (!isMine) continue;
+
+          const packList =
+            Array.isArray(it.stickers) && it.stickers.length > 0
+              ? it.stickers
+              : [{ title: it.title, url: it.url }];
+
+          packList.forEach((st: any, idx: number) => {
+            if (!st?.url) return;
+            shopStickers.push({
+              id: `${it.id}-${idx}`,
+              title: String(st.title || it.title || "Shop Sticker"),
+              url: String(st.url),
+              pack: "Custom",
+            });
+          });
         }
-      },
-      query.trim() ? 300 : 0
-    );
+
+        if (shopStickers.length > 0) {
+          const shopIds = new Set(shopStickers.map((s) => s.id));
+          const merged = [
+            ...shopStickers,
+            ...localSaved.filter((s) => !shopIds.has(s.id)),
+          ];
+          setCustomStickers(merged);
+          try {
+            localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(merged));
+          } catch {}
+        }
+      } catch {}
+    })();
 
     return () => {
       cancelled = true;
-      clearTimeout(timer);
     };
-  }, [query]);
+  }, [currentUserId]);
+
   const saveCustomStickers = (next: LeafstyStickerItem[]) => {
     setCustomStickers(next);
     try {
@@ -263,11 +315,11 @@ export default function StickerPicker({
       try {
         localStorage.setItem(CUSTOM_STICKERS_KEY, JSON.stringify(next));
       } catch {}
-      setActivePack("Custom");
+      setTab("Custom");
     } catch (err) {
       console.error("Failed to upload custom sticker:", err);
     }
-  };  
+  };
 
   const handleAddUrlSticker = (e: React.FormEvent) => {
     e.preventDefault();
