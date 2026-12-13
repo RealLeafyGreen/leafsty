@@ -194,6 +194,12 @@ export default function MyChat() {
 
     window.addEventListener("click", closeMenus);
     window.addEventListener("keydown", onKeyDown);
+    const openShop = () => setShowShop(true);
+    const openSettings = (e: any) => {
+      const targetTab = e?.detail?.tab;
+      setSettingsInitialTab(targetTab || "account");
+      setShowSettings(true);
+    };
     window.addEventListener("leafsty:open-shop", openShop);
     window.addEventListener("leafsty:open-own-profile", openOwnProfile);
 
