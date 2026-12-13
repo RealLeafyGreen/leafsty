@@ -15,12 +15,13 @@ export default function ServerList() {
   const { client } = useChatContext();
   const {
     activeServer,
+    activeChannel,
     setActiveServer,
     changeServer,
     setActiveChannel,
     openServerContextMenu,
     closeServerContextMenu,
-  } = useDiscordContext() as any;
+  } = useDiscordContext() as any;  
   const updateServer = changeServer || setActiveServer;
 
   const [serverList, setServerList] = useState<ServerObject[]>([
@@ -353,20 +354,21 @@ useEffect(() => {
               <span className="absolute left-0 w-1 h-5 rounded-r-full bg-white transition-all duration-200" />
 
               <button
-                type="button"
-                onClick={async () => {
-                  discordCtx?.setActiveServer?.(null);
-                  await dm.channel?.watch?.({ state: true }).catch(() => {});
-                  await dm.channel?.markRead?.().catch(() => {});
-                  discordCtx?.setActiveChannel?.(dm.channel);
-                  setUnreadDms((prev) => prev.filter((x) => x.id !== dm.id));
-                  window.dispatchEvent(
-                    new CustomEvent("leafsty:channel-read", {
-                      detail: { id: dm.id },
-                    })
-                  );
-                }}
-                title={`${dm.label} (${dm.count} unread)`}
+             type="button"
+             onClick={async () => {
+               closeServerContextMenu?.();
+               updateServer?.(null);
+               await dm.channel?.watch?.({ state: true }).catch(() => {});
+               await dm.channel?.markRead?.().catch(() => {});
+               setActiveChannel?.(dm.channel);
+               setUnreadDms((prev) => prev.filter((x) => x.id !== dm.id));
+               window.dispatchEvent(
+                 new CustomEvent("leafsty:channel-read", {
+                   detail: { id: dm.id },
+                 })
+               );
+             }}
+             title={`${dm.label} (${dm.count} unread)`}
                 className="group relative w-11 h-11 rounded-full hover:rounded-2xl bg-[#0d261e] border border-emerald-400/40 text-white font-extrabold text-sm flex items-center justify-center transition-all duration-200 cursor-pointer shadow-md"
               >
                 <span className="w-full h-full rounded-[inherit] overflow-hidden flex items-center justify-center">
