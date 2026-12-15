@@ -8,9 +8,9 @@ export const metadata: Metadata = {
   title: "Leafsty",
   description: "End-to-End Encrypted Chat, Servers & Communities",
   icons: {
-    icon: [{ url: "/favicon.png?v=3", type: "image/png" }],
-    shortcut: ["/favicon.png?v=3"],
-    apple: [{ url: "/favicon.png?v=3", type: "image/png" }],
+    icon: [{ url: "/favicon.png", type: "image/png" }],
+    shortcut: ["/favicon.png"],
+    apple: [{ url: "/favicon.png", type: "image/png" }],
   },
 };
 
