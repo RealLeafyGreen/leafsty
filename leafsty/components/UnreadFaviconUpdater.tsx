@@ -166,55 +166,7 @@ export default function UnreadFaviconUpdater({
     document.title =
       unreadDmCount > 0 ? `(${unreadDmCount}) ${baseTitle}` : baseTitle;
 
-    const renderFavicon = (img: HTMLImageElement | null) => {
-      const size = 64;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-
-      ctx.clearRect(0, 0, size, size);
-
-      if (img && img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, 0, 0, size, size);
-      } else {
-        ctx.fillStyle = "#059669";
-        ctx.beginPath();
-        ctx.roundRect(0, 0, size, size, 16);
-        ctx.fill();
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 38px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText("L", size / 2, size / 2 + 2);
-      }
-
-      if (unreadDmCount > 0) {
-        const label = unreadDmCount > 9 ? "9+" : String(unreadDmCount);
-        const radius = 17;
-        const cx = size - radius;
-        const cy = size - radius;
-
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius + 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#071410";
-        ctx.fill();
-
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-        ctx.fillStyle = "#ef4444";
-        ctx.fill();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.font = label.length > 1 ? "900 20px sans-serif" : "900 24px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label, cx, cy + 1);
-      }
-
-      const dataUrl = canvas.toDataURL("image/png");
-
+    const applyIconHref = (href: string) => {
       const existingLinks = Array.from(
         document.querySelectorAll("link[rel*='icon']")
       ) as HTMLLinkElement[];
@@ -223,34 +175,68 @@ export default function UnreadFaviconUpdater({
         const link = document.createElement("link");
         link.rel = "icon";
         link.type = "image/png";
-        link.href = dataUrl;
+        link.href = href;
         document.head.appendChild(link);
       } else {
         existingLinks.forEach((link) => {
           link.type = "image/png";
-          link.href = dataUrl;
+          link.href = href;
         });
       }
     };
 
-    const candidates = [baseIconSrc, "/favicon.png", "/logoEyes.png"].filter(
-      (v, i, a) => Boolean(v) && a.indexOf(v) === i
-    );
-    let idx = 0;
+    const directUrl = `${baseIconSrc}?v=4`;
 
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => renderFavicon(img);
-    img.onerror = () => {
-      idx += 1;
-      if (idx < candidates.length) {
-        img.src = candidates[idx];
-      } else {
-        renderFavicon(null);
+    // When there are 0 unread DMs, use the direct image file with zero canvas fallback
+    if (unreadDmCount <= 0) {
+      applyIconHref(directUrl);
+      return;
+    }
+
+    const renderBadge = (img: HTMLImageElement) => {
+      const size = 64;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, size, size);
+      ctx.drawImage(img, 0, 0, size, size);
+
+      const label = unreadDmCount > 9 ? "9+" : String(unreadDmCount);
+      const radius = 17;
+      const cx = size - radius;
+      const cy = size - radius;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius + 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#071410";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = "#ef4444";
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = label.length > 1 ? "900 20px sans-serif" : "900 24px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, cx, cy + 1);
+
+      try {
+        applyIconHref(canvas.toDataURL("image/png"));
+      } catch {
+        applyIconHref(directUrl);
       }
     };
-    img.src = candidates[0];
-  }, [unreadDmCount, baseIconSrc, baseTitle]);
+
+    const img = new Image();
+    img.onload = () => renderBadge(img);
+    img.onerror = () => applyIconHref("/logoEyes.png?v=4");
+    img.src = directUrl;
+  }, [unreadDmCount, baseIconSrc, baseTitle])
 
   return null;
 }
