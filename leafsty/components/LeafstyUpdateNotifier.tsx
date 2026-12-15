@@ -153,7 +153,7 @@ export default function LeafstyUpdateNotifier() {
             New Leafsty Update Available!
           </h3>
           <p className="text-xs text-emerald-300/75">
-            A fresh Netlify build of Leafsty was just deployed. Refresh now to load the latest features and fixes.
+            A fresh build of Leafsty was just deployed. Refresh now to load the latest features and fixes.
           </p>
         </div>
 
