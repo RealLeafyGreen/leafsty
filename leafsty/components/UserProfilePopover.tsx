@@ -18,6 +18,7 @@ export interface ProfilePopoverUser {
   displayName?: string;
   image?: string;
   status?: string;
+  statusText?: string;
   pronouns?: string;
   bio?: string;
   aboutMe?: string;
@@ -29,10 +30,14 @@ export interface ProfilePopoverUser {
   custom?: Record<string, any>;
 }
 
+export type LeafstyProfileUser = ProfilePopoverUser;
+
 interface UserProfilePopoverProps {
   user: ProfilePopoverUser | null;
   onClose: () => void;
   onStartDm?: (userId: string) => void;
+  onEditProfile?: () => void;
+  onSendQuickMessage?: (text: string) => Promise<void> | void;
 }
 
 function detectDarkMode(): boolean {
@@ -63,6 +68,8 @@ export default function UserProfilePopover({
   user,
   onClose,
   onStartDm,
+  onEditProfile,
+  onSendQuickMessage,
 }: UserProfilePopoverProps) {
   const { client } = useChatContext() as any;
   const [hydrated, setHydrated] = useState<ProfilePopoverUser | null>(user);
