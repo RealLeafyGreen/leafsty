@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import LeafstyContextMenu from "../components/LeafstyContextMenu";
 import LeafstyOfflineManager from "../components/LeafstyOfflineManager";
 import LeafstyUpdateNotifier from "../components/LeafstyUpdateNotifier";
 import { DiscordContextProvider } from "../types/DiscordContext";
@@ -9,11 +8,9 @@ export const metadata: Metadata = {
   title: "Leafsty",
   description: "End-to-End Encrypted Chat, Servers & Communities",
   icons: {
-    icon: [
-      { url: "/favicon.png?v=2", type: "image/png" },
-    ],
-    shortcut: ["/favicon.png?v=2"],
-    apple: [{ url: "/favicon.png?v=2", type: "image/png" }],
+    icon: [{ url: "/favicon.png?v=3", type: "image/png" }],
+    shortcut: ["/favicon.png?v=3"],
+    apple: [{ url: "/favicon.png?v=3", type: "image/png" }],
   },
 };
 
@@ -24,13 +21,17 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        <link rel="icon" href="/favicon.png?v=3" type="image/png" />
+        <link rel="shortcut icon" href="/favicon.png?v=3" type="image/png" />
+        <link rel="apple-touch-icon" href="/favicon.png?v=3" />
+      </head>
       <body>
-                <DiscordContextProvider>
+        <DiscordContextProvider>
           <LeafstyOfflineManager />
           <LeafstyUpdateNotifier />
           {children}
         </DiscordContextProvider>
-        <LeafstyUpdateNotifier />
       </body>
     </html>
   );
