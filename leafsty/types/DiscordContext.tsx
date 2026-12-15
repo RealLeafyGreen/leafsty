@@ -4,12 +4,27 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import type { Channel } from "stream-chat";
 import ServerSettingsModal from "../components/ServerSettingsModal";
 
+export interface ServerRole {
+  id: string;
+  name: string;
+  color: string;
+  canPostAnnouncements?: boolean;
+  canManageChannels?: boolean;
+  canModerate?: boolean;
+}
+
+export type ServerChannelKind = "text" | "announcement" | "rules" | "forum";
+
 export interface ServerObject {
   id?: string;
   name: string;
   image?: string;
   ownerId?: string;
   isDefault?: boolean;
+  roles?: ServerRole[];
+  memberRoles?: Record<string, string[]>;
+  rulesText?: string;
+  agreedUserIds?: string[];
 }
 
 export interface ServerContextMenuState {
@@ -31,12 +46,13 @@ interface DiscordContextType {
   viewMode: "dms" | "server";
   server: ServerObject | null;
   settingsServer: ServerObject | null;
-setSettingsServer: (server: ServerObject | null) => void;
+  setSettingsServer: (server: ServerObject | null) => void;
   activeServer: ServerObject | null;
   servers: ServerObject[];
   changeServer: (server: ServerObject | null) => void;
   setActiveServer: (server: ServerObject | null) => void;
   addServer: (server: ServerObject) => void;
+  updateServer: (updated: ServerObject) => void;
   renameServer: (serverKey: string, newName: string) => void;
   leaveServer: (serverKey: string) => void;
   activeChannel: Channel | null;
@@ -57,6 +73,7 @@ const DiscordContext = createContext<DiscordContextType>({
   changeServer: () => {},
   setActiveServer: () => {},
   addServer: () => {},
+  updateServer: () => {},
   renameServer: () => {},
   leaveServer: () => {},
   activeChannel: null,
@@ -80,11 +97,10 @@ export const DiscordContextProvider = ({
   const [customServers, setCustomServers] = useState<ServerObject[]>([]);
   const [serverContextMenu, setServerContextMenu] =
     useState<ServerContextMenuState | null>(null);
-      const [renameModalServer, setRenameModalServer] =
+  const [renameModalServer, setRenameModalServer] =
     useState<ServerObject | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [settingsServer, setSettingsServer] = useState<ServerObject | null>(null);
-
 
   useEffect(() => {
     try {
@@ -131,6 +147,22 @@ export const DiscordContextProvider = ({
     }
   };
 
+  const updateServer = (updated: ServerObject) => {
+    const key = String(updated.id || updated.name).toLowerCase();
+    if (!key) return;
+    persistServers(
+      customServers.map((s) =>
+        String(s.id || s.name).toLowerCase() === key ? updated : s
+      )
+    );
+    if (
+      activeServer &&
+      String(activeServer.id || activeServer.name).toLowerCase() === key
+    ) {
+      setActiveServerState(updated);
+    }
+  };
+
   const renameServer = (serverKey: string, newName: string) => {
     const clean = newName.trim();
     if (!clean) return;
@@ -151,7 +183,7 @@ export const DiscordContextProvider = ({
     }
   };
 
-    const leaveServer = (serverKey: string) => {
+  const leaveServer = (serverKey: string) => {
     const target = serverKey.trim().toLowerCase();
     if (!target || target === "leafsty-leafers" || target === "leafsty leafers") return;
 
@@ -180,7 +212,6 @@ export const DiscordContextProvider = ({
       new CustomEvent("leafsty:leave-server", { detail: { serverKey: target } })
     );
   };
-
   const openServerContextMenu = (
     e: React.MouseEvent,
     srv: ServerObject
@@ -210,6 +241,7 @@ export const DiscordContextProvider = ({
 
   const servers = [DEFAULT_LEAFSTY_SERVER, ...customServers];
   const viewMode = activeServer ? "server" : "dms";
+
   return (
     <DiscordContext.Provider
       value={{
@@ -220,6 +252,7 @@ export const DiscordContextProvider = ({
         changeServer,
         setActiveServer: changeServer,
         addServer,
+        updateServer,
         renameServer,
         leaveServer,
         activeChannel,
@@ -276,7 +309,7 @@ export const DiscordContextProvider = ({
             String(serverContextMenu.server.id || "").toLowerCase() !==
               "leafsty-leafers" && (
               <>
-                                <button
+                <button
                   type="button"
                   onClick={() => {
                     setRenameDraft(serverContextMenu.server.name || "");
@@ -287,7 +320,6 @@ export const DiscordContextProvider = ({
                 >
                   Rename Server
                 </button>
-
 
                 <div className="my-1 border-t border-emerald-500/15" />
 
@@ -310,7 +342,7 @@ export const DiscordContextProvider = ({
         </div>
       )}
 
-            {renameModalServer && (
+      {renameModalServer && (
         <div
           onClick={() => setRenameModalServer(null)}
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -373,23 +405,11 @@ export const DiscordContextProvider = ({
           </form>
         </div>
       )}
-           <ServerSettingsModal
+
+      <ServerSettingsModal
         server={settingsServer}
         onClose={() => setSettingsServer(null)}
-        onUpdateServer={(updated) => {
-          const key = String(updated.id || updated.name).toLowerCase();
-          persistServers(
-            customServers.map((s) =>
-              String(s.id || s.name).toLowerCase() === key ? updated : s
-            )
-          );
-          if (
-            activeServer &&
-            String(activeServer.id || activeServer.name).toLowerCase() === key
-          ) {
-            setActiveServerState(updated);
-          }
-        }}
+        onUpdateServer={(updated) => updateServer(updated)}
         onLeaveServer={(key) => leaveServer(key)}
       />
     </DiscordContext.Provider>
