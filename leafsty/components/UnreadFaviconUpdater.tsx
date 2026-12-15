@@ -233,17 +233,23 @@ export default function UnreadFaviconUpdater({
       }
     };
 
+    const candidates = [baseIconSrc, "/favicon.png", "/logoEyes.png"].filter(
+      (v, i, a) => Boolean(v) && a.indexOf(v) === i
+    );
+    let idx = 0;
+
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => renderFavicon(img);
     img.onerror = () => {
-      if (img.src.endsWith(baseIconSrc) && baseIconSrc !== "/favicon.png") {
-        img.src = "/favicon.png";
+      idx += 1;
+      if (idx < candidates.length) {
+        img.src = candidates[idx];
       } else {
         renderFavicon(null);
       }
     };
-    img.src = baseIconSrc;
+    img.src = candidates[0];
   }, [unreadDmCount, baseIconSrc, baseTitle]);
 
   return null;
