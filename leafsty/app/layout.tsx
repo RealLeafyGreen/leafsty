@@ -7,10 +7,10 @@ import { DiscordContextProvider } from "../types/DiscordContext";
 export const metadata: Metadata = {
   title: "Leafsty",
   description: "End-to-End Encrypted Chat, Servers & Communities",
-  icons: {
-    icon: [{ url: "/favicon.png", type: "image/png" }],
-    shortcut: ["/favicon.png"],
-    apple: [{ url: "/favicon.png", type: "image/png" }],
+  iicons: {
+    icon: [{ url: "/favicon.ico?v=6" }],
+    shortcut: ["/favicon.ico?v=6"],
+    apple: [{ url: "/favicon.ico?v=6" }],
   },
 };
 
