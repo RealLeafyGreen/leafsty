@@ -5,7 +5,9 @@ import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
 import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
-import { registerRuntimeMods } from "../lib/admins";
+import { registerRuntimeMods, isLeafstyAdmin } from "../lib/admins";
+import ServerForumView from "./ServerForumView";
+import AvatarWithFrame from "./AvatarWithFrame";
 import DmSettingsModal from "./DmSettingsModal";
 import LeafsWalletButton from "./LeafsWalletButton";
 import RejoinCallPrompt, {
@@ -41,6 +43,9 @@ import {
   Video,
   X,
   Newspaper,
+  Megaphone,
+  ScrollText,
+  MessageSquareText,
 } from "lucide-react";
 
 export default function MyChat() {
@@ -681,6 +686,35 @@ export default function MyChat() {
           peerImage: activeCall.peerImage,
         });
       }, [activeCall]);
+
+      const activeChannelKind = String(
+        activeChannel?.data?.channelKind || "text"
+      );
+    
+      const canPostInReadOnlyChannel = useMemo(() => {
+        if (isDm) return true;
+        const uid = currentUserId.toLowerCase();
+        if (!uid) return false;
+        if (isLeafstyAdmin(uid)) return true;
+        if (String(activeServer?.ownerId || "").toLowerCase() === uid) return true;
+        if (String(activeChannel?.data?.created_by?.id || "").toLowerCase() === uid) {
+          return true;
+        }
+        const userRoleIds: string[] = activeServer?.memberRoles?.[uid] || [];
+        const rolesList: any[] = Array.isArray(activeServer?.roles)
+          ? activeServer.roles
+          : [];
+        return rolesList.some(
+          (r) =>
+            userRoleIds.includes(r.id) &&
+            (r.canPostAnnouncements || r.canManageChannels || r.id === "admin")
+        );
+      }, [isDm, currentUserId, activeServer, activeChannel]);
+    
+      const isComposerLocked =
+        !isDm &&
+        (activeChannelKind === "announcement" || activeChannelKind === "rules") &&
+        !canPostInReadOnlyChannel;    
     
       return (
         <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
@@ -893,107 +927,143 @@ export default function MyChat() {
             <div className="flex-1 flex min-h-0">
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
                 <Channel channel={activeChannel}>
-                  <div className="flex-1 flex flex-col justify-between h-full min-h-0">
-                    <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-2">
-                      <div className="pb-4 mb-4 border-b border-emerald-500/15">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center mb-3">
-                          {isGroupDm ? (
-                            <Users className="w-6 h-6" />
-                          ) : isDm ? (
-                            <AtSign className="w-6 h-6" />
-                          ) : (
-                            <Hash className="w-6 h-6" />
-                          )}
-                        </div>
-                        <h3 className="text-lg font-extrabold text-emerald-50">
-                          {isGroupDm
-                            ? `Welcome to ${channelTitle}`
-                            : isDm
-                            ? `Welcome to your DM with ${channelTitle}`
-                            : `Welcome to #${channelTitle}!`}
-                        </h3>
-                        <p className="text-xs text-emerald-300/70 mt-1 flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span>
-                            {isGroupDm
-                              ? `This is the start of your end-to-end encrypted group conversation.`
-                              : isDm
-                              ? `This is the start of your end-to-end encrypted conversation with ${channelTitle}.`
-                              : `This is the start of the #${channelTitle} encrypted channel.`}
-                          </span>
-                        </p>
-                      </div>
-                      {hasMoreHistory && localMessages.length >= 100 && (
-                        <div className="flex justify-center pb-2">
-                          <button
-                            type="button"
-                            onClick={loadOlderMessages}
-                            disabled={loadingOlder}
-                            className="px-3.5 py-1.5 rounded-full bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/25 text-xs font-bold text-emerald-300 transition cursor-pointer disabled:opacity-50"
-                          >
-                            {loadingOlder
-                              ? "Loading older messages..."
-                              : "Load older messages"}
-                          </button>
-                        </div>
-                      )}
+                <div className="flex-1 flex flex-col justify-between h-full min-h-0">
+  {activeChannelKind === "forum" ? (
+    <ServerForumView
+      channel={activeChannel}
+      server={activeServer}
+      onUpdateServer={(updated) => discordCtx?.updateServer?.(updated)}
+    />
+  ) : (
+    <>
+      {(activeChannelKind === "rules" ||
+        activeChannelKind === "announcement") && (
+        <ServerForumView
+          channel={activeChannel}
+          server={activeServer}
+          onUpdateServer={(updated) => discordCtx?.updateServer?.(updated)}
+        />
+      )}
 
-                      {visibleMessages.map((msg: any) => (
-                        <div
-                          key={msg.id}
-                          onContextMenuCapture={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setTargetUserMenu(null);
-                            setMsgMenu({
-                              x: Math.min(e.clientX, window.innerWidth - 200),
-                              y: Math.min(e.clientY, window.innerHeight - 170),
-                              msg,
-                            });
-                          }}
-                        >
-                          <CustomMessage
-                            message={msg}
-                            onReply={setReplyTo}
-                            onSelectUser={(u) => {
-                              setMsgMenu(null);
-                              setProfileUser({
-                                id: String(u?.id || ""),
-                                name: u?.name || String(u?.id || "User"),
-                                image: u?.image,
-                                isCurrentUser: String(u?.id || "") === currentUserId,
-                              });
-                            }}
-                          />
-                        </div>
-                      ))}
+      <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-4 space-y-2">
+        <div className="pb-4 mb-4 border-b border-emerald-500/15">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center mb-3">
+            {isGroupDm ? (
+              <Users className="w-6 h-6" />
+            ) : isDm ? (
+              <AtSign className="w-6 h-6" />
+            ) : activeChannelKind === "announcement" ? (
+              <Megaphone className="w-6 h-6 text-amber-400" />
+            ) : activeChannelKind === "rules" ? (
+              <ScrollText className="w-6 h-6 text-purple-400" />
+            ) : (
+              <Hash className="w-6 h-6" />
+            )}
+          </div>
+          <h3 className="text-lg font-extrabold text-emerald-50">
+            {isGroupDm
+              ? `Welcome to ${channelTitle}`
+              : isDm
+              ? `Welcome to your DM with ${channelTitle}`
+              : `Welcome to #${channelTitle}!`}
+          </h3>
+          <p className="text-xs text-emerald-300/70 mt-1 flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span>
+              {isGroupDm
+                ? "This is the start of your end-to-end encrypted group conversation."
+                : isDm
+                ? `This is the start of your end-to-end encrypted conversation with ${channelTitle}.`
+                : `This is the start of the #${channelTitle} encrypted channel.`}
+            </span>
+          </p>
+        </div>
 
-                      <div ref={bottomRef} />
-                    </div>
+        {hasMoreHistory && localMessages.length >= 100 && (
+          <div className="flex justify-center pb-2">
+            <button
+              type="button"
+              onClick={loadOlderMessages}
+              disabled={loadingOlder}
+              className="px-3.5 py-1.5 rounded-full bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/25 text-xs font-bold text-emerald-300 transition cursor-pointer disabled:opacity-50"
+            >
+              {loadingOlder
+                ? "Loading older messages..."
+                : "Load older messages"}
+            </button>
+          </div>
+        )}
 
-                    {Object.keys(typingUsers).length > 0 && (
-                      <div className="px-4 py-1.5 bg-[#081914] border-t border-emerald-500/10 flex items-center gap-2 text-xs text-emerald-300">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.3s]" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.15s]" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" />
-                        </span>
-                        <span className="font-semibold">
-                          {(() => {
-                            const names = Object.values(typingUsers);
-                            if (names.length === 1) return `${names[0]} is typing...`;
-                            if (names.length === 2) return `${names[0]} and ${names[1]} are typing...`;
-                            return `${names[0]} and ${names.length - 1} others are typing...`;
-                          })()}
-                        </span>
-                      </div>
-                    )}
+        {visibleMessages.map((msg: any) => (
+          <div
+            key={msg.id}
+            onContextMenuCapture={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setTargetUserMenu(null);
+              setMsgMenu({
+                x: Math.min(e.clientX, window.innerWidth - 200),
+                y: Math.min(e.clientY, window.innerHeight - 170),
+                msg,
+              });
+            }}
+          >
+            <CustomMessage
+              message={msg}
+              onReply={setReplyTo}
+              onSelectUser={(u) => {
+                setMsgMenu(null);
+                setProfileUser({
+                  id: String(u?.id || ""),
+                  name: u?.name || String(u?.id || "User"),
+                  image: u?.image,
+                  isCurrentUser: String(u?.id || "") === currentUserId,
+                });
+              }}
+            />
+          </div>
+        ))}
 
-                    <CustomMessageComposer
-                      replyTarget={replyTo}
-                      onCancelReply={() => setReplyTo(null)}
-                    />
-                  </div>
+        <div ref={bottomRef} />
+      </div>
+
+      {Object.keys(typingUsers).length > 0 && (
+        <div className="px-4 py-1.5 bg-[#081914] border-t border-emerald-500/10 flex items-center gap-2 text-xs text-emerald-300">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.3s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.15s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" />
+          </span>
+          <span className="font-semibold">
+            {(() => {
+              const names = Object.values(typingUsers);
+              if (names.length === 1) return `${names[0]} is typing...`;
+              if (names.length === 2)
+                return `${names[0]} and ${names[1]} are typing...`;
+              return `${names[0]} and ${names.length - 1} others are typing...`;
+            })()}
+          </span>
+        </div>
+      )}
+
+      {isComposerLocked ? (
+        <div className="px-4 py-3 bg-[#081914] border-t border-emerald-500/15 flex items-center justify-center gap-2 text-xs font-bold text-emerald-300/75">
+          <Lock className="w-3.5 h-3.5 text-amber-400" />
+          <span>
+            {activeChannelKind === "rules"
+              ? "Read-Only Rules Channel — Only Server Admins can edit rules."
+              : "Read-Only Announcement Channel — Only Admins & Announcers can post."}
+          </span>
+        </div>
+      ) : (
+        <CustomMessageComposer
+          replyTarget={replyTo}
+          onCancelReply={() => setReplyTo(null)}
+        />
+      )}
+    </>
+  )}
+</div>
                 </Channel>
               </div>
 
@@ -1003,12 +1073,22 @@ export default function MyChat() {
                     Room Members — {membersList.length}
                   </div>
                   <div className="space-y-1.5">
-                    {membersList.map((member: any, idx: number) => {
+                  {membersList.map((member: any, idx: number) => {
                       const mUser = member?.user || {};
                       const mId = String(mUser.id || member?.user_id || "");
                       const mName =
                         mUser.displayName || mUser.name || member?.user_id || "Member";
                       const mImg = mUser.image || "";
+                      const mFrame =
+                        mUser.equippedAvatarDeco ||
+                        mUser.custom?.equippedAvatarDeco ||
+                        "";
+                      const assignedIds: string[] =
+                        (!isDm && activeServer?.memberRoles?.[mId.toLowerCase()]) || [];
+                      const topRole = (!isDm && Array.isArray(activeServer?.roles)
+                        ? activeServer.roles
+                        : []
+                      ).find((r: any) => assignedIds.includes(r.id));
 
                       return (
                         <div
@@ -1018,6 +1098,7 @@ export default function MyChat() {
                               id: mId,
                               name: mName,
                               image: mImg,
+                              frameUrl: mFrame,
                               isCurrentUser: mId === currentUserId,
                             })
                           }
@@ -1039,23 +1120,24 @@ export default function MyChat() {
                           }}
                           className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-emerald-500/10 transition cursor-pointer"
                         >
-                          <div className="w-8 h-8 rounded-full bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center overflow-hidden shrink-0">
-                            {mImg ? (
-                              <img
-                                src={mImg}
-                                alt={mName}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              mName.charAt(0).toUpperCase()
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-emerald-50 truncate">
+                          <AvatarWithFrame
+                            name={mName}
+                            image={mImg}
+                            frameUrl={mFrame}
+                            sizeClass="w-8 h-8"
+                            textClass="text-xs"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className="text-xs font-bold truncate"
+                              style={{
+                                color: topRole?.color || "#ecfdf5",
+                              }}
+                            >
                               {mName}
                             </div>
                             <div className="text-[10px] text-emerald-400/75 truncate">
-                              E2EE verified
+                              {topRole ? topRole.name : "E2EE verified"}
                             </div>
                           </div>
                         </div>
