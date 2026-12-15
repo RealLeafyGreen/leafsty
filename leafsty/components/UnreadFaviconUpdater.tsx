@@ -185,15 +185,9 @@ export default function UnreadFaviconUpdater({
       }
     };
 
-    const directUrl = `${baseIconSrc}?v=4`;
+    const directUrl = `${baseIconSrc}?v=5`;
 
-    // When there are 0 unread DMs, use the direct image file with zero canvas fallback
-    if (unreadDmCount <= 0) {
-      applyIconHref(directUrl);
-      return;
-    }
-
-    const renderBadge = (img: HTMLImageElement) => {
+    const renderRoundedFavicon = (img: HTMLImageElement) => {
       const size = 64;
       const canvas = document.createElement("canvas");
       canvas.width = size;
@@ -202,28 +196,38 @@ export default function UnreadFaviconUpdater({
       if (!ctx) return;
 
       ctx.clearRect(0, 0, size, size);
-      ctx.drawImage(img, 0, 0, size, size);
 
-      const label = unreadDmCount > 9 ? "9+" : String(unreadDmCount);
-      const radius = 17;
-      const cx = size - radius;
-      const cy = size - radius;
-
+      // Clip to a crisp rounded square (squircle) and zoom slightly to remove outer padding
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(cx, cy, radius + 2.5, 0, Math.PI * 2);
-      ctx.fillStyle = "#071410";
-      ctx.fill();
+      ctx.roundRect(0, 0, size, size, 16);
+      ctx.clip();
+      const pad = -4;
+      ctx.drawImage(img, pad, pad, size - pad * 2, size - pad * 2);
+      ctx.restore();
 
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.fillStyle = "#ef4444";
-      ctx.fill();
+      if (unreadDmCount > 0) {
+        const label = unreadDmCount > 9 ? "9+" : String(unreadDmCount);
+        const radius = 17;
+        const cx = size - radius;
+        const cy = size - radius;
 
-      ctx.fillStyle = "#ffffff";
-      ctx.font = label.length > 1 ? "900 20px sans-serif" : "900 24px sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(label, cx, cy + 1);
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius + 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#071410";
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#ef4444";
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = label.length > 1 ? "900 20px sans-serif" : "900 24px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, cx, cy + 1);
+      }
 
       try {
         applyIconHref(canvas.toDataURL("image/png"));
@@ -233,10 +237,10 @@ export default function UnreadFaviconUpdater({
     };
 
     const img = new Image();
-    img.onload = () => renderBadge(img);
-    img.onerror = () => applyIconHref("/logoEyes.png?v=4");
+    img.onload = () => renderRoundedFavicon(img);
+    img.onerror = () => applyIconHref("/logoEyes.png?v=5");
     img.src = directUrl;
-  }, [unreadDmCount, baseIconSrc, baseTitle])
+  }, [unreadDmCount, baseIconSrc, baseTitle]);
 
   return null;
 }
