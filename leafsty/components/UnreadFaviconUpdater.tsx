@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 
 export default function UnreadFaviconUpdater({
-  baseIconSrc = "/favicon.ico",
+  baseIconSrc = "/favicon.png",
   baseTitle = "Leafsty",
 }: {
   baseIconSrc?: string;
@@ -237,8 +237,8 @@ export default function UnreadFaviconUpdater({
     img.crossOrigin = "anonymous";
     img.onload = () => renderFavicon(img);
     img.onerror = () => {
-      if (img.src.endsWith(baseIconSrc) && baseIconSrc !== "/favicon.ico") {
-        img.src = "/favicon.ico";
+      if (img.src.endsWith(baseIconSrc) && baseIconSrc !== "/favicon.png") {
+        img.src = "/favicon.png";
       } else {
         renderFavicon(null);
       }
