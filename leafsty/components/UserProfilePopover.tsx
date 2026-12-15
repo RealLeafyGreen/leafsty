@@ -74,6 +74,7 @@ export default function UserProfilePopover({
   const { client } = useChatContext() as any;
   const [hydrated, setHydrated] = useState<ProfilePopoverUser | null>(user);
   const [isDark, setIsDark] = useState<boolean>(true);
+  const [quickMsg, setQuickMsg] = useState("");
 
   useEffect(() => {
     const syncTheme = () => setIsDark(detectDarkMode());
@@ -96,6 +97,7 @@ export default function UserProfilePopover({
 
   useEffect(() => {
     setHydrated(user);
+    setQuickMsg("");
     if (!user?.id || !client?.queryUsers) return;
 
     let cancelled = false;
@@ -119,6 +121,13 @@ export default function UserProfilePopover({
               user.name,
             image: c.image || fresh.image || user.image,
             status: c.status ?? fresh.status ?? user.status,
+            statusText:
+              c.statusText ??
+              c.status ??
+              fresh.statusText ??
+              fresh.status ??
+              user.statusText ??
+              user.status,
             pronouns: c.pronouns ?? fresh.pronouns ?? user.pronouns,
             bio: c.bio ?? c.aboutMe ?? fresh.bio ?? fresh.aboutMe ?? user.bio,
             banner: c.banner ?? fresh.banner ?? user.banner,
@@ -152,7 +161,8 @@ export default function UserProfilePopover({
     handle === String(client?.userID || client?.user?.id || "").toLowerCase();
 
   const pronouns = hydrated.pronouns ?? c.pronouns ?? "";
-  const statusText = hydrated.status ?? c.status ?? "";
+  const statusText =
+    hydrated.statusText ?? hydrated.status ?? c.statusText ?? c.status ?? "";
   const bio = hydrated.bio ?? hydrated.aboutMe ?? c.bio ?? c.aboutMe ?? "";
   const banner =
     hydrated.banner || hydrated.bannerColor || c.banner || "#064e3b";
@@ -189,7 +199,6 @@ export default function UserProfilePopover({
             : "bg-white border-emerald-200 text-zinc-900"
         }`}
       >
-        {/* Banner */}
         <div
           className="relative h-24 w-full"
           style={
@@ -215,7 +224,6 @@ export default function UserProfilePopover({
           </button>
         </div>
 
-        {/* Avatar + Header */}
         <div className="px-5 pb-5">
           <div className="relative -mt-10 mb-3 flex items-end justify-between">
             <AvatarWithFrame
@@ -233,12 +241,16 @@ export default function UserProfilePopover({
               <button
                 type="button"
                 onClick={() => {
-                  onClose();
-                  window.dispatchEvent(
-                    new CustomEvent("leafsty:open-settings", {
-                      detail: { tab: "profile" },
-                    })
-                  );
+                  if (onEditProfile) {
+                    onEditProfile();
+                  } else {
+                    onClose();
+                    window.dispatchEvent(
+                      new CustomEvent("leafsty:open-settings", {
+                        detail: { tab: "profile" },
+                      })
+                    );
+                  }
                 }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   isDark
@@ -306,7 +318,6 @@ export default function UserProfilePopover({
             )}
           </div>
 
-          {/* Bio / About Me */}
           <div
             className={`mt-4 p-3 rounded-2xl border ${
               isDark
@@ -336,7 +347,6 @@ export default function UserProfilePopover({
             </p>
           </div>
 
-          {/* Connected Socials */}
           {linkedSocials.length > 0 && (
             <div
               className={`mt-3 p-3 rounded-2xl border space-y-2 ${
@@ -393,6 +403,38 @@ export default function UserProfilePopover({
                 })}
               </div>
             </div>
+          )}
+
+{!isMe && onSendQuickMessage && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const trimmed = quickMsg.trim();
+                if (!trimmed) return;
+                setQuickMsg("");
+                await onSendQuickMessage(trimmed);
+              }}
+              className="mt-3 flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                value={quickMsg}
+                onChange={(e) => setQuickMsg(e.target.value)}
+                placeholder={`Message @${displayName}...`}
+                className={`flex-1 px-3 py-2 rounded-xl border text-xs focus:outline-none ${
+                  isDark
+                    ? "bg-[#0d261e] border-emerald-500/25 text-white placeholder-emerald-400/45"
+                    : "bg-zinc-50 border-zinc-200 text-zinc-900 placeholder-zinc-400"
+                }`}
+              />
+              <button
+                type="submit"
+                disabled={!quickMsg.trim()}
+                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Send
+              </button>
+            </form>
           )}
         </div>
       </div>
