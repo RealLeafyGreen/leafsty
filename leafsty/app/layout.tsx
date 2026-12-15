@@ -10,10 +10,10 @@ export const metadata: Metadata = {
   description: "End-to-End Encrypted Chat, Servers & Communities",
   icons: {
     icon: [
-      { url: "/favicon.ico?v=2", type: "image/ico" },
+      { url: "/favicon.png?v=2", type: "image/png" },
     ],
-    shortcut: ["/favicon.ico?v=2"],
-    apple: [{ url: "/favicon.ico?v=2", type: "image/ico" }],
+    shortcut: ["/favicon.png?v=2"],
+    apple: [{ url: "/favicon.png?v=2", type: "image/png" }],
   },
 };
 
