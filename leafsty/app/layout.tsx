@@ -7,7 +7,14 @@ import { DiscordContextProvider } from "../types/DiscordContext";
 
 export const metadata: Metadata = {
   title: "Leafsty",
-  description: "End-to-End Encrypted Workspace",
+  description: "End-to-End Encrypted Chat, Servers & Communities",
+  icons: {
+    icon: [
+      { url: "/favicon.ico?v=2", type: "image/ico" },
+    ],
+    shortcut: ["/favicon.ico?v=2"],
+    apple: [{ url: "/favicon.ico?v=2", type: "image/ico" }],
+  },
 };
 
 export default function RootLayout({
