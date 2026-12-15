@@ -26,8 +26,11 @@ export interface ProfilePopoverUser {
   bannerColor?: string;
   frameUrl?: string;
   equippedAvatarDeco?: string;
+  createdAt?: string | number | Date;
+  isCurrentUser?: boolean;
   socials?: Record<string, string>;
   custom?: Record<string, any>;
+  [key: string]: any;
 }
 
 export type LeafstyProfileUser = ProfilePopoverUser;
@@ -157,9 +160,7 @@ export default function UserProfilePopover({
   const displayName =
     hydrated.displayName || c.displayName || hydrated.name || hydrated.id;
   const handle = String(hydrated.id || "").toLowerCase();
-  const isMe =
-    handle === String(client?.userID || client?.user?.id || "").toLowerCase();
-
+  const isMe = Boolean(hydrated.isCurrentUser) || handle === String(client?.userID || client?.user?.id || "").toLowerCase();
   const pronouns = hydrated.pronouns ?? c.pronouns ?? "";
   const statusText =
     hydrated.statusText ?? hydrated.status ?? c.statusText ?? c.status ?? "";
