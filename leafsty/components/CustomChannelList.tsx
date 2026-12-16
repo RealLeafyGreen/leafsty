@@ -32,6 +32,43 @@ import {
   MessageSquareText,
 } from "lucide-react";
 
+export function getLeafstyChannelKind(ch: any): ServerChannelKind {
+  const raw =
+    ch?.data?.channelKind ||
+    ch?.data?.custom?.channelKind ||
+    ch?.channelKind ||
+    "";
+  if (raw === "announcement" || raw === "rules" || raw === "forum") {
+    return raw;
+  }
+  const cid = String(ch?.id || "");
+  if (cid && typeof window !== "undefined") {
+    try {
+      const map = JSON.parse(
+        localStorage.getItem("leafsty_channel_kinds") || "{}"
+      );
+      if (
+        map[cid] === "announcement" ||
+        map[cid] === "rules" ||
+        map[cid] === "forum"
+      ) {
+        return map[cid];
+      }
+    } catch {}
+  }
+  const cname = String(ch?.data?.name || cid).toLowerCase();
+  if (cname === "announcements" || cname.includes("announce")) {
+    return "announcement";
+  }
+  if (cname === "rules" || cname.includes("rule")) {
+    return "rules";
+  }
+  if (cname === "forum" || cname.includes("forum")) {
+    return "forum";
+  }
+  return "text";
+}
+
 export default function CustomChannelList() {
   const { client } = useChatContext();
   const discordCtx = useDiscordContext() as any;
@@ -131,29 +168,53 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
         if (!silent) setLoading(true);
 
         const needUsersFetch = !silent || !cachedUserDirRef.current;
+        const activeSrvId = String(activeServer?.id || "").trim();
+        const activeSrvName = String(activeServer?.name || "").trim();
+        const isServerActive = Boolean(activeSrvId || activeSrvName);
 
-        const [apiRes, streamChannels, usersRes] = await Promise.all([
+        const [apiRes, apiResById, streamChannels, usersRes] = await Promise.all([
           fetch("/api/channel", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               action: "list",
               userId: currentUserId,
-              serverId: activeServer?.id || activeServer?.name || null,
+              serverId: activeSrvName || null,
             }),
           })
             .then((r) => r.json())
             .catch(() => ({ channels: [] })),
+          activeSrvId && activeSrvId !== activeSrvName
+            ? fetch("/api/channel", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  action: "list",
+                  userId: currentUserId,
+                  serverId: activeSrvId,
+                }),
+              })
+                .then((r) => r.json())
+                .catch(() => ({ channels: [] }))
+            : Promise.resolve({ channels: [] }),
           (client as any)
             .queryChannels({
-              filter_conditions: {
-                members: { $in: [currentUserId] },
-              },
+              filter_conditions: isServerActive
+                ? {
+                    $or: [
+                      { members: { $in: [currentUserId] } },
+                      ...(activeSrvId ? [{ serverId: activeSrvId }, { server: activeSrvId }] : []),
+                      ...(activeSrvName ? [{ serverId: activeSrvName }, { server: activeSrvName }] : []),
+                    ],
+                  }
+                : {
+                    members: { $in: [currentUserId] },
+                  },
               sort: [{ field: "last_message_at", direction: -1 }],
               watch: true,
               state: true,
               presence: true,
-              limit: 40,
+              limit: 80,
             })
             .catch(() => ({ channels: [] })),
           needUsersFetch
@@ -197,7 +258,10 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
         }
 
         const apiMembersByChannel = new Map<string, Record<string, any>>();
-        const rawList = Array.isArray(apiRes?.channels) ? apiRes.channels : [];
+        const rawList = [
+          ...(Array.isArray(apiRes?.channels) ? apiRes.channels : []),
+          ...(Array.isArray(apiResById?.channels) ? apiResById.channels : []),
+        ];
         for (const item of rawList) {
           const cid = String(item.id || item.channel?.id || "");
           if (cid && item.members) {
@@ -422,6 +486,14 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
         members: [currentUserId],
       } as any);
       await newCh.watch({ state: true });
+
+      try {
+        const map = JSON.parse(
+          localStorage.getItem("leafsty_channel_kinds") || "{}"
+        );
+        map[channelId] = newServerChKind;
+        localStorage.setItem("leafsty_channel_kinds", JSON.stringify(map));
+      } catch {}      
   
       await fetch("/api/channel", {
         method: "POST",
@@ -704,6 +776,7 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
 
     try {
       const liveChannel = client.channel(ch.type || "messaging", ch.id);
+      await liveChannel.addMembers([currentUserId]).catch(() => {});
       await liveChannel.watch({ state: true, presence: true });
       await liveChannel.markRead?.().catch(() => {});
       setActiveChannel?.(liveChannel);
@@ -805,19 +878,28 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
         (rawId.startsWith("dm-") || isGroup) &&
         !chServerKey;
 
-      if (activeSrvKey) {
-        if (isDmChannel) continue;
-        const matchesServer =
-          chServerKey.toLowerCase() === activeSrvKey.toLowerCase() ||
-          rawId
-            .toLowerCase()
-            .includes(activeSrvKey.toLowerCase().replace(/\s+/g, "-"));
-        if (!matchesServer) continue;
-        if (!q || getChannelDisplayName(ch, true).toLowerCase().includes(q)) {
-          active.push(ch);
-        }
-        continue;
-      }
+        const activeSrvId = String(activeServer?.id || "").trim().toLowerCase();
+   const activeSrvName = String(activeServer?.name || "").trim().toLowerCase();
+   const activeSrvSlug = (activeSrvId || activeSrvName).replace(/[^a-z0-9_-]/g, "-");
+
+   if (activeSrvId || activeSrvName) {
+     if (rawId.startsWith("dm-") || rawId.startsWith("gdm-") || Boolean(ch?.data?.isGroupDm)) {
+       continue;
+     }
+     const chSrvLower = chServerKey.toLowerCase();
+     const rawIdLower = rawId.toLowerCase();
+     const matchesServer =
+       (activeSrvId && chSrvLower === activeSrvId) ||
+       (activeSrvName && chSrvLower === activeSrvName) ||
+       (activeSrvId && rawIdLower.startsWith(`${activeSrvId}-`)) ||
+       (activeSrvSlug && rawIdLower.startsWith(`${activeSrvSlug}-`));
+
+     if (!matchesServer) continue;
+     if (!q || getChannelDisplayName(ch, true).toLowerCase().includes(q)) {
+       active.push(ch);
+     }
+     continue;
+   }
 
       if (!isDmChannel) continue;
 
