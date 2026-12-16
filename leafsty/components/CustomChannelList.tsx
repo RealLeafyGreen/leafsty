@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useChatContext } from "stream-chat-react";
-import { useDiscordContext } from "../types/DiscordContext";
+import { useDiscordContext, ServerChannelKind } from "../types/DiscordContext";
 import FriendsModal from "./FriendsModal";
 import { leafstyConfirm } from "./LeafstyDialog";
 import {
@@ -27,6 +27,9 @@ import {
   Users,
   Trash2,
   Store,
+  Megaphone,
+  ScrollText,
+  MessageSquareText,
 } from "lucide-react";
 
 export default function CustomChannelList() {
@@ -49,6 +52,11 @@ export default function CustomChannelList() {
   const [pendingFriendsCount, setPendingFriendsCount] = useState(0);
 
   const [showNewDm, setShowNewDm] = useState(false);
+  const [showNewServerCh, setShowNewServerCh] = useState(false);
+const [newServerChName, setNewServerChName] = useState("");
+const [newServerChKind, setNewServerChKind] =
+  useState<ServerChannelKind>("text");
+const [creatingServerCh, setCreatingServerCh] = useState(false);
   const [dmTarget, setDmTarget] = useState("");
   const [selectedDmUsers, setSelectedDmUsers] = useState<string[]>([]);
   const [groupDmName, setGroupDmName] = useState("");
@@ -383,47 +391,65 @@ export default function CustomChannelList() {
     };
   }, [client, currentUserId, activeServer?.id, activeServer?.name]);
 
-  const handleCreateServerChannel = async () => {
+  const openNewServerChannelModal = () => {
+    setNewServerChName("");
+    setNewServerChKind("text");
+    setShowNewServerCh(true);
+  };
+  
+  const handleCreateServerChannel = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     const srvName = String(activeServer?.name || activeServer?.id || "").trim();
-    if (!srvName || !client) return;
-    const rawName = window.prompt("New text channel name (e.g. memes, clips):");
-    const cleanName = String(rawName || "")
+    const cleanName = newServerChName
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "-");
-    if (!cleanName) return;
-
-    const slugSrv = srvName.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
-    const channelId = `${slugSrv}-${cleanName}-${Date.now().toString(36).slice(-4)}`;
-
-    const newCh = client.channel("team", channelId, {
-      name: cleanName,
-      server: srvName,
-      serverId: srvName,
-      members: [currentUserId],
-    } as any);
-    await newCh.watch({ state: true });
-
-    await fetch("/api/channel", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "create",
-        type: "team",
-        channelType: "team",
-        id: channelId,
-        channelId,
+    if (!srvName || !client || !cleanName || creatingServerCh) return;
+  
+    setCreatingServerCh(true);
+    try {
+      const slugSrv = srvName.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      const channelId = `${slugSrv}-${cleanName}-${Date.now().toString(36).slice(-4)}`;
+      const isReadOnly =
+        newServerChKind === "announcement" || newServerChKind === "rules";
+  
+      const newCh = client.channel("messaging", channelId, {
         name: cleanName,
+        server: srvName,
         serverId: srvName,
-        userId: currentUserId,
+        channelKind: newServerChKind,
+        readOnly: isReadOnly,
         members: [currentUserId],
-      }),
-    }).catch(() => {});
-
-    setChannels((prev) => [newCh, ...prev]);
-    setActiveChannel?.(newCh);
-    window.dispatchEvent(new Event("leafsty:server-updated"));
-  };
+      } as any);
+      await newCh.watch({ state: true });
+  
+      await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          type: "messaging",
+          channelType: "messaging",
+          id: channelId,
+          channelId,
+          name: cleanName,
+          serverId: srvName,
+          channelKind: newServerChKind,
+          readOnly: isReadOnly,
+          userId: currentUserId,
+          members: [currentUserId],
+        }),
+      }).catch(() => {});
+  
+      setShowNewServerCh(false);
+      setNewServerChName("");
+      setChannels((prev) => [newCh, ...prev]);
+      setActiveChannel?.(newCh);
+      window.dispatchEvent(new Event("leafsty:server-updated"));
+    } finally {
+      setCreatingServerCh(false);
+    }
+  };  
 
   const handleDeleteServerChannel = async (ch: any, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -981,7 +1007,7 @@ export default function CustomChannelList() {
           </span>
           <button
             type="button"
-            onClick={isServerView ? handleCreateServerChannel : openNewDmModal}
+            onClick={isServerView ? openNewServerChannelModal : openNewDmModal}
             title={isServerView ? "Create Text Channel" : "New DM or Group DM"}
             className="p-1 rounded-md text-emerald-300/80 hover:text-emerald-50 hover:bg-emerald-500/20 transition cursor-pointer"
           >
@@ -1002,7 +1028,7 @@ export default function CustomChannelList() {
               <button
                 type="button"
                 onClick={
-                  isServerView ? handleCreateServerChannel : openNewDmModal
+                  isServerView ? openNewServerChannelModal : openNewDmModal
                 }
                 className="mt-2.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer"
               >
@@ -1062,11 +1088,37 @@ export default function CustomChannelList() {
                       : "text-emerald-100/85 hover:bg-emerald-500/10 hover:text-emerald-50 border border-transparent"
                   }`}
                 >
-                  {isServerView ? (
-                    <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
-                      <Hash className="w-4 h-4" />
-                    </div>
-                                 ) : isGroup ? (
+                                 {isServerView ? (
+                 (() => {
+                   const kind = String(ch?.data?.channelKind || "text");
+                   if (kind === "announcement") {
+                     return (
+                       <div className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-300 flex items-center justify-center shrink-0">
+                         <Megaphone className="w-4 h-4" />
+                       </div>
+                     );
+                   }
+                   if (kind === "rules") {
+                     return (
+                       <div className="w-7 h-7 rounded-lg bg-purple-500/15 text-purple-300 flex items-center justify-center shrink-0">
+                         <ScrollText className="w-4 h-4" />
+                       </div>
+                     );
+                   }
+                   if (kind === "forum") {
+                     return (
+                       <div className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-300 flex items-center justify-center shrink-0">
+                         <MessageSquareText className="w-4 h-4" />
+                       </div>
+                     );
+                   }
+                   return (
+                     <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+                       <Hash className="w-4 h-4" />
+                     </div>
+                   );
+                 })()
+               ) : isGroup ? (
                                   <div className="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
                                     {ch?.data?.image ? (
                                       <img
@@ -1106,17 +1158,26 @@ export default function CustomChannelList() {
                       {label}
                     </div>
                     <div className="text-[10px] text-emerald-300/65 truncate flex items-center gap-1">
-                      <Lock className="w-2.5 h-2.5 text-emerald-400/80 shrink-0" />
-                      <span>
-                        {isServerView
-                          ? "Encrypted channel"
-                          : isGroup
-                          ? `${memberCount || 3} Members · Group DM`
-                          : isPendingOutgoing
-                          ? "Invite sent · Pending"
-                          : "Encrypted DM"}
-                      </span>
-                    </div>
+                   <Lock className="w-2.5 h-2.5 text-emerald-400/80 shrink-0" />
+                   <span>
+                     {isServerView
+                       ? (() => {
+                           const kind = String(
+                             ch?.data?.channelKind || "text"
+                           );
+                           if (kind === "announcement")
+                             return "Announcements · Read-only";
+                           if (kind === "rules") return "Server Rules";
+                           if (kind === "forum") return "Forum Board";
+                           return "Encrypted channel";
+                         })()
+                       : isGroup
+                       ? `${memberCount || 3} Members · Group DM`
+                       : isPendingOutgoing
+                       ? "Invite sent · Pending"
+                       : "Encrypted DM"}
+                   </span>
+                 </div>
                   </div>
 
                   {unreadCount > 0 && (
@@ -1367,6 +1428,78 @@ export default function CustomChannelList() {
           </div>
         </div>
       )}
+
+{showNewServerCh && (
+     <div
+       onClick={() => setShowNewServerCh(false)}
+       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+     >
+       <form
+         onClick={(e) => e.stopPropagation()}
+         onSubmit={handleCreateServerChannel}
+         className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/25 p-5 text-emerald-50 shadow-2xl space-y-4"
+       >
+         <div className="flex items-center justify-between">
+           <h3 className="text-sm font-extrabold text-white">
+             Create Server Channel
+           </h3>
+           <button
+             type="button"
+             onClick={() => setShowNewServerCh(false)}
+             className="p-1 rounded-lg text-emerald-300/70 hover:text-white cursor-pointer"
+           >
+             <X className="w-4 h-4" />
+           </button>
+         </div>
+
+         <div className="grid grid-cols-2 gap-1.5">
+           {(
+             [
+               { id: "text", label: "# Text Chat" },
+               { id: "announcement", label: "📢 Announcements" },
+               { id: "rules", label: "📜 Rules" },
+               { id: "forum", label: "💬 Forum Board" },
+             ] as const
+           ).map((opt) => (
+             <button
+               key={opt.id}
+               type="button"
+               onClick={() => setNewServerChKind(opt.id)}
+               className={`px-3 py-2 rounded-xl text-xs font-extrabold text-left border transition cursor-pointer ${
+                 newServerChKind === opt.id
+                   ? "bg-emerald-600/30 border-emerald-400 text-white"
+                   : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/75"
+               }`}
+             >
+               {opt.label}
+             </button>
+           ))}
+         </div>
+
+         <div>
+           <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
+             Channel Name
+           </label>
+           <input
+             type="text"
+             value={newServerChName}
+             onChange={(e) => setNewServerChName(e.target.value)}
+             placeholder="e.g. announcements, rules, ideas"
+             autoFocus
+             className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400"
+           />
+         </div>
+
+         <button
+           type="submit"
+           disabled={creatingServerCh || !newServerChName.trim()}
+           className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-extrabold text-xs transition cursor-pointer"
+         >
+           {creatingServerCh ? "Creating..." : "Create Channel"}
+         </button>
+       </form>
+     </div>
+   )}
 
       {showFriends && (
         <FriendsModal
