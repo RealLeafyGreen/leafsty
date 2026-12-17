@@ -9,6 +9,7 @@ import {
   DEFAULT_LEAFSTY_SERVER,
 } from "../types/DiscordContext";
 import { Plus, Compass,} from "lucide-react";
+import ServerExploreModal from "./ServerExploreModal";
 
 export default function ServerList() {
   const router = useRouter();
