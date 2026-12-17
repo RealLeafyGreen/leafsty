@@ -18,6 +18,7 @@ export default function CreateServerForm({
   const [discordStats, setDiscordStats] = useState<{ members: number; online: number } | null>(null);
   const [importChannels, setImportChannels] = useState<string[]>(["welcome", "general", "clips"]);
   const [newImportChannel, setNewImportChannel] = useState("");
+  const [visibility, setVisibility] = useState<"public" | "private">("private");
 
   const [mode, setMode] = useState<"create" | "discord">("create");
   const [serverName, setServerName] = useState("");
