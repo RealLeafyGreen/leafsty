@@ -149,7 +149,7 @@ export default function ServerExploreModal({
 
       if (srv.primaryChannelId && client) {
         const ch = client.channel("messaging", srv.primaryChannelId);
-        await ch.addMembers([currentUserId]).catch(() => {});
+        await (ch as any).addMembers({ members: [currentUserId] }).catch(() => {});
         await ch.watch({ state: true }).catch(() => {});
         discordCtx?.setActiveServer?.(srv);
         discordCtx?.setActiveChannel?.(ch);
