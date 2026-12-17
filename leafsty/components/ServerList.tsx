@@ -502,7 +502,20 @@ useEffect(() => {
         >
           <Plus className="w-5 h-5" />
         </button>
+        <button
+          type="button"
+          onClick={() => setShowExplore(true)}
+          title="Explore Public Servers"
+          className="mt-1 w-12 h-12 flex items-center justify-center rounded-2xl bg-[#142d24] border border-sky-500/40 text-sky-300 hover:bg-sky-600 hover:text-white transition-all cursor-pointer"
+        >
+          <Compass className="w-5 h-5" />
+        </button>
       </div>
+
+      <ServerExploreModal
+        isOpen={showExplore}
+        onClose={() => setShowExplore(false)}
+      />
     </aside>
   );
 }

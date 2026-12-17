@@ -46,6 +46,7 @@ import {
   Megaphone,
   ScrollText,
   MessageSquareText,
+  Compass,
 } from "lucide-react";
 
 export default function MyChat() {
