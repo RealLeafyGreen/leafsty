@@ -118,6 +118,27 @@ export default function ServerSettingsModal({
   const [members, setMembers] = useState<any[]>([]);
 
   const iconFileRef = useRef<HTMLInputElement | null>(null);
+  const [inviteCodes, setInviteCodes] = useState<any[]>([]);
+  const [inviteExpiresHours, setInviteExpiresHours] = useState<number>(0);
+  const [inviteMaxUses, setInviteMaxUses] = useState<number>(0);
+  const [customInviteSlug, setCustomInviteSlug] = useState<string>("");
+  const [creatingInvite, setCreatingInvite] = useState<boolean>(false);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const loadInviteCodes = async () => {
+    if (!serverKey) return;
+    const res = await fetch("/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "list-codes", serverKey }),
+    }).catch(() => null);
+    const data = await res?.json().catch(() => ({}));
+    if (Array.isArray(data?.invites)) setInviteCodes(data.invites);
+  };
+
+  useEffect(() => {
+    if (activeTab === "invites") loadInviteCodes();
+  }, [activeTab, serverKey]);
 
   const serverKey = `${server?.id || server?.name || ""}`.trim();
   const isDefaultServer =
@@ -630,6 +651,15 @@ export default function ServerSettingsModal({
                       <p className="text-[11px] text-emerald-300/65 mt-1">
                         Hidden from Explore. Joinable only via invite link.
                       </p>
+                      <button
+              type="button"
+              onClick={() => { setMode("join"); setError(""); }}
+              className={`py-2 rounded-xl transition cursor-pointer ${
+                mode === "join" ? "bg-emerald-600 text-white" : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              Join Invite
+            </button>
                     </button>
 
                     <button
@@ -938,48 +968,161 @@ export default function ServerSettingsModal({
                 </div>
               </div>
             )}
-            {activeTab === "invites" && (
-              <div className="space-y-3">
-                <div className="p-4 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2.5">
+                        {activeTab === "invites" && (
+              <div className="space-y-4">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (creatingInvite || !serverKey) return;
+                    setCreatingInvite(true);
+                    try {
+                      const client =
+                        typeof window !== "undefined" && apiKey
+                          ? (StreamChat.getInstance(apiKey) as any)
+                          : null;
+                      const res = await fetch("/api/invite", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "create",
+                          serverKey,
+                          userId: client?.userID || "owner",
+                          expiresHours: inviteExpiresHours,
+                          maxUses: inviteMaxUses,
+                          customCode: customInviteSlug.trim(),
+                        }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (Array.isArray(data?.invites)) {
+                        setInviteCodes(data.invites);
+                        setCustomInviteSlug("");
+                      }
+                    } finally {
+                      setCreatingInvite(false);
+                    }
+                  }}
+                  className="p-4 rounded-2xl bg-[#061410] border border-emerald-500/20 space-y-3"
+                >
                   <div className="text-xs font-extrabold text-white">
-                    Share Server Invite Link
+                    Generate Custom Invite Link
                   </div>
-                  <p className="text-xs text-emerald-300/70">
-                    Send this link to friends so they can join{" "}
-                    <span className="font-bold text-emerald-200">
-                      {server.name}
-                    </span>
-                    .
-                  </p>
-                  <div className="flex items-center gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={inviteExpiresHours}
+                      onChange={(e) => setInviteExpiresHours(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white"
+                    >
+                      <option value={0}>Never Expires</option>
+                      <option value={24}>24 Hours</option>
+                      <option value={168}>7 Days</option>
+                      <option value={720}>30 Days</option>
+                    </select>
+                    <select
+                      value={inviteMaxUses}
+                      onChange={(e) => setInviteMaxUses(Number(e.target.value))}
+                      className="px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white"
+                    >
+                      <option value={0}>Unlimited Uses</option>
+                      <option value={1}>1 Use</option>
+                      <option value={10}>10 Uses</option>
+                      <option value={50}>50 Uses</option>
+                    </select>
                     <input
                       type="text"
-                      readOnly
-                      value={inviteUrl}
-                      className="flex-1 px-3 py-2 rounded-xl bg-[#061410] border border-emerald-500/25 text-xs font-mono text-emerald-200 select-all focus:outline-none"
+                      value={customInviteSlug}
+                      onChange={(e) => setCustomInviteSlug(e.target.value)}
+                      placeholder="Custom code (optional)"
+                      className="px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white placeholder:text-emerald-300/40"
                     />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(inviteUrl).catch(() => {});
-                        setCopiedInvite(true);
-                        setTimeout(() => setCopiedInvite(false), 2000);
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                    >
-                      {copiedInvite ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
                   </div>
+                  <button
+                    type="submit"
+                    disabled={creatingInvite}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    {creatingInvite ? "Generating..." : "+ Create Invite Link"}
+                  </button>
+                </form>
+
+                <div className="space-y-2">
+                  {inviteCodes.length === 0 ? (
+                    <div className="p-3 rounded-xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono text-emerald-200 truncate">
+                        {inviteUrl}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(inviteUrl).catch(() => {});
+                          setCopiedInvite(true);
+                          setTimeout(() => setCopiedInvite(false), 2000);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold cursor-pointer shrink-0"
+                      >
+                        {copiedInvite ? "Copied" : "Copy Default"}
+                      </button>
+                    </div>
+                  ) : (
+                    inviteCodes.map((inv) => {
+                      const fullLink =
+                        typeof window !== "undefined"
+                          ? `${window.location.origin}/invite/${inv.code}`
+                          : `/invite/${inv.code}`;
+                      return (
+                        <div
+                          key={inv.code}
+                          className="p-3 rounded-xl bg-[#0d261e] border border-emerald-500/20 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-mono font-extrabold text-emerald-200 truncate">
+                              /invite/{inv.code}
+                            </div>
+                            <div className="text-[10px] text-emerald-300/65">
+                              Uses: {inv.uses}
+                              {inv.maxUses ? ` / ${inv.maxUses}` : " (Unlimited)"} ·{" "}
+                              {inv.expiresAt
+                                ? `Expires ${new Date(inv.expiresAt).toLocaleDateString()}`
+                                : "Never expires"}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(fullLink).catch(() => {});
+                                setCopiedCode(inv.code);
+                                setTimeout(() => setCopiedCode(null), 2000);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                            >
+                              {copiedCode === inv.code ? "Copied" : "Copy"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await fetch("/api/invite", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "revoke",
+                                    serverKey,
+                                    code: inv.code,
+                                  }),
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (Array.isArray(data?.invites)) {
+                                  setInviteCodes(data.invites);
+                                }
+                              }}
+                              className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             )}
