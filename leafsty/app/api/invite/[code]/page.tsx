@@ -123,6 +123,7 @@ export default function InvitePage() {
       setJoining(false);
     }
   };
+  
   return (
     <div className="min-h-dvh w-screen bg-[#071410] text-emerald-50 flex items-center justify-center p-4 select-none">
       <div className="w-full max-w-md rounded-3xl bg-[#081914] border border-emerald-500/30 shadow-2xl p-6 text-center space-y-5">
