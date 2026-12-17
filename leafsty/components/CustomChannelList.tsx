@@ -1561,10 +1561,10 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
          <div className="grid grid-cols-2 gap-1.5">
            {(
              [
-               { id: "text", label: "# Text Chat" },
-               { id: "announcement", label: "📢 Announcements" },
-               { id: "rules", label: "📜 Rules" },
-               { id: "forum", label: "💬 Forum Board" },
+              { id: "text", label: "Text Channel" },
+              { id: "announcement", label: "Announcements (Read-Only)" },
+              { id: "rules", label: "Rules (Read-Only)" },
+              { id: "forum", label: "Forums" },
              ] as const
            ).map((opt) => (
              <button

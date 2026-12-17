@@ -29,8 +29,9 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      const ch = (serverClient as any).chat.channel(cType, cId);
-      await ch.updatePartial({
+      await (serverClient as any).chat.updateChannelPartial({
+        type: cType,
+        id: cId,
         set: {
           invite_status: "accepted",
           accepted_by: String(body?.userId || ""),
@@ -178,6 +179,7 @@ export async function POST(req: NextRequest) {
         ...(cType === "messaging" && !srvId
           ? { invite_status: "pending", invited_by: creatorId }
           : {}),
+        ...(body?.visibility ? { visibility: String(body.visibility) } : {})
       };
 
       const ch = (serverClient as any).chat.channel(cType, cId);
@@ -189,14 +191,16 @@ export async function POST(req: NextRequest) {
           custom: customData,
         },
       });
-      await ch
-        .updatePartial({
-          set: {
-            ...customData,
-            custom: customData,
-          },
-        })
-        .catch(() => {});
+      await (serverClient as any).chat
+      .updateChannelPartial({
+        type: cType,
+        id: cId,
+        set: {
+          ...customData,
+          custom: customData,
+        },
+      })
+      .catch(() => {});
 
       return NextResponse.json({ ok: true, id: cId });
     }

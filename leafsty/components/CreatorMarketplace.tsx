@@ -63,6 +63,7 @@ export default function CreatorMarketplace({
   const [myLeafs, setMyLeafs] = useState<number>(() =>
     getInitialLeafs(client?.user)
   );
+  const [visibility, setVisibility] = useState<"public" | "private">("private");
   const [ownedIds, setOwnedIds] = useState<string[]>([]);
   const [equippedDeco, setEquippedDeco] = useState<string>("");
   const [equippedBanner, setEquippedBanner] = useState<string>("");

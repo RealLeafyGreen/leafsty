@@ -162,6 +162,7 @@ export default function CreateServerForm({
             name: chName,
             serverId: cleanName,
             server: cleanName,
+            visibility,
             image: serverIcon.trim() || undefined,
           }),
         });
@@ -193,6 +194,7 @@ export default function CreateServerForm({
         id: cleanName,
         name: cleanName,
         image: serverIcon.trim() || undefined,
+        visibility,
       });
       if (firstCh) setActiveChannel?.(firstCh);
 
@@ -330,6 +332,37 @@ export default function CreateServerForm({
                 placeholder="e.g. Leafsty Grove"
                 className="w-full rounded-xl bg-black/35 border border-emerald-500/25 px-3.5 py-2 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-emerald-400"
               />
+            </div>
+            <div>
+              <label className="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 mb-1.5">
+                Server Visibility
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVisibility("private")}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                    visibility === "private"
+                      ? "bg-emerald-500/20 border-emerald-400 text-white"
+                      : "bg-black/35 border-emerald-500/20 text-zinc-400"
+                  }`}
+                >
+                  <div className="text-xs font-extrabold">Private</div>
+                  <div className="text-[10px] opacity-75">Invite-only</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibility("public")}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                    visibility === "public"
+                      ? "bg-sky-500/20 border-sky-400 text-white"
+                      : "bg-black/35 border-emerald-500/20 text-zinc-400"
+                  }`}
+                >
+                  <div className="text-xs font-extrabold">Public</div>
+                  <div className="text-[10px] opacity-75">Listed in Explore</div>
+                </button>
+              </div>
             </div>
 
             {mode === "discord" && (

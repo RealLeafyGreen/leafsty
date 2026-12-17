@@ -688,9 +688,32 @@ export default function MyChat() {
         });
       }, [activeCall]);
 
-      const activeChannelKind = String(
-        activeChannel?.data?.channelKind || "text"
-      );
+      const activeChannelKind = useMemo(() => {
+        if (!activeChannel) return "text";
+        const d: any = activeChannel.data || {};
+        const raw = String(
+          d.channelKind || d.custom?.channelKind || ""
+        ).toLowerCase();
+        if (raw === "forum" || raw === "announcement" || raw === "rules") {
+          return raw;
+        }
+        if (typeof window !== "undefined" && activeChannel.id) {
+          try {
+            const map = JSON.parse(
+              localStorage.getItem("leafsty_channel_kinds") || "{}"
+            );
+            const saved = String(map[String(activeChannel.id)] || "").toLowerCase();
+            if (saved === "forum" || saved === "announcement" || saved === "rules") {
+              return saved;
+            }
+          } catch {}
+        }
+        const label = String(d.name || activeChannel.id || "").toLowerCase();
+        if (label.includes("forum")) return "forum";
+        if (label.includes("announce")) return "announcement";
+        if (label === "rules" || label.includes("rule")) return "rules";
+        return "text";
+      }, [activeChannel]);    
     
       const canPostInReadOnlyChannel = useMemo(() => {
         if (isDm) return true;
