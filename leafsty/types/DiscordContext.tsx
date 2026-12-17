@@ -25,6 +25,10 @@ export interface ServerObject {
   memberRoles?: Record<string, string[]>;
   rulesText?: string;
   agreedUserIds?: string[];
+  visibility?: "public" | "private";
+  description?: string;
+  category?: "Community" | "Gaming" | "Tech" | "Art & Music" | "Study";
+  banner?: string;
 }
 
 export interface ServerContextMenuState {

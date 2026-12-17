@@ -32,10 +32,20 @@ import {
   MessageSquareText,
 } from "lucide-react";
 
+export function rememberLeafstyChannelKind(channelId: string, kind: ServerChannelKind) {
+  if (!channelId || typeof window === "undefined") return;
+  try {
+    const map = JSON.parse(localStorage.getItem("leafsty_channel_kinds") || "{}");
+    map[channelId] = kind;
+    localStorage.setItem("leafsty_channel_kinds", JSON.stringify(map));
+  } catch {}
+}
+
 export function getLeafstyChannelKind(ch: any): ServerChannelKind {
   const raw =
     ch?.data?.channelKind ||
     ch?.data?.custom?.channelKind ||
+    ch?.custom?.channelKind ||
     ch?.channelKind ||
     "";
   if (raw === "announcement" || raw === "rules" || raw === "forum") {
@@ -57,15 +67,9 @@ export function getLeafstyChannelKind(ch: any): ServerChannelKind {
     } catch {}
   }
   const cname = String(ch?.data?.name || cid).toLowerCase();
-  if (cname === "announcements" || cname.includes("announce")) {
-    return "announcement";
-  }
-  if (cname === "rules" || cname.includes("rule")) {
-    return "rules";
-  }
-  if (cname === "forum" || cname.includes("forum")) {
-    return "forum";
-  }
+  if (cname.includes("announce")) return "announcement";
+  if (cname === "rules" || cname.includes("rule")) return "rules";
+  if (cname.includes("forum")) return "forum";
   return "text";
 }
 
@@ -460,41 +464,56 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
     setNewServerChKind("text");
     setShowNewServerCh(true);
   };
-  
+
   const handleCreateServerChannel = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    const srvName = String(activeServer?.name || activeServer?.id || "").trim();
+    const srvId = String(activeServer?.id || activeServer?.name || "").trim();
+    const srvName = String(activeServer?.name || srvId).trim();
     const cleanName = newServerChName
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9_-]/g, "-");
-    if (!srvName || !client || !cleanName || creatingServerCh) return;
-  
+    if (!srvId || !client || !cleanName || creatingServerCh) return;
+
     setCreatingServerCh(true);
     try {
-      const slugSrv = srvName.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      const slugSrv = srvId.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
       const channelId = `${slugSrv}-${cleanName}-${Date.now().toString(36).slice(-4)}`;
       const isReadOnly =
         newServerChKind === "announcement" || newServerChKind === "rules";
-  
+
+      rememberLeafstyChannelKind(channelId, newServerChKind);
+
       const newCh = client.channel("messaging", channelId, {
         name: cleanName,
         server: srvName,
-        serverId: srvName,
+        serverId: srvId,
         channelKind: newServerChKind,
         readOnly: isReadOnly,
+        custom: {
+          server: srvName,
+          serverId: srvId,
+          channelKind: newServerChKind,
+          readOnly: isReadOnly,
+        },
         members: [currentUserId],
       } as any);
       await newCh.watch({ state: true });
 
-      try {
-        const map = JSON.parse(
-          localStorage.getItem("leafsty_channel_kinds") || "{}"
-        );
-        map[channelId] = newServerChKind;
-        localStorage.setItem("leafsty_channel_kinds", JSON.stringify(map));
-      } catch {}      
-  
+      if (newCh.data) {
+        newCh.data.channelKind = newServerChKind;
+        newCh.data.readOnly = isReadOnly;
+        newCh.data.server = srvName;
+        newCh.data.serverId = srvId;
+        newCh.data.custom = {
+          ...(newCh.data.custom || {}),
+          server: srvName,
+          serverId: srvId,
+          channelKind: newServerChKind,
+          readOnly: isReadOnly,
+        };
+      }
+
       await fetch("/api/channel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -505,23 +524,27 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
           id: channelId,
           channelId,
           name: cleanName,
-          serverId: srvName,
+          server: srvName,
+          serverId: srvId,
           channelKind: newServerChKind,
           readOnly: isReadOnly,
           userId: currentUserId,
           members: [currentUserId],
         }),
       }).catch(() => {});
-  
+
       setShowNewServerCh(false);
       setNewServerChName("");
-      setChannels((prev) => [newCh, ...prev]);
+      setChannels((prev) =>
+        prev.some((c) => c.id === channelId) ? prev : [newCh, ...prev]
+      );
       setActiveChannel?.(newCh);
+      window.dispatchEvent(new Event("leafsty:channels-updated"));
       window.dispatchEvent(new Event("leafsty:server-updated"));
     } finally {
       setCreatingServerCh(false);
     }
-  };  
+  };
 
   const handleDeleteServerChannel = async (ch: any, e: React.MouseEvent) => {
     e.stopPropagation();

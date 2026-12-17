@@ -49,6 +49,11 @@ export default function ServerSettingsModal({
   const [inviteUrl, setInviteUrl] = useState<string>("");
   const [copiedInvite, setCopiedInvite] = useState<boolean>(false);
   const [members, setMembers] = useState<any[]>([]);
+  const [visibility, setVisibility] = useState<"public" | "private">("private");
+  const [description, setDescription] = useState<string>("");
+  const [category, setCategory] = useState<
+    "Community" | "Gaming" | "Tech" | "Art & Music" | "Study"
+  >("Community");
 
   const iconFileRef = useRef<HTMLInputElement | null>(null);
 
@@ -62,6 +67,11 @@ export default function ServerSettingsModal({
     if (!server) return;
     setName(server.name || "");
     setAvatarImage(server.image || "");
+    setVisibility(
+      server.visibility === "public" || isDefaultServer ? "public" : "private"
+    );
+    setDescription(server.description || "");
+    setCategory(server.category || "Community");
     setSavedNotice(false);
     setCopiedInvite(false);
 
@@ -226,17 +236,45 @@ export default function ServerSettingsModal({
     }
   };
 
-  const handleSaveOverview = (e: React.FormEvent) => {
+  const handleSaveOverview = async (e: React.FormEvent) => {
     e.preventDefault();
-    const updated: ServerObject = {
-      ...server,
-      name: isDefaultServer ? server.name : name.trim() || server.name,
-      image: avatarImage.trim(),
-    };
-    onUpdateServer?.(updated);
-    window.dispatchEvent(new Event("leafsty:server-updated"));
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2200);
+    const client =
+      typeof window !== "undefined" && apiKey
+        ? (StreamChat.getInstance(apiKey) as any)
+        : null;
+
+    const cleanName = isDefaultServer ? server.name : name.trim() || server.name;
+    const cleanImage = avatarImage.trim();
+    const cleanDesc = description.trim().slice(0, 220);
+
+    persistServerPatch({
+      name: cleanName,
+      image: cleanImage,
+      visibility: isDefaultServer ? "public" : visibility,
+      description: cleanDesc,
+      category,
+    });
+
+    if (client?.userID && !isDefaultServer) {
+      const slugSrv = serverKey.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      await fetch("/api/channel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update",
+          channelType: "messaging",
+          channelId: `${slugSrv}-general`,
+          name: "general",
+          image: cleanImage,
+          server: cleanName,
+          serverId: serverKey,
+          visibility,
+          description: cleanDesc,
+          category,
+          userId: client.userID,
+        }),
+      }).catch(() => {});
+    }
   };
 
   const handleCreateChannel = async (e: React.FormEvent) => {

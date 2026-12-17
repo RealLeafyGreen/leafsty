@@ -59,6 +59,12 @@ export async function POST(req: NextRequest) {
         }
         setFields.image = cleanImg;
       }
+      if (typeof body?.channelKind === "string" && body.channelKind.trim()) {
+        setFields.channelKind = body.channelKind.trim();
+      }
+      if (typeof body?.readOnly === "boolean") {
+        setFields.readOnly = body.readOnly;
+      }
       if (Object.keys(setFields).length === 0) {
         return NextResponse.json({ error: "Nothing to update" }, { status: 400 });
       }
@@ -132,28 +138,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === "remove-member") {
-      const channelType = String(body?.channelType || "messaging");
-      const channelId = String(body?.channelId || "").trim();
-      const targetUserId = String(body?.targetUserId || "").trim().toLowerCase();
-
-      if (!channelId || !targetUserId) {
-        return NextResponse.json(
-          { error: "Missing channelId or targetUserId" },
-          { status: 400 }
-        );
-      }
-
-      const ch = (serverClient as any).chat.channel(channelType, channelId);
-      await ch.removeMembers([targetUserId]);
-      const q = await ch.queryMembers({});
-      return NextResponse.json({
-        ok: true,
-        members: Array.isArray(q?.members) ? q.members : [],
-      });
-    }
-
-       if (action === "create") {
+    if (action === "create") {
       const cType = String(body?.channelType || body?.type || "messaging");
       const cId = String(body?.channelId || body?.id || "");
       const creatorId = String(body?.userId || "").trim().toLowerCase();
@@ -163,8 +148,15 @@ export async function POST(req: NextRequest) {
       if (creatorId && !rawMembers.includes(creatorId)) {
         rawMembers.push(creatorId);
       }
-      const srv = String(body?.serverId || body?.server || "").trim();
+      const srvId = String(body?.serverId || body?.server || "").trim();
+      const srvName = String(body?.server || body?.serverId || "").trim();
       const srvImage = String(body?.image || body?.serverImage || "").trim();
+      const channelKind = String(body?.channelKind || "text").trim();
+      const readOnly = Boolean(
+        body?.readOnly ||
+          channelKind === "announcement" ||
+          channelKind === "rules"
+      );
 
       if (!cId || !creatorId) {
         return NextResponse.json(
@@ -173,16 +165,17 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Ensure creator exists on Stream
       await serverClient.upsertUsers([
         { id: creatorId, name: creatorId, role: "user" },
       ]);
 
       const customData: Record<string, any> = {
         ...(body?.name ? { name: body.name } : {}),
-        ...(srv ? { serverId: srv, server: srv } : {}),
+        ...(srvId ? { serverId: srvId, server: srvName || srvId } : {}),
         ...(srvImage ? { image: srvImage } : {}),
-        ...(cType === "messaging" && !srv
+        channelKind,
+        readOnly,
+        ...(cType === "messaging" && !srvId
           ? { invite_status: "pending", invited_by: creatorId }
           : {}),
       };
@@ -196,10 +189,17 @@ export async function POST(req: NextRequest) {
           custom: customData,
         },
       });
+      await ch
+        .updatePartial({
+          set: {
+            ...customData,
+            custom: customData,
+          },
+        })
+        .catch(() => {});
 
       return NextResponse.json({ ok: true, id: cId });
     }
-
     if (action === "delete") {
       const cType = String(body?.channelType || body?.type || "messaging");
       const cId = String(body?.channelId || body?.id || "").trim();
@@ -221,7 +221,6 @@ export async function POST(req: NextRequest) {
           await chatApi.channel(cType, cId).delete({ hard_delete: true });
         }
       } catch {
-        // Fallback: try deleting across both messaging and team types
         for (const fallbackType of ["messaging", "team"]) {
           await chatApi
             .channel(fallbackType, cId)
@@ -311,24 +310,37 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = String(body?.userId || "");
+    const filterServerId = String(body?.serverId || "").trim();
     if (!userId) {
       return NextResponse.json({ error: "Missing userId" }, { status: 400 });
     }
 
+    const baseFilter: any = filterServerId
+      ? {
+          type: { $in: ["messaging", "team"] },
+          $or: [
+            { members: { $in: [userId] } },
+            { serverId: filterServerId },
+            { server: filterServerId },
+            { "custom.serverId": filterServerId },
+            { "custom.server": filterServerId },
+          ],
+        }
+      : {
+          type: { $in: ["messaging", "team"] },
+          members: { $in: [userId] },
+        };
+
     const response = await (serverClient as any).chat.queryChannels({
-      filter_conditions: {
-        type: "messaging",
-        members: { $in: [userId] },
-      },
+      filter_conditions: baseFilter,
       sort: [{ last_message_at: -1 }, { updated_at: -1 }],
-      limit: 50,
+      limit: 100,
       state: true,
     });
     const list = Array.isArray(response)
       ? response
       : response?.channels || [];
 
-    // Collect every unique member ID across all channels so we can hydrate full names & avatars immediately
     const allMemberIds = new Set<string>();
     for (const item of list) {
       const ch = item?.channel || item;
