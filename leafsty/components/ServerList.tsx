@@ -8,7 +8,7 @@ import {
   ServerObject,
   DEFAULT_LEAFSTY_SERVER,
 } from "../types/DiscordContext";
-import { Plus, } from "lucide-react";
+import { Plus, Compass,} from "lucide-react";
 
 export default function ServerList() {
   const router = useRouter();
@@ -28,6 +28,7 @@ export default function ServerList() {
     DEFAULT_LEAFSTY_SERVER,
   ]);
   const searchParams = useSearchParams();
+  const [showExplore, setShowExplore] = useState(false);
   const showCreateServer = searchParams.get("createServer") === "true";
 
   const loadServerList = useCallback(async (): Promise<void> => {
