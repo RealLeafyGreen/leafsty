@@ -501,12 +501,13 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
       await newCh.watch({ state: true });
 
       if (newCh.data) {
-        newCh.data.channelKind = newServerChKind;
-        newCh.data.readOnly = isReadOnly;
-        newCh.data.server = srvName;
-        newCh.data.serverId = srvId;
-        newCh.data.custom = {
-          ...(newCh.data.custom || {}),
+        const chData = newCh.data as any;
+        chData.channelKind = newServerChKind;
+        chData.readOnly = isReadOnly;
+        chData.server = srvName;
+        chData.serverId = srvId;
+        chData.custom = {
+          ...(chData.custom || {}),
           server: srvName,
           serverId: srvId,
           channelKind: newServerChKind,
@@ -799,7 +800,7 @@ const [creatingServerCh, setCreatingServerCh] = useState(false);
 
     try {
       const liveChannel = client.channel(ch.type || "messaging", ch.id);
-      await liveChannel.addMembers([currentUserId]).catch(() => {});
+      await (liveChannel as any).addMembers({ members: [currentUserId] }).catch(() => {});
       await liveChannel.watch({ state: true, presence: true });
       await liveChannel.markRead?.().catch(() => {});
       setActiveChannel?.(liveChannel);
