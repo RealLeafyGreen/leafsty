@@ -28,12 +28,20 @@ export async function POST(req: Request) {
     const chat = (serverClient as any).chat;
     const cleanSlug = rawCode.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
 
-    // Query all server channels (both "team" and "messaging", excluding DMs)
     const chRes = await chat
-      .queryChannels({}, { created_at: -1 }, { limit: 150, state: true })
+      .queryChannels({
+        filter_conditions: {
+          type: { $in: ["messaging", "team"] },
+        },
+        sort: [{ created_at: -1 }],
+        limit: 150,
+        state: true,
+      })
       .catch(() => ({ channels: [] }));
 
-    const allChannels: any[] = Array.isArray(chRes?.channels)
+    const allChannels: any[] = Array.isArray(chRes)
+      ? chRes
+      : Array.isArray(chRes?.channels)
       ? chRes.channels
       : [];
 
