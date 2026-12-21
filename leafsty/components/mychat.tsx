@@ -1367,17 +1367,27 @@ export default function MyChat() {
   onClose={() => setShowShop(false)}
 />
 
-          {showMarketModal && (
-            <LeafstyShopModal
-              onClose={() => setShowMarketModal(false)}
-              currentUserId={currentUserId}
-            />
-          )}
-       
+{showMarketModal && (
+        <LeafstyShopModal
+          isOpen={showMarketModal}
+          onClose={() => setShowMarketModal(false)}
+          currentUserId={currentUserId}
+        />
+      )}
 
       {showGamesModal && (
-        <LeafstyGamesModal onClose={() => setShowGamesModal(false)} />
+        <LeafstyGamesModal
+          onClose={() => setShowGamesModal(false)}
+          onShareResult={async (summaryText: string) => {
+            if (activeChannel) {
+              await activeChannel
+                .sendMessage({ text: summaryText })
+                .catch(() => {});
+            }
+          }}
+        />
       )}
+
 
             {msgMenu && (
               <div
