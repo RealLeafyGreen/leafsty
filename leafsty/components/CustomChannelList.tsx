@@ -353,7 +353,8 @@ export default function CustomChannelList() {
         const ctype = String(chMeta?.type || item?.type || "messaging");
         if (!cid) continue;
 
-        if (!mergedMap.has(cid)) {
+        let targetCh: any = mergedMap.get(cid);
+        if (!targetCh) {
           const hydrated = client.channel(ctype, cid, chMeta);
           const rawMembers = Array.isArray(item?.members)
             ? item.members
@@ -396,10 +397,12 @@ export default function CustomChannelList() {
           }
 
           mergedMap.set(cid, hydrated);
+          targetCh = hydrated;
         }
-        if (item?.last_message && hydrated?.state && !hydrated.state.last_message) {
-          hydrated.state.last_message = item.last_message;
-        }        
+
+        if (item?.last_message && targetCh?.state && !targetCh.state.last_message) {
+          targetCh.state.last_message = item.last_message;
+        }
       }
 
       setChannels(Array.from(mergedMap.values()));

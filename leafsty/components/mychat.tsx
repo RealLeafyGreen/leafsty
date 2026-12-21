@@ -487,27 +487,50 @@ export default function MyChat() {
       const lastSwitchedChannelRef = useRef<string>("");
     
       useEffect(() => {
-        const cid = String(activeChannel?.cid || activeChannel?.id || "");
-        if (!cid || localMessages.length === 0) return;
-    
-        const isChannelSwitch = lastSwitchedChannelRef.current !== cid;
-        if (isChannelSwitch) {
-          lastSwitchedChannelRef.current = cid;
+        const cid = String(activeChannel?.id || "").toLowerCase();
+        if (cid.startsWith("leafsty-leafers-") && !activeServer) {
+          discordCtx?.setActiveServer?.({
+            id: "leafsty-leafers",
+            name: "Leafsty Leafers",
+            image: "/logoEyes.png",
+            isDefault: true,
+            visibility: "public",
+          });
         }
+      }, [activeChannel?.id, activeServer, discordCtx]);
     
-        const scrollToBottom = (behavior: ScrollBehavior) => {
-          bottomRef.current?.scrollIntoView({ behavior, block: "end" });
-        };
+      const isGroupDm = useMemo(() => {
+        if (!activeChannel) return false;
+        const chId = String(activeChannel.id || "");
+        if (chId.toLowerCase().startsWith("leafsty-leafers-")) return false;
+        return (
+          chId.startsWith("gdm-") ||
+          Boolean(activeChannel.data?.isGroupDm) ||
+          (chId.startsWith("dm-") &&
+            Object.keys(activeChannel.state?.members || {}).length > 2)
+        );
+      }, [activeChannel]);
     
-        requestAnimationFrame(() => {
-          scrollToBottom(isChannelSwitch ? "auto" : "smooth");
-        });
-    
-        if (isChannelSwitch) {
-          const t = setTimeout(() => scrollToBottom("auto"), 120);
-          return () => clearTimeout(t);
+      const isDm = useMemo(() => {
+        if (!activeChannel) return false;
+        const chId = String(activeChannel.id || "").toLowerCase();
+        if (
+          chId.startsWith("leafsty-leafers-") ||
+          chId.startsWith("srv-") ||
+          chId.startsWith("server-") ||
+          chId.startsWith("channel-") ||
+          activeServer?.id ||
+          activeChannel.data?.serverId ||
+          activeChannel.data?.server ||
+          activeChannel.data?.guildId
+        ) {
+          return false;
         }
-      }, [localMessages.length, activeChannel?.cid, activeChannel?.id]);
+        if (isGroupDm) return true;
+        if (chId.startsWith("dm-") || activeChannel.type === "dm") return true;
+        const membersCount = Object.keys(activeChannel.state?.members || {}).length;
+        return !activeChannel.data?.name && membersCount <= 2;
+      }, [activeChannel, activeServer, isGroupDm]);    
     
       const handleOpenDmWithUser = async (target: ContextTargetUser) => {
         if (!client || !target?.id || target.id === currentUserId) return;
@@ -542,38 +565,7 @@ export default function MyChat() {
         client?.disconnectUser?.().catch(() => {});
         window.location.reload();
       };
-    
-      const isGroupDm = useMemo(() => {
-        if (!activeChannel) return false;
-        const chId = String(activeChannel.id || "");
-        return (
-          chId.startsWith("gdm-") ||
-          Boolean(activeChannel.data?.isGroupDm) ||
-          (chId.startsWith("dm-") &&
-            Object.keys(activeChannel.state?.members || {}).length > 2)
-        );
-      }, [activeChannel]);
-    
-      const isDm = useMemo(() => {
-        if (!activeChannel) return false;
-        if (isGroupDm) return true;
-        const chId = String(activeChannel.id || "").toLowerCase();
-        if (chId.startsWith("dm-") || activeChannel.type === "dm") return true;
-        if (
-          activeServer?.id ||
-          activeChannel.data?.serverId ||
-          activeChannel.data?.server ||
-          activeChannel.data?.guildId ||
-          chId.startsWith("srv-") ||
-          chId.startsWith("leafsty-leafers-") ||
-          chId.startsWith("server-") ||
-          chId.startsWith("channel-")
-        ) {
-          return false;
-        }
-        const membersCount = Object.keys(activeChannel.state?.members || {}).length;
-        return !activeChannel.data?.name && membersCount <= 2;
-      }, [activeChannel, activeServer, isGroupDm]);
+
       const { channelTitle, peerImage } = useMemo(() => {
         if (!activeChannel) return { channelTitle: "", peerImage: undefined };
         const cid = String(activeChannel.id || "");
