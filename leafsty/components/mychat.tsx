@@ -29,6 +29,7 @@ import LeafstyTerminal from "./LeafstyTerminal";
 import IncomingCallBanner, { IncomingCallAlert } from "./IncomingCallBanner";
 import { useDiscordContext } from "../types/DiscordContext";
 import LeafstyShopModal from "./LeafstyShopModal";
+import LeafstyGamesModal from "./LeafstyGamesModal";
 import {
   AtSign,
   Hash,
@@ -752,7 +753,20 @@ export default function MyChat() {
           await dmChannel.watch({ state: true }).catch(() => {});
           discordCtx?.setActiveServer?.(null);
           discordCtx?.setActiveChannel?.(dmChannel);
-        };      
+        };  
+        const [showMarketModal, setShowMarketModal] = useState(false);
+        const [showGamesModal, setShowGamesModal] = useState(false);
+      
+        useEffect(() => {
+          const openMarket = () => setShowMarketModal(true);
+          const openGames = () => setShowGamesModal(true);
+          window.addEventListener("leafsty:open-market", openMarket);
+          window.addEventListener("leafsty:open-games", openGames);
+          return () => {
+            window.removeEventListener("leafsty:open-market", openMarket);
+            window.removeEventListener("leafsty:open-games", openGames);
+          };
+        }, []);          
     
       return (
         <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
@@ -1352,6 +1366,18 @@ export default function MyChat() {
   currentUserId={currentUserId}
   onClose={() => setShowShop(false)}
 />
+
+<LeafstyMarketModal
+        isOpen={showMarketModal}
+        onClose={() => setShowMarketModal(false)}
+        currentUserId={currentUserId}
+      />
+
+      <LeafstyGamesModal
+        isOpen={showGamesModal}
+        onClose={() => setShowGamesModal(false)}
+        currentUserId={currentUserId}
+      />
 
             {msgMenu && (
               <div
