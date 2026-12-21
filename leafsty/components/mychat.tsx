@@ -1375,17 +1375,24 @@ export default function MyChat() {
         />
       )}
 
-      {showGamesModal && (
-        <LeafstyGamesModal
-          onClose={() => setShowGamesModal(false)}
-          onShareResult={async (summaryText: string) => {
-            if (activeChannel) {
-              await activeChannel
-                .sendMessage({ text: summaryText })
-                .catch(() => {});
-            }
-          }}
-        />
+{showGamesModal && (
+        <div
+          onClick={() => setShowGamesModal(false)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div onClick={(e) => e.stopPropagation()}>
+            <LeafstyGamesModal
+              onClose={() => setShowGamesModal(false)}
+              onShareResult={async (summaryText: string) => {
+                if (activeChannel) {
+                  await activeChannel
+                    .sendMessage({ text: summaryText })
+                    .catch(() => {});
+                }
+              }}
+            />
+          </div>
+        </div>
       )}
 
 
