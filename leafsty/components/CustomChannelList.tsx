@@ -107,8 +107,16 @@ function getLastMessagePreview(
   const msgs: any[] = Array.isArray(ch?.state?.messages)
     ? ch.state.messages
     : [];
-  const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
-  if (!lastMsg) return null;
+  const d: any = ch?.data || {};
+  const lastMsg =
+    msgs.length > 0
+      ? msgs[msgs.length - 1]
+      : ch?.state?.last_message || d?.last_message || null;
+
+  if (!lastMsg) {
+    const fallbackTime = formatShortTime(d?.last_message_at || d?.updated_at);
+    return fallbackTime ? { snippet: "", timeLabel: fallbackTime } : null;
+  }
 
   const senderId = String(lastMsg?.user?.id || "").toLowerCase();
   const senderName =
@@ -134,9 +142,11 @@ function getLastMessagePreview(
     else body = `📎 ${first?.title || "Attachment"}`;
   }
 
-  if (!body) return null;
+  const timeLabel = formatShortTime(
+    lastMsg?.created_at || lastMsg?.createdAt || d?.last_message_at
+  );
+  if (!body) return timeLabel ? { snippet: "", timeLabel } : null;
   const snippet = senderName ? `${senderName}: ${body}` : body;
-  const timeLabel = formatShortTime(lastMsg?.created_at || lastMsg?.createdAt);
   return { snippet, timeLabel };
 }
 
@@ -276,6 +286,7 @@ export default function CustomChannelList() {
             state: true,
             presence: true,
             limit: 80,
+            message_limit: 5,
           })
           .catch(() => ({ channels: [] })),
         needUsersFetch
@@ -386,6 +397,9 @@ export default function CustomChannelList() {
 
           mergedMap.set(cid, hydrated);
         }
+        if (item?.last_message && hydrated?.state && !hydrated.state.last_message) {
+          hydrated.state.last_message = item.last_message;
+        }        
       }
 
       setChannels(Array.from(mergedMap.values()));
@@ -408,7 +422,25 @@ export default function CustomChannelList() {
     client.on?.("channel.deleted", onRefresh);
     window.addEventListener("leafsty:channels-updated", onRefresh);
     window.addEventListener("leafsty:server-updated", onRefresh);
-    window.addEventListener("leafsty:message-sent", onRefresh);
+    const onLocalMsgSent = (e: any) => {
+      const sent = e?.detail;
+      const targetCid = String(sent?.cid || "").split(":").pop() || "";
+      if (!sent || !targetCid) return;
+      setChannels((prev) =>
+        prev.map((c: any) => {
+          if (String(c?.id || "") !== targetCid) return c;
+          if (c?.state) {
+            c.state.last_message = sent;
+            const existing = Array.isArray(c.state.messages) ? c.state.messages : [];
+            if (!existing.some((m: any) => String(m?.id) === String(sent.id))) {
+              c.state.messages = [...existing, sent];
+            }
+          }
+          return c;
+        })
+      );
+    };
+    window.addEventListener("leafsty:message-sent", onLocalMsgSent);    
 
     return () => {
       client.off?.("message.new", onRefresh);
