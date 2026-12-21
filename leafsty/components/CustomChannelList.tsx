@@ -483,8 +483,8 @@ export default function CustomChannelList() {
 
   const getChannelDisplayName = useCallback(
     (ch: any, isSrv: boolean) => {
-      const d = ch?.data || {};
-      const c = d.custom || {};
+      const d: any = ch?.data || {};
+      const c: any = d.custom || {};
       if (isSrv) {
         return String(
           d.name ||
@@ -568,8 +568,8 @@ export default function CustomChannelList() {
     );
 
     for (const ch of channels) {
-      const d = ch?.data || {};
-      const c = d.custom || {};
+      const d: any = ch?.data || {};
+      const c: any = d.custom || {};
       const rawId = String(ch?.id || "");
       const rawIdLower = rawId.toLowerCase();
       const chServerKey = String(
@@ -1010,7 +1010,7 @@ export default function CustomChannelList() {
         </button>
 
         <div className="flex items-center gap-1 shrink-0">
-          <LeafsWalletButton userId={currentUserId} />
+        <LeafsWalletButton currentUserId={currentUserId} />
           <button
             type="button"
             onClick={() =>
@@ -1230,7 +1230,7 @@ export default function CustomChannelList() {
                 }
               }}
             />
-          </div>
+         </div>
         </div>
       )}
     </div>
