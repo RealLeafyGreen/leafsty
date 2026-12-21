@@ -20,6 +20,7 @@ export interface ProfilePopoverUser {
   image?: string;
   status?: string;
   statusText?: string;
+  presenceStatus?: string;
   pronouns?: string;
   bio?: string;
   aboutMe?: string;
@@ -133,6 +134,8 @@ export default function UserProfilePopover({
           cu.status ??
           prev?.statusText ??
           prev?.status,
+        presenceStatus:
+          cc.presenceStatus ?? cu.presenceStatus ?? prev?.presenceStatus,
         pronouns: cc.pronouns ?? cu.pronouns ?? prev?.pronouns,
         bio: cc.bio ?? cc.aboutMe ?? cu.bio ?? cu.aboutMe ?? prev?.bio ?? prev?.aboutMe,
         aboutMe: cc.aboutMe ?? cc.bio ?? cu.aboutMe ?? cu.bio ?? prev?.aboutMe ?? prev?.bio,
@@ -176,6 +179,8 @@ export default function UserProfilePopover({
               fresh.status ??
               prev?.statusText ??
               prev?.status,
+            presenceStatus:
+              c.presenceStatus ?? fresh.presenceStatus ?? prev?.presenceStatus,
             pronouns: c.pronouns ?? fresh.pronouns ?? prev?.pronouns,
             bio:
               c.bio ??
@@ -240,6 +245,17 @@ export default function UserProfilePopover({
     c.equippedAvatarDeco ||
     "";
 
+  const cardPresence = String(
+    c.presenceStatus ||
+      hydrated.presenceStatus ||
+      hydrated.presence_status ||
+      (isMe
+        ? (client?.user as any)?.custom?.presenceStatus || "online"
+        : hydrated.online
+        ? "online"
+        : "offline")
+  ).toLowerCase();
+
   const rawJoined = hydrated.createdAt || hydrated.created_at;
   const parsedJoined = rawJoined ? new Date(rawJoined) : null;
   const joinedLabel =
@@ -303,6 +319,8 @@ export default function UserProfilePopover({
               name={displayName}
               image={hydrated.image}
               frameUrl={frameUrl}
+              online={cardPresence !== "offline"}
+              presenceStatus={cardPresence}
               sizeClass="w-20 h-20"
               textClass="text-2xl"
               ringClass={

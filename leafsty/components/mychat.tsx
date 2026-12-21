@@ -1165,6 +1165,18 @@ export default function MyChat() {
                         mUser.equippedAvatarDeco ||
                         mUser.custom?.equippedAvatarDeco ||
                         "";
+                      const isSelf =
+                        mId.toLowerCase() === currentUserId.toLowerCase();
+                      const memberPresence = String(
+                        mUser.custom?.presenceStatus ||
+                          mUser.presenceStatus ||
+                          (isSelf
+                            ? (client?.user as any)?.custom?.presenceStatus ||
+                              "online"
+                            : mUser.online
+                            ? "online"
+                            : "offline")
+                      ).toLowerCase();
                       const assignedIds: string[] =
                         (!isDm && activeServer?.memberRoles?.[mId.toLowerCase()]) || [];
                       const topRole = (!isDm && Array.isArray(activeServer?.roles)
@@ -1181,7 +1193,8 @@ export default function MyChat() {
                               name: mName,
                               image: mImg,
                               frameUrl: mFrame,
-                              isCurrentUser: mId === currentUserId,
+                              presenceStatus: memberPresence,
+                              isCurrentUser: isSelf,
                             })
                           }
                           onContextMenuCapture={(e) => {
@@ -1206,6 +1219,8 @@ export default function MyChat() {
                             name={mName}
                             image={mImg}
                             frameUrl={mFrame}
+                            online={memberPresence !== "offline"}
+                            presenceStatus={memberPresence}
                             sizeClass="w-8 h-8"
                             textClass="text-xs"
                           />
