@@ -7,14 +7,21 @@ const apiSecret = process.env.STREAM_API_SECRET || "";
 
 const STARTING_LEAFS = 100;
 const DAILY_AMOUNT = 150;
-const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 function readLeafBalance(user: any): {
   leafs: number;
   initialized: boolean;
-  lastDailyAt: number;
+  lastDailyDate: string;
 } {
   const c = user?.custom || {};
+  const rawDate = String(c.lastDailyDate || user?.lastDailyDate || "");
+  const legacyTs = Number(c.lastDailyLeafsAt || user?.lastDailyLeafsAt || 0);
+  const lastDailyDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+    ? rawDate
+    : legacyTs > 0
+    ? new Date(legacyTs).toISOString().slice(0, 10)
+    : "";
+
   const candidates = [c.leafs, user?.leafs];
   for (const val of candidates) {
     if (val !== undefined && val !== null && val !== "") {
@@ -23,7 +30,7 @@ function readLeafBalance(user: any): {
         return {
           leafs: Math.floor(num),
           initialized: true,
-          lastDailyAt: Number(c.lastDailyLeafsAt || user?.lastDailyLeafsAt || 0),
+          lastDailyDate,
         };
       }
     }
@@ -31,7 +38,7 @@ function readLeafBalance(user: any): {
   return {
     leafs: STARTING_LEAFS,
     initialized: false,
-    lastDailyAt: Number(c.lastDailyLeafsAt || user?.lastDailyLeafsAt || 0),
+    lastDailyDate,
   };
 }
 
@@ -96,8 +103,14 @@ export async function POST(req: NextRequest) {
     const {
       leafs: currentLeafs,
       initialized: hasExistingLeafs,
-      lastDailyAt,
+      lastDailyDate,
     } = readLeafBalance(user);
+
+    const rawLocalDate = String(body?.localDate || "").trim();
+    const todayKey = /^\d{4}-\d{2}-\d{2}$/.test(rawLocalDate)
+      ? rawLocalDate
+      : new Date().toISOString().slice(0, 10);
+    const canClaimDaily = lastDailyDate !== todayKey;
 
     if (action === "balance") {
       if (!hasExistingLeafs) {
@@ -105,12 +118,10 @@ export async function POST(req: NextRequest) {
           leafs: STARTING_LEAFS,
         });
       }
-      const nextDailyAt = lastDailyAt ? lastDailyAt + DAILY_COOLDOWN_MS : 0;
       return NextResponse.json({
         ok: true,
         leafs: currentLeafs,
-        canClaimDaily: Date.now() >= nextDailyAt,
-        nextDailyAt,
+        canClaimDaily,
         ownedMarketIds: Array.isArray(custom.ownedMarketIds)
           ? custom.ownedMarketIds
           : Array.isArray(user.ownedMarketIds)
@@ -124,24 +135,22 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "daily") {
-      const nextDailyAt = lastDailyAt ? lastDailyAt + DAILY_COOLDOWN_MS : 0;
-      if (Date.now() < nextDailyAt) {
+      if (!canClaimDaily) {
         return NextResponse.json(
           {
-            error: "Daily Leafs already claimed! Come back later.",
+            error: "Already claimed today — resets at 12:00 AM!",
             leafs: currentLeafs,
             canClaimDaily: false,
-            nextDailyAt,
           },
           { status: 400 }
         );
       }
 
       const updatedLeafs = currentLeafs + DAILY_AMOUNT;
-      const now = Date.now();
       await saveUserLeafsFields(serverClient, user, {
         leafs: updatedLeafs,
-        lastDailyLeafsAt: now,
+        lastDailyDate: todayKey,
+        lastDailyLeafsAt: Date.now(),
       });
 
       return NextResponse.json({
@@ -149,10 +158,8 @@ export async function POST(req: NextRequest) {
         added: DAILY_AMOUNT,
         leafs: updatedLeafs,
         canClaimDaily: false,
-        nextDailyAt: now + DAILY_COOLDOWN_MS,
       });
     }
-
     if (action === "tip") {
       const targetUserId = String(body?.targetUserId || "")
         .replace(/^@+/, "")
@@ -347,7 +354,6 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({ ok: true, item: newItem, items: nextItems });
       }
-
       if (action === "approve-item" || action === "reject-item") {
         const { isLeafstyAdmin } = await import("@/lib/admins");
         const canReview =
@@ -446,6 +452,7 @@ export async function POST(req: NextRequest) {
         await saveMarketItems(items);
         return NextResponse.json({ ok: true, item: items[idx], items });
       }
+
       if (action === "delete-item") {
         const itemId = String(body?.itemId || "");
         const target = items.find((it: any) => it.id === itemId);

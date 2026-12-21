@@ -1,11 +1,19 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Leaf, Gift, Send, Trophy, X, Sparkles } from "lucide-react";
+import { Gift, Send, Trophy, X, Sparkles } from "lucide-react";
 import LeafTokenIcon from "./LeafTokenIcon";
 
 interface LeafsWalletButtonProps {
   currentUserId: string;
+}
+
+function getLocalDateKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 export default function LeafsWalletButton({
@@ -33,7 +41,11 @@ export default function LeafsWalletButton({
         fetch("/api/leafs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "balance", userId: currentUserId }),
+          body: JSON.stringify({
+            action: "balance",
+            userId: currentUserId,
+            localDate: getLocalDateKey(),
+          }),
         }),
         fetch("/api/leafs", {
           method: "POST",
@@ -72,6 +84,23 @@ export default function LeafsWalletButton({
     }
   }, [open]);
 
+  useEffect(() => {
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      1
+    );
+    const msUntilMidnight = nextMidnight.getTime() - now.getTime();
+    const timer = setTimeout(() => {
+      loadWallet();
+    }, msUntilMidnight);
+    return () => clearTimeout(timer);
+  }, [currentUserId, canClaimDaily]);
+
   const handleClaimDaily = async () => {
     if (!currentUserId || claiming || !canClaimDaily) return;
     setClaiming(true);
@@ -80,7 +109,11 @@ export default function LeafsWalletButton({
       const res = await fetch("/api/leafs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "daily", userId: currentUserId }),
+        body: JSON.stringify({
+          action: "daily",
+          userId: currentUserId,
+          localDate: getLocalDateKey(),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Already claimed today");
@@ -147,7 +180,7 @@ export default function LeafsWalletButton({
         title="Leafs Wallet, Daily Reward & Tipping"
         className="px-2.5 py-1.5 rounded-xl bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-200 hover:text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer"
       >
-                <LeafTokenIcon className="w-4 h-4" />
+        <LeafTokenIcon className="w-4 h-4" />
         <span>{leafs.toLocaleString()}</span>
       </button>
 
@@ -163,7 +196,7 @@ export default function LeafsWalletButton({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center">
-                <LeafTokenIcon className="w-5 h-5" />
+                  <LeafTokenIcon className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-white">
@@ -202,7 +235,7 @@ export default function LeafsWalletButton({
                   <span>Daily Leaf Harvest</span>
                 </div>
                 <div className="text-[11px] text-emerald-300/65 mt-0.5">
-                  Claim +150 free Leafs every 24h
+                  Claim +150 free Leafs · Resets at 12:00 AM
                 </div>
               </div>
               <button
