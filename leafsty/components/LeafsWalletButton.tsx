@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Leaf, Gift, Send, Trophy, X, Sparkles } from "lucide-react";
+import LeafTokenIcon from "./LeafTokenIcon";
 
 interface LeafsWalletButtonProps {
   currentUserId: string;
@@ -146,7 +147,7 @@ export default function LeafsWalletButton({
         title="Leafs Wallet, Daily Reward & Tipping"
         className="px-2.5 py-1.5 rounded-xl bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-200 hover:text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer"
       >
-        <Leaf className="w-3.5 h-3.5 text-emerald-400" />
+                <LeafTokenIcon className="w-4 h-4" />
         <span>{leafs.toLocaleString()}</span>
       </button>
 
@@ -162,7 +163,7 @@ export default function LeafsWalletButton({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 flex items-center justify-center">
-                  <Leaf className="w-4 h-4" />
+                <LeafTokenIcon className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-sm font-extrabold text-white">
@@ -268,8 +269,9 @@ export default function LeafsWalletButton({
                       <span className="font-bold text-emerald-100 truncate">
                         #{idx + 1} {entry.displayName || entry.name || entry.id}
                       </span>
-                      <span className="font-extrabold text-emerald-300 shrink-0">
-                        {Number(entry.leafs || 0).toLocaleString()} 🍃
+                      <span className="font-extrabold text-emerald-300 inline-flex items-center gap-1 shrink-0">
+                        <span>{Number(entry.leafs || 0).toLocaleString()}</span>
+                        <LeafTokenIcon className="w-3.5 h-3.5" />
                       </span>
                     </div>
                   ))}
