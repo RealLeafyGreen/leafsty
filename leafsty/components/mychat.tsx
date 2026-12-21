@@ -7,6 +7,7 @@ import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import { registerRuntimeMods, isLeafstyAdmin } from "../lib/admins";
 import ServerForumView from "./ServerForumView";
+import FriendsHomeView from "./FriendsHomeView";
 import AvatarWithFrame from "./AvatarWithFrame";
 import DmSettingsModal from "./DmSettingsModal";
 import LeafsWalletButton from "./LeafsWalletButton";
@@ -738,7 +739,20 @@ export default function MyChat() {
       const isComposerLocked =
         !isDm &&
         (activeChannelKind === "announcement" || activeChannelKind === "rules") &&
-        !canPostInReadOnlyChannel;    
+        !canPostInReadOnlyChannel;   
+        
+        const handleOpenDirectMessage = async (targetUserId: string) => {
+          const cleanTarget = String(targetUserId || "").trim().toLowerCase();
+          if (!cleanTarget || !client || !currentUserId) return;
+          const sorted = [currentUserId.toLowerCase(), cleanTarget].sort();
+          const dmId = `dm-${sorted.join("-")}`.slice(0, 60);
+          const dmChannel = client.channel("messaging", dmId, {
+            members: sorted,
+          });
+          await dmChannel.watch({ state: true }).catch(() => {});
+          discordCtx?.setActiveServer?.(null);
+          discordCtx?.setActiveChannel?.(dmChannel);
+        };      
     
       return (
         <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
@@ -761,41 +775,31 @@ export default function MyChat() {
           </div>
     
           <main className="relative flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
-            {!activeChannel ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0a1d17]">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shadow-emerald-950/60 mb-4">
-                  L
-                </div>
-                <h1 className="text-xl font-extrabold text-emerald-50">
-                  Your Leafsty Space
-                </h1>
-                <p className="text-sm text-emerald-300/70 mt-1 max-w-sm">
-                  Pick a channel or DM from the sidebar to start chatting, or press{" "}
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#0d261e] border border-emerald-500/25 text-emerald-200 text-xs">
-                    Ctrl + `
-                  </kbd>{" "}
-                  to open the Leafsty Terminal.
-                </p>
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowNews(true)}
-                    className="px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-400/35 text-emerald-100 text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
-                  >
-                    <Newspaper className="w-4 h-4 text-emerald-300" />
-                    <span>Leafsty Global News</span>
-                  </button>
-                  <button
-  type="button"
-  onClick={() => setShowShop(true)}
-  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-2 transition cursor-pointer shadow-md"
->
-  <Store className="w-4 h-4" />
-  <span>Creator Shop</span>
-</button>
-                </div>
-              </div>
-            ) : (
+          {!activeChannel ? (
+        !activeServer ? (
+          <FriendsHomeView
+            onOpenDm={handleOpenDirectMessage}
+            onSelectUser={(u) =>
+              setProfileUser({
+                id: String(u?.id || ""),
+                name: u?.displayName || u?.name || String(u?.id || "User"),
+                image: u?.image,
+                frameUrl: u?.equippedAvatarDeco || u?.custom?.equippedAvatarDeco,
+                isCurrentUser: String(u?.id || "").toLowerCase() === currentUserId,
+              })
+            }
+          />
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-[#071410]">
+            <h2 className="text-lg font-extrabold text-white">
+              Welcome to {activeServer.name}
+            </h2>
+            <p className="text-xs text-emerald-300/70 mt-1">
+              Select a channel on the left to start chatting!
+            </p>
+          </div>
+        )
+      ) : (
               <>
                             <header className="leafsty-safe-top min-h-14 px-2.5 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 overflow-visible">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
