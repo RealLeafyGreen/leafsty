@@ -12,8 +12,12 @@ export interface ServerRole {
   canManageChannels?: boolean;
   canModerate?: boolean;
 }
-
-export type ServerChannelKind = "text" | "announcement" | "rules" | "forum";
+export type ServerChannelKind =
+  | "text"
+  | "announcement"
+  | "rules"
+  | "forum"
+  | "voice";
 
 export interface ServerObject {
   id?: string;

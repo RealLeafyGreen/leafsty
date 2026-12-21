@@ -25,6 +25,7 @@ import {
   Megaphone,
   ScrollText,
   MessageSquareText,
+  Volume2,
   Crown,
   Globe,
   Lock,
@@ -448,8 +449,14 @@ export default function ServerSettingsModal({
         setCreatingCh(false);
       }
     };
-  
     const renderKindBadge = (kind?: string) => {
+      if (kind === "voice") {
+        return (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 text-[10px] font-bold">
+            <Volume2 className="w-3 h-3" /> Voice Room
+          </span>
+        );
+      }
       if (kind === "announcement") {
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[10px] font-bold">
@@ -816,6 +823,7 @@ export default function ServerSettingsModal({
                     {(
                       [
                         { id: "text", label: "Text Channel" },
+                        { id: "voice", label: "Voice Room" },
                         { id: "announcement", label: "Announcements (Read-Only)" },
                         { id: "rules", label: "Rules (Read-Only)" },
                         { id: "forum", label: "Forums" },
