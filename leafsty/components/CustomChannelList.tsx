@@ -485,74 +485,93 @@ export default function CustomChannelList() {
     (ch: any, isSrv: boolean) => {
       const d: any = ch?.data || {};
       const c: any = d.custom || {};
+      const cid = String(ch?.id || "");
+
       if (isSrv) {
-        return String(
-          d.name ||
-            c.name ||
-            String(ch?.id || "")
-              .replace(/^srv-[^-]+-/, "")
-              .replace(/-[a-z0-9]{4}$/, "") ||
-            "general"
-        );
+        const explicit = String(d.name || c.name || "").trim();
+        if (explicit && !explicit.startsWith("srv-")) return explicit;
+
+        const srvSlug = String(
+          activeServer?.id || activeServer?.name || d.serverId || d.server || ""
+        )
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, "-");
+
+        let cleaned = cid;
+        if (srvSlug && cleaned.toLowerCase().startsWith(`srv-${srvSlug}-`)) {
+          cleaned = cleaned.slice(`srv-${srvSlug}-`.length);
+        } else if (srvSlug && cleaned.toLowerCase().startsWith(`${srvSlug}-`)) {
+          cleaned = cleaned.slice(`${srvSlug}-`.length);
+        } else if (cleaned.toLowerCase().startsWith("srv-")) {
+          cleaned = cleaned.replace(/^srv-[a-z0-9_-]+?-/, "");
+        }
+        cleaned = cleaned.replace(/-[a-z0-9]{3,5}$/i, "");
+        return cleaned || "general";
       }
 
-      const cid = String(ch?.id || "");
+      const membersList = Object.values(ch?.state?.members || {});
       const isGroup =
         cid.startsWith("gdm-") ||
-        Boolean(d.isGroupDm) ||
-        Object.keys(ch?.state?.members || {}).length > 2;
+        Boolean(d.isGroupDm || c.isGroupDm) ||
+        membersList.length > 2;
 
       if (isGroup && (d.name || c.name)) {
         return String(d.name || c.name);
       }
 
-      const membersList = Object.values(ch?.state?.members || {});
       const others = membersList.filter(
         (m: any) =>
           String(m?.user?.id || m?.user_id || "").toLowerCase() !== currentUserId
       );
 
       if (isGroup) {
-        return (
-          others
-            .map((m: any) => {
-              const uid = String(m?.user?.id || m?.user_id || "").toLowerCase();
-              const dir = userDir[uid] || {};
-              return (
-                m?.user?.displayName ||
-                m?.user?.name ||
-                dir.displayName ||
-                dir.name ||
-                uid
-              );
-            })
-            .filter(Boolean)
-            .join(", ") || "Group DM"
-        );
+        const names = others
+          .map((m: any) => {
+            const uid = String(m?.user?.id || m?.user_id || "").toLowerCase();
+            const dir = userDir[uid] || {};
+            return (
+              m?.user?.displayName ||
+              m?.user?.name ||
+              dir.displayName ||
+              dir.name ||
+              uid
+            );
+          })
+          .filter(Boolean);
+        return names.length > 0 ? names.join(", ") : "Group Chat";
       }
 
       const peer: any = others[0];
-      const peerId = String(
-        peer?.user?.id ||
-          peer?.user_id ||
-          cid
-            .replace(/^dm-/, "")
-            .split("-")
-            .find((part) => part && part.toLowerCase() !== currentUserId) ||
-          ""
-      ).toLowerCase();
-      const dir = userDir[peerId] || {};
+      let peerId = String(peer?.user?.id || peer?.user_id || "").toLowerCase();
 
+      if (!peerId && cid.toLowerCase().startsWith("dm-")) {
+        const rest = cid.slice(3);
+        const meLower = currentUserId.toLowerCase();
+        if (rest.toLowerCase().startsWith(`${meLower}-`)) {
+          peerId = rest.slice(meLower.length + 1).toLowerCase();
+        } else if (rest.toLowerCase().endsWith(`-${meLower}`)) {
+          peerId = rest.slice(0, -(meLower.length + 1)).toLowerCase();
+        } else {
+          peerId =
+            rest
+              .split("-")
+              .find((part) => part && part.toLowerCase() !== meLower) || "";
+        }
+      }
+
+      const dir = userDir[peerId] || {};
       return String(
         peer?.user?.displayName ||
           peer?.user?.name ||
           dir.displayName ||
           dir.name ||
           peerId ||
+          (d.name && !String(d.name).startsWith("dm-") ? d.name : "") ||
           "Direct Message"
       );
     },
-    [currentUserId, userDir]
+    [currentUserId, userDir, activeServer]
   );
 
   const { activeList, pendingRequests } = useMemo(() => {

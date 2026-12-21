@@ -576,48 +576,68 @@ export default function MyChat() {
       }, [activeChannel, activeServer, isGroupDm]);
       const { channelTitle, peerImage } = useMemo(() => {
         if (!activeChannel) return { channelTitle: "", peerImage: undefined };
+        const cid = String(activeChannel.id || "");
+        const d: any = activeChannel.data || {};
+        const c: any = d.custom || {};
         const membersObj = activeChannel.state?.members || {};
+        const meLower = currentUserId.toLowerCase();
+
         const other: any = Object.values(membersObj).find(
-          (m: any) => String(m?.user?.id || m?.user_id) !== currentUserId
+          (m: any) => String(m?.user?.id || m?.user_id || "").toLowerCase() !== meLower
         );
+
+        let peerId = String(other?.user?.id || other?.user_id || "").toLowerCase();
+        if (!peerId && cid.toLowerCase().startsWith("dm-")) {
+          const rest = cid.slice(3);
+          if (rest.toLowerCase().startsWith(`${meLower}-`)) {
+            peerId = rest.slice(meLower.length + 1).toLowerCase();
+          } else if (rest.toLowerCase().endsWith(`-${meLower}`)) {
+            peerId = rest.slice(0, -(meLower.length + 1)).toLowerCase();
+          } else {
+            peerId =
+              rest
+                .split("-")
+                .find((part) => part && part.toLowerCase() !== meLower) || "";
+          }
+        }
+
         const otherName =
           other?.user?.displayName ||
           other?.user?.name ||
-          other?.user_id ||
+          peerId ||
           "";
-    
-        let serverChannelLabel =
-          activeChannel.data?.name ||
-          activeChannel.data?.custom?.name ||
-          "";
-        if (!serverChannelLabel) {
-          let cleaned = String(activeChannel.id || "");
+
+        let serverChannelLabel = String(d.name || c.name || "").trim();
+        if (!serverChannelLabel || serverChannelLabel.startsWith("srv-")) {
+          let cleaned = cid;
           const srvSlug = String(activeServer?.id || activeServer?.name || "")
             .trim()
             .toLowerCase()
-            .replace(/[^a-z0-9_-]/g, "-");
-          if (srvSlug && cleaned.toLowerCase().startsWith(`${srvSlug}-`)) {
-            cleaned = cleaned.slice(srvSlug.length + 1);
+            .replace(/[^a-z0-9_-]+/g, "-");
+          if (srvSlug && cleaned.toLowerCase().startsWith(`srv-${srvSlug}-`)) {
+            cleaned = cleaned.slice(`srv-${srvSlug}-`.length);
+          } else if (srvSlug && cleaned.toLowerCase().startsWith(`${srvSlug}-`)) {
+            cleaned = cleaned.slice(`${srvSlug}-`.length);
+          } else if (cleaned.toLowerCase().startsWith("srv-")) {
+            cleaned = cleaned.replace(/^srv-[a-z0-9_-]+?-/, "");
           }
-          cleaned = cleaned.replace(/-[a-z0-9]{4}$/i, "");
+          cleaned = cleaned.replace(/-[a-z0-9]{3,5}$/i, "");
           serverChannelLabel = cleaned || "general";
         }
-    
+
         const title = isGroupDm
-          ? activeChannel.data?.name ||
+          ? d.name ||
+            c.name ||
             Object.values(membersObj)
-              .filter((m: any) => String(m?.user?.id || m?.user_id) !== currentUserId)
+              .filter((m: any) => String(m?.user?.id || m?.user_id || "").toLowerCase() !== meLower)
               .map((m: any) => m?.user?.displayName || m?.user?.name || m?.user_id)
               .filter(Boolean)
               .join(", ") ||
-            "Group DM"
+            "Group Chat"
           : isDm
-          ? otherName ||
-            activeChannel.data?.name ||
-            activeChannel.id ||
-            "Direct Message"
+          ? otherName || "Direct Message"
           : serverChannelLabel;
-    
+
         return {
           channelTitle: title,
           peerImage: isDm && !isGroupDm ? other?.user?.image : undefined,
