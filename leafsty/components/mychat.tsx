@@ -15,6 +15,7 @@ import RejoinCallPrompt, {
   saveRejoinCallSession,
 } from "./RejoinCallPrompt";
 import ServerList from "./ServerList";
+import ServerVoiceRoom from "./ServerVoiceRoom";
 import CustomChannelList from "./CustomChannelList";
 import LeafstyDialogHost from "./LeafstyDialog";
 import LeafstyNewsModal from "./LeafstyNewsModal";
@@ -49,6 +50,7 @@ import {
   ScrollText,
   MessageSquareText,
   Compass,
+  Volume2,
 } from "lucide-react";
 
 export default function MyChat() {
@@ -446,22 +448,7 @@ export default function MyChat() {
     
         activeChannel?.watch?.({ state: true }).then(() => {
           if (!cancelled) syncFromChannel();
-        }).catch(() => {});
-
-        const isServerChannel = useMemo(() => {
-          if (activeServer) return true;
-          if (!activeChannel) return false;
-          const cid = String(activeChannel.id || "").toLowerCase();
-          const d: any = activeChannel.data || {};
-          return Boolean(
-            d.server ||
-              d.serverId ||
-              d.custom?.server ||
-              cid.startsWith("srv-") ||
-              cid.startsWith("leafsty-leafers-")
-          );
-        }, [activeServer, activeChannel]);      
-    
+        }).catch(() => {});   
         activeChannel?.on?.("message.new", syncFromChannel);
         activeChannel?.on?.("message.updated", syncFromChannel);
         activeChannel?.on?.("message.deleted", handleDeleted);
@@ -570,13 +557,15 @@ export default function MyChat() {
       const isDm = useMemo(() => {
         if (!activeChannel) return false;
         if (isGroupDm) return true;
-        const chId = String(activeChannel.id || "");
+        const chId = String(activeChannel.id || "").toLowerCase();
         if (chId.startsWith("dm-") || activeChannel.type === "dm") return true;
         if (
           activeServer?.id ||
           activeChannel.data?.serverId ||
           activeChannel.data?.server ||
           activeChannel.data?.guildId ||
+          chId.startsWith("srv-") ||
+          chId.startsWith("leafsty-leafers-") ||
           chId.startsWith("server-") ||
           chId.startsWith("channel-")
         ) {
@@ -710,7 +699,12 @@ export default function MyChat() {
         const raw = String(
           d.channelKind || d.custom?.channelKind || ""
         ).toLowerCase();
-        if (raw === "forum" || raw === "announcement" || raw === "rules") {
+        if (
+          raw === "forum" ||
+          raw === "announcement" ||
+          raw === "rules" ||
+          raw === "voice"
+        ) {
           return raw;
         }
         if (typeof window !== "undefined" && activeChannel.id) {
@@ -719,7 +713,12 @@ export default function MyChat() {
               localStorage.getItem("leafsty_channel_kinds") || "{}"
             );
             const saved = String(map[String(activeChannel.id)] || "").toLowerCase();
-            if (saved === "forum" || saved === "announcement" || saved === "rules") {
+            if (
+              saved === "forum" ||
+              saved === "announcement" ||
+              saved === "rules" ||
+              saved === "voice"
+            ) {
               return saved;
             }
           } catch {}
@@ -728,8 +727,9 @@ export default function MyChat() {
         if (label.includes("forum")) return "forum";
         if (label.includes("announce")) return "announcement";
         if (label === "rules" || label.includes("rule")) return "rules";
+        if (label.includes("voice") || label.includes("vc")) return "voice";
         return "text";
-      }, [activeChannel]);    
+      }, [activeChannel]);   
     
       const canPostInReadOnlyChannel = useMemo(() => {
         if (isDm) return true;
@@ -984,7 +984,21 @@ export default function MyChat() {
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
                 <Channel channel={activeChannel}>
                 <div className="flex-1 flex flex-col justify-between h-full min-h-0">
-  {activeChannelKind === "forum" ? (
+                {activeChannelKind === "voice" ? (
+  <ServerVoiceRoom
+    channelId={String(activeChannel.id || "")}
+    channelName={channelTitle}
+    serverName={activeServer?.name}
+    userId={currentUserId}
+    userName={
+      (client?.user as any)?.displayName ||
+      client?.user?.name ||
+      currentUserId
+    }
+    userImage={client?.user?.image}
+    onLeave={() => discordCtx?.setActiveChannel?.(null)}
+  />
+) : activeChannelKind === "forum" ? (
     <ServerForumView
       channel={activeChannel}
       server={activeServer}
@@ -1288,46 +1302,39 @@ export default function MyChat() {
               onPoke={handlePokeUser}
             />
 
-            {profileUser && (
-              <div
-                className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-                onClick={() => setProfileUser(null)}
-              >
-                <div onClick={(e) => e.stopPropagation()}>
-                  <UserProfilePopover
-                    user={profileUser}
-                    onClose={() => setProfileUser(null)}
-                    onEditProfile={() => {
-                      setProfileUser(null);
-                      setSettingsInitialTab("profile");
-                      setShowSettings(true);
-                    }}
-                    onSendQuickMessage={async (text) => {
-                      const target = profileUser;
-                      setProfileUser(null);
-                      await handleOpenDmWithUser({
-                        id: target.id,
-                        name: target.name || target.id,
-                        image: target.image,
-                      });
-                      if (text.trim()) {
-                        const sorted = [currentUserId, target.id].sort();
-                        const dmId = `dm-${sorted.join("-")}`;
-                        await fetch("/api/messages", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({
-                            channelType: "messaging",
-                            channelId: dmId,
-                            userId: currentUserId,
-                            text: text.trim(),
-                          }),
-                        }).catch(() => {});
-                      }
-                    }}
-                  />
-                </div>
-              </div>
+{profileUser && (
+              <UserProfilePopover
+                user={profileUser}
+                onClose={() => setProfileUser(null)}
+                onEditProfile={() => {
+                  setProfileUser(null);
+                  setSettingsInitialTab("profile");
+                  setShowSettings(true);
+                }}
+                onSendQuickMessage={async (text) => {
+                  const target = profileUser;
+                  setProfileUser(null);
+                  await handleOpenDmWithUser({
+                    id: target.id,
+                    name: target.name || target.id,
+                    image: target.image,
+                  });
+                  if (text.trim()) {
+                    const sorted = [currentUserId, target.id].sort();
+                    const dmId = `dm-${sorted.join("-")}`;
+                    await fetch("/api/messages", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        channelType: "messaging",
+                        channelId: dmId,
+                        userId: currentUserId,
+                        text: text.trim(),
+                      }),
+                    }).catch(() => {});
+                  }
+                }}
+              />
             )}
 
             <UserSettingsModal
