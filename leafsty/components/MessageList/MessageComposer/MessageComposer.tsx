@@ -1176,8 +1176,56 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
     inputRef.current?.focus();
     };
     const activePreview = hoveredEmoji || displayedEmojis.at(0) || null;
-    const channelLabel =
-    (channel?.data as any)?.name || channel?.id || "encrypted chat";
+    const composerPlaceholder = useMemo(() => {
+      if (!channel) return "Send an encrypted message...";
+      const cid = String(channel.id || "");
+      const d: any = channel.data || {};
+      const c: any = d.custom || {};
+      const meLower = String(
+        client?.userID || (client?.user as any)?.id || ""
+      ).toLowerCase();
+  
+      if (cid.toLowerCase().startsWith("dm-") || channel.type === "dm") {
+        const membersObj = channel.state?.members || {};
+        const other: any = Object.values(membersObj).find(
+          (m: any) =>
+            String(m?.user?.id || m?.user_id || "").toLowerCase() !== meLower
+        );
+        let peerName =
+          other?.user?.displayName ||
+          other?.user?.name ||
+          other?.user_id ||
+          "";
+        if (!peerName) {
+          const rest = cid.slice(3);
+          if (rest.toLowerCase().startsWith(`${meLower}-`)) {
+            peerName = rest.slice(meLower.length + 1);
+          } else if (rest.toLowerCase().endsWith(`-${meLower}`)) {
+            peerName = rest.slice(0, -(meLower.length + 1));
+          } else {
+            peerName =
+              rest
+                .split("-")
+                .find((part) => part && part.toLowerCase() !== meLower) || "";
+          }
+        }
+        return peerName ? `Message @${peerName}...` : "Send a direct message...";
+      }
+  
+      if (cid.toLowerCase().startsWith("gdm-") || d.isGroupDm || c.isGroupDm) {
+        const groupTitle = String(d.name || c.name || "Group Chat");
+        return `Message ${groupTitle}...`;
+      }
+  
+      let chName = String(d.name || c.name || "").trim();
+      if (!chName || chName.startsWith("srv-")) {
+        chName =
+          cid
+            .replace(/^srv-[a-z0-9_-]+?-/i, "")
+            .replace(/-[a-z0-9]{3,5}$/i, "") || "general";
+      }
+      return `Message #${chName}...`;
+    }, [channel, client]);  
     return (
       <div className="leafsty-safe-bottom relative shrink-0 bg-[#081914] border-t border-emerald-500/15 px-2.5 sm:px-4 pt-2.5 text-emerald-50">
         <input
@@ -1990,7 +2038,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                   channel?.stopTyping?.().catch(() => {});
                 }
               }}
-              placeholder={`Message ${channelLabel}...`}
+              placeholder={composerPlaceholder}
               className="w-full pl-3 sm:pl-3.5 pr-10 sm:pr-28 py-2 sm:py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-sm text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
             />
             <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
