@@ -18,7 +18,6 @@ import {
   Link2,
   Users,
   Plus,
-  Copy,
   Check,
   Image as ImageIcon,
   Shield,
@@ -80,7 +79,6 @@ const DEFAULT_ROLES: ServerRole[] = [
     canModerate: false,
   },
 ];
-
 export default function ServerSettingsModal({
   server,
   onClose,
@@ -118,6 +116,7 @@ export default function ServerSettingsModal({
   const [members, setMembers] = useState<any[]>([]);
 
   const iconFileRef = useRef<HTMLInputElement | null>(null);
+  const serverKey = `${server?.id || server?.name || ""}`.trim();
   const [inviteCodes, setInviteCodes] = useState<any[]>([]);
   const [inviteExpiresHours, setInviteExpiresHours] = useState<number>(0);
   const [inviteMaxUses, setInviteMaxUses] = useState<number>(0);
@@ -140,7 +139,6 @@ export default function ServerSettingsModal({
     if (activeTab === "invites") loadInviteCodes();
   }, [activeTab, serverKey]);
 
-  const serverKey = `${server?.id || server?.name || ""}`.trim();
   const isDefaultServer =
     Boolean(server?.isDefault) ||
     serverKey.toLowerCase() === "leafsty-leafers" ||
@@ -450,6 +448,7 @@ export default function ServerSettingsModal({
         setCreatingCh(false);
       }
     };
+  
     const renderKindBadge = (kind?: string) => {
       if (kind === "announcement") {
         return (
@@ -651,15 +650,6 @@ export default function ServerSettingsModal({
                       <p className="text-[11px] text-emerald-300/65 mt-1">
                         Hidden from Explore. Joinable only via invite link.
                       </p>
-                      <button
-              type="button"
-              onClick={() => { setMode("join"); setError(""); }}
-              className={`py-2 rounded-xl transition cursor-pointer ${
-                mode === "join" ? "bg-emerald-600 text-white" : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              Join Invite
-            </button>
                     </button>
 
                     <button
@@ -682,6 +672,7 @@ export default function ServerSettingsModal({
                     </button>
                   </div>
                 </div>
+
                 <div className="space-y-1.5">
                   <label className="block text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80">
                     Discovery Category
@@ -732,7 +723,6 @@ export default function ServerSettingsModal({
                 )}
               </form>
             )}
-
             {activeTab === "roles" && (
               <div className="space-y-4">
                 <form
@@ -942,7 +932,6 @@ export default function ServerSettingsModal({
                 </div>
               </div>
             )}
-
             {activeTab === "rules" && (
               <div className="space-y-3">
                 <div className="text-xs font-extrabold text-white">
@@ -968,7 +957,8 @@ export default function ServerSettingsModal({
                 </div>
               </div>
             )}
-                        {activeTab === "invites" && (
+
+            {activeTab === "invites" && (
               <div className="space-y-4">
                 <form
                   onSubmit={async (e) => {
@@ -1126,7 +1116,6 @@ export default function ServerSettingsModal({
                 </div>
               </div>
             )}
-
             {activeTab === "members" && (
               <div className="space-y-2">
                 {members.length === 0 ? (
