@@ -29,6 +29,7 @@ import LeafstyTerminal from "./LeafstyTerminal";
 import IncomingCallBanner, { IncomingCallAlert } from "./IncomingCallBanner";
 import { useDiscordContext } from "../types/DiscordContext";
 import LeafstyShopModal from "./LeafstyShopModal";
+import LeafstyMarketModal from "./LeafstyMarketModal";
 import LeafstyGamesModal from "./LeafstyGamesModal";
 import {
   AtSign,
@@ -1367,17 +1368,17 @@ export default function MyChat() {
   onClose={() => setShowShop(false)}
 />
 
-<LeafstyMarketModal
-        isOpen={showMarketModal}
-        onClose={() => setShowMarketModal(false)}
-        currentUserId={currentUserId}
-      />
+{showMarketModal && (
+        <LeafstyMarketModal
+          isOpen={showMarketModal}
+          onClose={() => setShowMarketModal(false)}
+          currentUserId={currentUserId}
+        />
+      )}
 
-      <LeafstyGamesModal
-        isOpen={showGamesModal}
-        onClose={() => setShowGamesModal(false)}
-        currentUserId={currentUserId}
-      />
+      {showGamesModal && (
+        <LeafstyGamesModal onClose={() => setShowGamesModal(false)} />
+      )}
 
             {msgMenu && (
               <div
