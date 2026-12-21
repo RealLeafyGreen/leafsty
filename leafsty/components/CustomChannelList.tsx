@@ -84,6 +84,62 @@ export function getLeafstyChannelKind(ch: any): ServerChannelKind {
   if (cname.includes("voice") || cname.includes("vc")) return "voice";
   return "text";
 }
+
+function formatShortTime(rawDate: any): string {
+  if (!rawDate) return "";
+  const d = new Date(rawDate);
+  if (Number.isNaN(d.getTime())) return "";
+  const diffMs = Date.now() - d.getTime();
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 1) return "now";
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d`;
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function getLastMessagePreview(
+  ch: any,
+  currentUserId: string
+): { snippet: string; timeLabel: string } | null {
+  const msgs: any[] = Array.isArray(ch?.state?.messages)
+    ? ch.state.messages
+    : [];
+  const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+  if (!lastMsg) return null;
+
+  const senderId = String(lastMsg?.user?.id || "").toLowerCase();
+  const senderName =
+    senderId === currentUserId.toLowerCase()
+      ? "You"
+      : String(
+          lastMsg?.user?.displayName || lastMsg?.user?.name || senderId || ""
+        );
+
+  const rawText = String(lastMsg?.text || "").trim();
+  const atts: any[] = Array.isArray(lastMsg?.attachments)
+    ? lastMsg.attachments
+    : [];
+
+  let body = rawText;
+  if (!body && atts.length > 0) {
+    const first = atts[0];
+    if (first?.type === "leafsty_voice") body = "🎤 Voice message";
+    else if (first?.type === "leafsty_sticker") body = "✨ Sticker";
+    else if (first?.type === "leafsty_poll") body = "📊 Poll";
+    else if (first?.type === "image") body = "📷 Photo";
+    else if (first?.type === "video") body = "🎬 Video";
+    else body = `📎 ${first?.title || "Attachment"}`;
+  }
+
+  if (!body) return null;
+  const snippet = senderName ? `${senderName}: ${body}` : body;
+  const timeLabel = formatShortTime(lastMsg?.created_at || lastMsg?.createdAt);
+  return { snippet, timeLabel };
+}
+
 export default function CustomChannelList() {
   const { client, setActiveChannel: setStreamActiveChannel } =
     useChatContext() as any;
@@ -229,9 +285,9 @@ export default function CustomChannelList() {
           : Promise.resolve(null),
       ]);
 
+      const dirMap: Record<string, any> = { ...userDir };
       if (usersRes?.users && Array.isArray(usersRes.users)) {
         fetchedUsersRef.current = true;
-        const dirMap: Record<string, any> = {};
         for (const u of usersRes.users) {
           if (u?.id) dirMap[String(u.id).toLowerCase()] = u;
         }
@@ -252,10 +308,32 @@ export default function CustomChannelList() {
 
       for (const item of rawStreamList) {
         const ch = item?.channel
-          ? client.channel(item.channel.type || "messaging", item.channel.id)
+          ? client.channel(
+              item.channel.type || "messaging",
+              item.channel.id,
+              item.channel
+            )
           : item;
         const cid = String(ch?.id || "");
-        if (cid) mergedMap.set(cid, ch);
+        if (!cid) continue;
+
+        if (
+          cid.toLowerCase().startsWith("dm-") &&
+          Object.keys(ch?.state?.members || {}).length === 0 &&
+          ch?.state
+        ) {
+          const parts = cid.slice(3).split("-").filter(Boolean);
+          const membersRecord: Record<string, any> = {};
+          for (const part of parts) {
+            const uid = part.toLowerCase();
+            membersRecord[uid] = {
+              user_id: uid,
+              user: { id: uid, ...(dirMap[uid] || {}) },
+            };
+          }
+          ch.state.members = membersRecord;
+        }
+        mergedMap.set(cid, ch);
       }
 
       for (const item of rawApiList) {
@@ -263,8 +341,49 @@ export default function CustomChannelList() {
         const cid = String(chMeta?.id || item?.id || "");
         const ctype = String(chMeta?.type || item?.type || "messaging");
         if (!cid) continue;
+
         if (!mergedMap.has(cid)) {
           const hydrated = client.channel(ctype, cid, chMeta);
+          const rawMembers = Array.isArray(item?.members)
+            ? item.members
+            : Array.isArray(chMeta?.members)
+            ? chMeta.members
+            : [];
+
+          if (hydrated?.state) {
+            const membersRecord: Record<string, any> = {
+              ...(hydrated.state.members || {}),
+            };
+            if (rawMembers.length > 0) {
+              for (const m of rawMembers) {
+                const uid = String(
+                  typeof m === "string"
+                    ? m
+                    : m?.user?.id || m?.user_id || m?.id || ""
+                ).toLowerCase();
+                if (!uid) continue;
+                const uObj =
+                  typeof m === "object" && m?.user
+                    ? m.user
+                    : dirMap[uid] || { id: uid };
+                membersRecord[uid] = {
+                  user_id: uid,
+                  user: { id: uid, ...dirMap[uid], ...uObj },
+                };
+              }
+            } else if (cid.toLowerCase().startsWith("dm-")) {
+              const parts = cid.slice(3).split("-").filter(Boolean);
+              for (const part of parts) {
+                const uid = part.toLowerCase();
+                membersRecord[uid] = {
+                  user_id: uid,
+                  user: { id: uid, ...(dirMap[uid] || {}) },
+                };
+              }
+            }
+            hydrated.state.members = membersRecord;
+          }
+
           mergedMap.set(cid, hydrated);
         }
       }
@@ -275,8 +394,9 @@ export default function CustomChannelList() {
     } finally {
       setLoading(false);
     }
-  }, [client, currentUserId, activeServer]);
-  useEffect(() => {
+  }, [client, currentUserId, activeServer, userDir]);
+
+    useEffect(() => {
     loadChannels();
     if (!client) return;
 
@@ -288,6 +408,7 @@ export default function CustomChannelList() {
     client.on?.("channel.deleted", onRefresh);
     window.addEventListener("leafsty:channels-updated", onRefresh);
     window.addEventListener("leafsty:server-updated", onRefresh);
+    window.addEventListener("leafsty:message-sent", onRefresh);
 
     return () => {
       client.off?.("message.new", onRefresh);
@@ -297,6 +418,7 @@ export default function CustomChannelList() {
       client.off?.("channel.deleted", onRefresh);
       window.removeEventListener("leafsty:channels-updated", onRefresh);
       window.removeEventListener("leafsty:server-updated", onRefresh);
+      window.removeEventListener("leafsty:message-sent", onRefresh);
     };
   }, [client, loadChannels]);
 
@@ -885,7 +1007,8 @@ export default function CustomChannelList() {
               const isSelected = String(activeChannel?.id || "") === cid;
               const label = getChannelDisplayName(ch, isServerView);
               const kind = getLeafstyChannelKind(ch);
-              const d = ch?.data || {};
+              const preview = getLastMessagePreview(ch, currentUserId);
+              const d: any = ch?.data || {};
               const isGroup =
                 cid.startsWith("gdm-") ||
                 Boolean(d.isGroupDm) ||
@@ -926,7 +1049,7 @@ export default function CustomChannelList() {
                       : "hover:bg-emerald-500/10 text-emerald-100/85"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     {isServerView ? (
                       kind === "voice" ? (
                         <div className="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
@@ -963,12 +1086,22 @@ export default function CustomChannelList() {
                       />
                     )}
 
-                    <div className="min-w-0">
-                      <div className="text-xs font-extrabold truncate">
-                        {label}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="text-xs font-extrabold truncate">
+                          {label}
+                        </div>
+                        {preview?.timeLabel && (
+                          <span className="text-[10px] font-semibold text-emerald-300/50 shrink-0">
+                            {preview.timeLabel}
+                          </span>
+                        )}
                       </div>
-                      <div className="text-[10px] text-emerald-300/60 truncate flex items-center gap-1">
-                        {isServerView ? (
+
+                      <div className="text-[10px] text-emerald-300/65 truncate flex items-center gap-1">
+                        {preview?.snippet ? (
+                          <span className="truncate">{preview.snippet}</span>
+                        ) : isServerView ? (
                           <span>
                             {kind === "voice"
                               ? "Voice & Screen Share"
