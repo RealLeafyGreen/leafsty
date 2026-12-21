@@ -447,6 +447,20 @@ export default function MyChat() {
         activeChannel?.watch?.({ state: true }).then(() => {
           if (!cancelled) syncFromChannel();
         }).catch(() => {});
+
+        const isServerChannel = useMemo(() => {
+          if (activeServer) return true;
+          if (!activeChannel) return false;
+          const cid = String(activeChannel.id || "").toLowerCase();
+          const d: any = activeChannel.data || {};
+          return Boolean(
+            d.server ||
+              d.serverId ||
+              d.custom?.server ||
+              cid.startsWith("srv-") ||
+              cid.startsWith("leafsty-leafers-")
+          );
+        }, [activeServer, activeChannel]);      
     
         activeChannel?.on?.("message.new", syncFromChannel);
         activeChannel?.on?.("message.updated", syncFromChannel);

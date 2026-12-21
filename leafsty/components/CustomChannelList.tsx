@@ -573,7 +573,11 @@ export default function CustomChannelList() {
       const rawId = String(ch?.id || "");
       const rawIdLower = rawId.toLowerCase();
       const chServerKey = String(
-        d.server || d.serverId || c.server || c.serverId || ""
+        d.server ||
+          d.serverId ||
+          c.server ||
+          c.serverId ||
+          (rawIdLower.startsWith("leafsty-leafers-") ? "leafsty-leafers" : "")
       ).trim();
 
       if (activeSrvId || activeSrvName) {
@@ -639,10 +643,21 @@ export default function CustomChannelList() {
     }
     await liveChannel.watch({ state: true }).catch(() => {});
     if (liveChannel.data) {
-      (liveChannel.data as any).channelKind = preservedKind;
-      (liveChannel.data as any).custom = {
-        ...((liveChannel.data as any).custom || {}),
+      const ld = liveChannel.data as any;
+      ld.channelKind = preservedKind;
+      if (cid.toLowerCase().startsWith("leafsty-leafers-") || activeServer) {
+        ld.server = activeServer?.name || "Leafsty Leafers";
+        ld.serverId = activeServer?.id || "leafsty-leafers";
+      }
+      ld.custom = {
+        ...(ld.custom || {}),
         channelKind: preservedKind,
+        ...(cid.toLowerCase().startsWith("leafsty-leafers-") || activeServer
+          ? {
+              server: activeServer?.name || "Leafsty Leafers",
+              serverId: activeServer?.id || "leafsty-leafers",
+            }
+          : {}),
       };
     }
     await liveChannel.markRead?.().catch(() => {});
