@@ -8,7 +8,14 @@ import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import { registerRuntimeMods, isLeafstyAdmin } from "../lib/admins";
 import ServerForumView from "./ServerForumView";
 import FriendsHomeView from "./FriendsHomeView";
-import AvatarWithFrame from "./AvatarWithFrame";
+import {
+  LeafstyAvatarWithStatus,
+  LeafstyStatusPicker,
+  PRESENCE_META,
+  getStoredPresence,
+  setStoredPresence,
+  resolveUserPresence,
+} from "./LeafstyStatusBadge";
 import DmSettingsModal from "./DmSettingsModal";
 import LeafsWalletButton from "./LeafsWalletButton";
 import RejoinCallPrompt, {

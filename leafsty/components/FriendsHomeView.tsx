@@ -13,7 +13,14 @@ import {
   Gift,
   UserMinus,
 } from "lucide-react";
-import AvatarWithFrame from "./AvatarWithFrame";
+import {
+  LeafstyAvatarWithStatus,
+  LeafstyStatusPicker,
+  PRESENCE_META,
+  getStoredPresence,
+  setStoredPresence,
+  resolveUserPresence,
+} from "./LeafstyStatusBadge";
 
 type FriendsTab = "online" | "all" | "pending" | "add";
 

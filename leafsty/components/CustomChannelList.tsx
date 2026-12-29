@@ -9,7 +9,14 @@ import { leafstyConfirm } from "./LeafstyDialog";
 import LeafstyGamesModal from "./LeafstyGamesModal";
 import LeafstyShopModal from "./LeafstyShopModal";
 import LeafsWalletButton from "./LeafsWalletButton";
-import AvatarWithFrame from "./AvatarWithFrame";
+import {
+  LeafstyAvatarWithStatus,
+  LeafstyStatusPicker,
+  PRESENCE_META,
+  getStoredPresence,
+  setStoredPresence,
+  resolveUserPresence,
+} from "./LeafstyStatusBadge";
 import {
   Hash,
   Plus,
@@ -1181,15 +1188,15 @@ const handleChangePresence = async (
                         <Users className="w-4 h-4" />
                       </div>
                     ) : (
-                      <AvatarWithFrame
-                      name={label}
-                      image={peerImage}
-                      frameUrl={peerFrame}
-                      online={peerOnline}
-                      presenceStatus={peerPresence}
-                      sizeClass="w-8 h-8"
-                      textClass="text-xs"
-                    />
+                      <LeafstyAvatarWithStatus
+  name={label}
+  image={peerImage}
+  frameUrl={peerFrame}
+  status={resolveUserPresence({ ...dir, ...(peerEntry?.user || {}) })}
+  sizeClass="w-8 h-8"
+  textClass="text-xs"
+  dotRingColor="#081914"
+/>
                     )}
 
                     <div className="min-w-0 flex-1">
@@ -1337,15 +1344,15 @@ const handleChangePresence = async (
           onClick={() => setShowPresenceMenu((v) => !v)}
           className="flex items-center gap-2 min-w-0 flex-1 text-left p-1 rounded-xl hover:bg-emerald-500/10 transition cursor-pointer"
         >
-          <AvatarWithFrame
-            name={meName || currentUserId}
-            image={meImage}
-            frameUrl={meFrame}
-            online={mePresence !== "offline"}
-            presenceStatus={mePresence}
-            sizeClass="w-8 h-8"
-            textClass="text-xs"
-          />
+         <LeafstyAvatarWithStatus
+  name={meName || currentUserId}
+  image={meImage}
+  frameUrl={meFrame}
+  status={mePresence}
+  sizeClass="w-8 h-8"
+  textClass="text-xs"
+  dotRingColor="#061410"
+/>
           <div className="min-w-0">
             <div className="text-xs font-extrabold text-white truncate">
               {meName || currentUserId}

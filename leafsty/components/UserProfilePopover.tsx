@@ -10,7 +10,14 @@ import {
   ExternalLink,
   Calendar,
 } from "lucide-react";
-import AvatarWithFrame from "./AvatarWithFrame";
+import {
+  LeafstyAvatarWithStatus,
+  LeafstyStatusPicker,
+  PRESENCE_META,
+  getStoredPresence,
+  setStoredPresence,
+  resolveUserPresence,
+} from "./LeafstyStatusBadge";
 import { LEAFSTY_SOCIAL_PLATFORMS } from "../utils/leafstySocials";
 
 export interface ProfilePopoverUser {

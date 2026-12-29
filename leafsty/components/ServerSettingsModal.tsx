@@ -10,7 +10,14 @@ import {
 import { isLeafstyAdmin } from "@/lib/admins";
 import { leafstyConfirm } from "./LeafstyDialog";
 import { uploadFileToVercelBlob } from "@/lib/blobUpload";
-import AvatarWithFrame from "./AvatarWithFrame";
+import {
+  LeafstyAvatarWithStatus,
+  LeafstyStatusPicker,
+  PRESENCE_META,
+  getStoredPresence,
+  setStoredPresence,
+  resolveUserPresence,
+} from "./LeafstyStatusBadge";
 import {
   X,
   Settings,

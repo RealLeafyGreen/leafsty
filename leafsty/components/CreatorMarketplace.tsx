@@ -16,7 +16,14 @@ import {
   Pencil,
 } from "lucide-react";
 import { isLeafstyAdmin } from "@/lib/admins";
-import AvatarWithFrame from "./AvatarWithFrame";
+import {
+  LeafstyAvatarWithStatus,
+  LeafstyStatusPicker,
+  PRESENCE_META,
+  getStoredPresence,
+  setStoredPresence,
+  resolveUserPresence,
+} from "./LeafstyStatusBadge";
 import { getInitialLeafs } from "@/utils/leafs";
 import { uploadFileToVercelBlob } from "@/lib/blobUpload";
 
