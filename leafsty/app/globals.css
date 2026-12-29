@@ -11,8 +11,6 @@ body, input, textarea, button, select {
   font-family: "TwemojiWeb", var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif !important;
 }
 
-
-/* Smooth Circle-to-Squircle Morph */
 .rounded-icon {
   border-radius: 50%;
   transition: border-radius 0.2s ease-in-out, background-color 0.2s ease-in-out, color 0.2s ease-in-out;
@@ -23,7 +21,6 @@ body, input, textarea, button, select {
   border-radius: 1rem;
 }
 
-/* Server Sidebar Button + Sliding Pill Indicator */
 .sidebar-icon {
   position: relative;
   display: flex;
@@ -61,13 +58,11 @@ body, input, textarea, button, select {
   --offset: 0rem;
 }
 
-/* Leafsty Global Emerald Obsidian Dark Mode Normalization */
 html.dark body {
   background-color: #07110d;
   color: #f4f4f5;
 }
 
-/* Primary Chat & Empty Stage Surfaces */
 html.dark .bg-white,
 html.dark .bg-white\/95,
 html.dark .bg-white\/90,
@@ -76,7 +71,6 @@ html.dark .bg-white\/80 {
   color: #f4f4f5 !important;
 }
 
-/* Sidebar & Roster Sage Surfaces */
 html.dark .bg-\[\#f4f8f6\],
 html.dark .bg-\[\#f3f8f5\],
 html.dark .bg-\[\#f6faf8\],
@@ -93,7 +87,6 @@ html.dark .bg-\[\#e3efe9\] {
   background-color: #07110d !important;
 }
 
-/* Gradient Backgrounds in Empty State & Chat Feed */
 html.dark .from-\[\#fafdfb\],
 html.dark .from-\[\#f6faf8\] {
   --tw-gradient-from: #0d1c16 !important;
@@ -104,7 +97,6 @@ html.dark .to-\[\#eef6f2\] {
   --tw-gradient-to: #091510 !important;
 }
 
-/* Borders */
 html.dark .border-emerald-100,
 html.dark .border-emerald-100\/80,
 html.dark .border-emerald-200,
@@ -114,7 +106,6 @@ html.dark .border-zinc-200 {
   border-color: rgba(16, 185, 129, 0.16) !important;
 }
 
-/* Typography Contrast */
 html.dark .text-zinc-900,
 html.dark .text-zinc-950,
 html.dark .text-zinc-800 {
@@ -136,7 +127,6 @@ html.dark .text-emerald-900 {
   color: #6ee7b7 !important;
 }
 
-/* Inputs & Hover Pills */
 html.dark input,
 html.dark textarea {
   background-color: #07110d !important;
@@ -164,7 +154,6 @@ html.dark .via-white {
   min-width: 0;
 }
 
-/* Light Sage Mint Theme Override */
 html[data-theme="light"] .bg-\[\#071410\],
 html[data-theme="light"] .bg-\[\#04120e\],
 html[data-theme="light"] .bg-\[\#05110d\],
@@ -210,10 +199,6 @@ html[data-theme="light"] .text-emerald-300\/60 {
   scrollbar-width: none;
 }
 
-/* =========================================================
-   LEAFSTY GLOBAL THEME ENGINE (Botanical Light vs Midnight Forest)
-   ========================================================= */
-
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
@@ -246,7 +231,6 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* --- Light Mode Surface Remapping across the entire app --- */
 [data-theme="light"] .bg-\[\#081914\],
 [data-theme="light"] .bg-\[\#0a1d17\],
 [data-theme="light"] .bg-\[\#0b1914\] {
@@ -269,14 +253,12 @@ body {
   box-shadow: 0 1px 3px rgba(6, 40, 30, 0.06);
 }
 
-/* --- Light Mode Typography Remapping --- */
 [data-theme="light"] .text-emerald-50,
 [data-theme="light"] .text-emerald-50\/95,
 [data-theme="light"] .text-white {
   color: #06281e !important;
 }
 
-/* Keep white text on solid emerald/red action buttons in Light Mode */
 [data-theme="light"] .bg-emerald-600,
 [data-theme="light"] .bg-emerald-600 *,
 [data-theme="light"] .bg-emerald-500,
@@ -322,7 +304,6 @@ body {
   color: #5c8d7a !important;
 }
 
-/* --- Dark Mode Remapping for White Popovers (UserProfilePopover, etc.) --- */
 [data-theme="dark"] .bg-white {
   background-color: #081914 !important;
   color: #ecfdf5 !important;
@@ -372,7 +353,6 @@ body {
   }
 }
 
-/* Hide scrollbars globally across Leafsty while preserving scroll behavior */
 * {
   scrollbar-width: none !important; /* Firefox */
   -ms-overflow-style: none !important; /* IE / Edge */

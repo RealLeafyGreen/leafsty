@@ -75,7 +75,7 @@ export function resolveUserPresence(user: any): LeafstyPresence {
   }
   return user.online ? "online" : "offline";
 }
-/** Discord-style animated SVG status indicator dot */
+
 export function LeafstyStatusDot({
   status = "offline",
   size = "sm",
@@ -131,7 +131,6 @@ export function LeafstyStatusDot({
   );
 }
 
-/** Discord-style animated status switcher popover */
 export function LeafstyStatusPicker({
   current,
   onSelect,
@@ -190,6 +189,86 @@ export function LeafstyStatusPicker({
             </button>
           );
         }
+      )}
+    </div>
+  );
+}
+
+export function LeafstyAvatarWithStatus({
+  name,
+  image,
+  frameUrl,
+  status,
+  online,
+  presenceStatus,
+  sizeClass = "w-9 h-9",
+  textClass = "text-xs",
+  ringClass = "",
+  dotSize = "sm",
+  dotRingColor = "#04120e",
+  showStatus = true,
+}: {
+  name: string;
+  image?: string;
+  frameUrl?: string;
+  status?: LeafstyPresence | string;
+  online?: boolean;
+  presenceStatus?: LeafstyPresence | string;
+  sizeClass?: string;
+  textClass?: string;
+  ringClass?: string;
+  dotSize?: "xs" | "sm" | "md";
+  dotRingColor?: string;
+  showStatus?: boolean;
+}) {
+  const initial = String(name || "L").charAt(0).toUpperCase();
+  const raw = String(status ?? presenceStatus ?? "").toLowerCase();
+  const resolvedStatus: LeafstyPresence =
+    raw === "online" || raw === "idle" || raw === "dnd" || raw === "offline"
+      ? raw
+      : online
+      ? "online"
+      : "offline";
+
+  const shouldRenderDot =
+    showStatus &&
+    (Boolean(status) ||
+      Boolean(presenceStatus) ||
+      typeof online === "boolean");
+
+  return (
+    <div className={`relative ${sizeClass} shrink-0 select-none`}>
+      <div
+        className={`w-full h-full rounded-full bg-emerald-600 text-white font-extrabold ${textClass} flex items-center justify-center overflow-hidden ${ringClass}`}
+      >
+        {image ? (
+          <img
+            src={image}
+            alt={name}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          initial
+        )}
+      </div>
+
+      {frameUrl && (
+        <img
+          src={frameUrl}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute -inset-[14%] w-[128%] h-[128%] max-w-none object-contain z-10"
+        />
+      )}
+
+      {shouldRenderDot && (
+        <span className="absolute -bottom-0.5 -right-0.5 z-20 flex items-center justify-center">
+          <LeafstyStatusDot
+            status={resolvedStatus}
+            size={dotSize}
+            ringColor={dotRingColor}
+          />
+        </span>
       )}
     </div>
   );
