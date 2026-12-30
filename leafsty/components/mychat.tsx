@@ -59,6 +59,7 @@ import {
   Compass,
   Volume2,
   ChevronsDown,
+  UploadCloud,
 } from "lucide-react";
 
 export default function MyChat() {
@@ -82,6 +83,8 @@ export default function MyChat() {
   const feedScrollRef = useRef<HTMLDivElement | null>(null);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const [newBelowCount, setNewBelowCount] = useState(0);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
   const [activeCall, setActiveCall] = useState<{
     channel: any;
@@ -870,7 +873,64 @@ export default function MyChat() {
             <CustomChannelList />
           </div>
     
-          <main className="relative flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0">
+          <main
+            onDragEnter={(e) => {
+              if (!activeChannel || isComposerLocked) return;
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                dragDepthRef.current += 1;
+                setIsDraggingFiles(true);
+              }
+            }}
+            onDragOver={(e) => {
+              if (!activeChannel || isComposerLocked) return;
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "copy";
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!activeChannel || isComposerLocked) return;
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+                if (dragDepthRef.current === 0) {
+                  setIsDraggingFiles(false);
+                }
+              }
+            }}
+            onDrop={(e) => {
+              if (!activeChannel || isComposerLocked) return;
+              if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+                e.preventDefault();
+                dragDepthRef.current = 0;
+                setIsDraggingFiles(false);
+                const files = Array.from(e.dataTransfer.files);
+                window.dispatchEvent(
+                  new CustomEvent("leafsty:drop-files", {
+                    detail: { files },
+                  })
+                );
+              }
+            }}
+            className="relative flex-1 h-full flex flex-col bg-[#0a1d17] text-emerald-50 min-w-0"
+          >
+            {isDraggingFiles && activeChannel && !isComposerLocked && (
+              <div className="pointer-events-none absolute inset-3 z-40 rounded-3xl bg-[#061410]/90 backdrop-blur-xs border-2 border-dashed border-emerald-400 flex flex-col items-center justify-center gap-3 shadow-2xl">
+                <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shadow-lg">
+                  <UploadCloud className="w-7 h-7" />
+                </div>
+                <div className="text-center px-4">
+                  <div className="text-base font-extrabold text-white">
+                    Drop to upload to{" "}
+                    {isDm ? channelTitle : `#${channelTitle}`}
+                  </div>
+                  <div className="text-xs text-emerald-300/75 mt-0.5">
+                    Images, videos, GIFs, audio &amp; documents supported
+                  </div>
+                </div>
+              </div>
+            )}
           {!activeChannel ? (
         !activeServer ? (
           <FriendsHomeView

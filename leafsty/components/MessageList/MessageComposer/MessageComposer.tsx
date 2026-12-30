@@ -407,6 +407,29 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
     setSendError(null);
     inputRef.current?.focus();
   };
+  useEffect(() => {
+    const onWindowDropFiles = (e: any) => {
+      const dropped: File[] = Array.isArray(e?.detail?.files)
+        ? e.detail.files
+        : [];
+      if (dropped.length === 0) return;
+
+      if (typeof handleFilesSelected === "function") {
+        handleFilesSelected(dropped);
+      } else if (fileInputRef?.current) {
+        const dt = new DataTransfer();
+        for (const f of dropped) dt.items.add(f);
+        fileInputRef.current.files = dt.files;
+        fileInputRef.current.dispatchEvent(
+          new Event("change", { bubbles: true })
+        );
+      }
+    };
+
+    window.addEventListener("leafsty:drop-files", onWindowDropFiles);
+    return () =>
+      window.removeEventListener("leafsty:drop-files", onWindowDropFiles);
+  }, []);
 
   const removePendingFile = (id: string) => {
     setPendingFiles((prev) => {
