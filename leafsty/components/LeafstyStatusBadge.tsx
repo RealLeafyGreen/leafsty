@@ -237,41 +237,40 @@ export function LeafstyAvatarWithStatus({
     (Boolean(status) ||
       Boolean(presenceStatus) ||
       typeof online === "boolean");
-
-  return (
-    <div className={`relative ${sizeClass} shrink-0 select-none`}>
-      <div
-        className={`w-full h-full rounded-full bg-emerald-600 text-white font-extrabold ${textClass} flex items-center justify-center overflow-hidden ${ringClass}`}
-      >
-        {image ? (
-          <img
-            src={image}
-            alt={name}
-            className="w-full h-full object-cover"
-          />
-        ) : (
-          initial
-        )}
-      </div>
-
-      {frameUrl && (
-        <img
-          src={frameUrl}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-[14%] w-[128%] h-[128%] max-w-none object-contain z-10"
-        />
-      )}
-
-{shouldRenderDot && (
-        <span className="absolute bottom-0 right-0 z-20 flex items-center justify-center leading-none">
-          <LeafstyStatusDot
-            status={resolvedStatus}
-            size={dotSize}
-            ringColor={dotRingColor}
-          />
-        </span>
-      )}
-    </div>
-  );
+      return (
+        <div className={`relative isolate ${sizeClass} shrink-0 select-none`}>
+          <div
+            className={`w-full h-full rounded-full bg-emerald-600 text-white font-extrabold ${textClass} flex items-center justify-center overflow-hidden ${ringClass}`}
+          >
+            {image ? (
+              <img
+                src={image}
+                alt={name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              initial
+            )}
+          </div>
+    
+          {frameUrl && (
+            <img
+              src={frameUrl}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-[14%] w-[128%] h-[128%] max-w-none object-contain z-[1]"
+            />
+          )}
+    
+          {shouldRenderDot && (
+            <span className="absolute bottom-0 right-0 z-[2] flex items-center justify-center leading-none">
+              <LeafstyStatusDot
+                status={resolvedStatus}
+                size={dotSize}
+                ringColor={dotRingColor}
+              />
+            </span>
+          )}
+        </div>
+      );    
 }
