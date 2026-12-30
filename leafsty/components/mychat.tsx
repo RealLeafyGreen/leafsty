@@ -156,10 +156,14 @@ export default function MyChat() {
     const el = feedScrollRef.current;
     if (el) {
       el.scrollTo({
-        top: el.scrollHeight,
+        top: el.scrollHeight + 9999,
         behavior: smooth ? "smooth" : "auto",
       });
     }
+    bottomRef.current?.scrollIntoView({
+      behavior: smooth ? "smooth" : "auto",
+      block: "end",
+    });
     setShowJumpLatest(false);
     setNewBelowCount(0);
   }, []);
