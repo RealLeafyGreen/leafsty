@@ -12,11 +12,11 @@ import {
 } from "lucide-react";
 
 const ASCII_RAMP = " .:-=+*#%@";
-const ASCII_COLS = 76;
-const ASCII_ROWS = 28;
+const ASCII_COLS = 64;
+const ASCII_ROWS = 24;
 
-const BRAILLE_CHAR_COLS = 74;
-const BRAILLE_CHAR_ROWS = 22;
+const BRAILLE_CHAR_COLS = 64;
+const BRAILLE_CHAR_ROWS = 24;
 const BRAILLE_PX_W = BRAILLE_CHAR_COLS * 2;
 const BRAILLE_PX_H = BRAILLE_CHAR_ROWS * 4;
 
@@ -52,7 +52,7 @@ function renderSynthFrame(
   ctx.fillStyle = fg;
   ctx.strokeStyle = fg;
 
-  const scale = w / 76;
+  const scale = w / 64;
 
   ctx.save();
   ctx.scale(scale, scale);
@@ -110,7 +110,7 @@ function renderSynthFrame(
     ctx.restore();
   } else if (scene === 2) {
     ctx.beginPath();
-    ctx.arc(vcx + 14, vcy - 3, 9.5, 0, Math.PI * 2);
+    ctx.arc(vcx + 12, vcy - 3, 9.5, 0, Math.PI * 2);
     ctx.fill();
     const flyX = ((st * 1.4 - 0.2) * vw) | 0;
     const bobY = vcy + 2 + Math.sin(t * 7) * 2;
@@ -156,7 +156,7 @@ function renderSynthFrame(
     for (let i = 0; i < 8; i++) {
       const a = t * 3 + (i * Math.PI) / 4;
       ctx.save();
-      ctx.translate(vcx + Math.cos(a) * 18, vcy + Math.sin(a) * 11);
+      ctx.translate(vcx + Math.cos(a) * 16, vcy + Math.sin(a) * 11);
       ctx.rotate(a + Math.PI / 2);
       ctx.beginPath();
       ctx.moveTo(0, -3.2);
@@ -174,15 +174,15 @@ function renderSynthFrame(
     ctx.fillStyle = bg;
     ctx.beginPath();
     ctx.moveTo(vcx, vcy);
-    ctx.quadraticCurveTo(vcx - 13, vcy - 10 + flap, vcx - 24, vcy - 3 + flap);
-    ctx.lineTo(vcx - 16, vcy + 4);
+    ctx.quadraticCurveTo(vcx - 13, vcy - 10 + flap, vcx - 22, vcy - 3 + flap);
+    ctx.lineTo(vcx - 15, vcy + 4);
     ctx.lineTo(vcx - 8, vcy + 2);
     ctx.lineTo(vcx - 3, vcy + 6);
     ctx.lineTo(vcx, vcy + 3);
     ctx.lineTo(vcx + 3, vcy + 6);
     ctx.lineTo(vcx + 8, vcy + 2);
-    ctx.lineTo(vcx + 16, vcy + 4);
-    ctx.lineTo(vcx + 24, vcy - 3 + flap);
+    ctx.lineTo(vcx + 15, vcy + 4);
+    ctx.lineTo(vcx + 22, vcy - 3 + flap);
     ctx.quadraticCurveTo(vcx + 13, vcy - 10 + flap, vcx, vcy);
     ctx.fill();
   }
@@ -280,7 +280,25 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       let currentSec = 0;
       if (videoReady && video.readyState >= 2) {
         currentSec = video.currentTime;
-        ctx.drawImage(video, 0, 0, w, h);
+        const vw = video.videoWidth || w;
+        const vh = video.videoHeight || h;
+        const targetRatio = 4 / 3;
+        const srcRatio = vw / vh;
+
+        let sx = 0;
+        let sy = 0;
+        let sw = vw;
+        let sh = vh;
+
+        if (srcRatio > targetRatio) {
+          sw = Math.round(vh * targetRatio);
+          sx = Math.round((vw - sw) / 2);
+        } else if (srcRatio < targetRatio) {
+          sh = Math.round(vw / targetRatio);
+          sy = Math.round((vh - sh) / 2);
+        }
+
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
       } else {
         currentSec = (Date.now() - startRef.current) / 1000;
         renderSynthFrame(ctx, w, h, currentSec);
@@ -405,13 +423,13 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
 
   return (
     <div
-      className={`my-2 rounded-2xl border p-3.5 font-mono select-none shadow-2xl transition-colors ${
+      className={`my-1 rounded-2xl border p-2.5 font-mono select-none shadow-2xl transition-colors ${
         monochrome
           ? "bg-black border-white/25 text-white"
           : "bg-[#030d0a] border-emerald-500/35 text-emerald-300"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-2">
         <div className="flex items-center gap-2 min-w-0">
           <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
           <span className="font-extrabold truncate">
@@ -481,7 +499,7 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       <div className="flex justify-center overflow-x-auto py-1">
         <pre
           ref={preRef}
-          className={`text-[9px] sm:text-[11px] leading-[1.02] tracking-[0.02em] whitespace-pre ${
+          className={`text-[9px] sm:text-[11px] leading-[1.0] tracking-[0.02em] whitespace-pre ${
             monochrome
               ? "text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.25)]"
               : "text-emerald-300 drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]"
@@ -490,7 +508,7 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       </div>
 
       {usingVideo && duration > 0 && (
-        <div className="mt-2.5 flex items-center gap-2 text-[10px] opacity-80">
+        <div className="mt-2 flex items-center gap-2 text-[10px] opacity-80">
           <span>{formatTime(elapsed)}</span>
           <input
             type="range"
