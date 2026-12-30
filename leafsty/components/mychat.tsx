@@ -1222,7 +1222,7 @@ export default function MyChat() {
                           }}
                           className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-emerald-500/10 transition cursor-pointer"
                         >
-                          <AvatarWithFrame
+                          <LeafstyAvatarWithStatus
                             name={mName}
                             image={mImg}
                             frameUrl={mFrame}

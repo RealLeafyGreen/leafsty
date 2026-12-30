@@ -1153,7 +1153,7 @@ export default function ServerSettingsModal({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <AvatarWithFrame
+                            <LeafstyAvatarWithStatus
                               name={m.name || m.id}
                               image={m.image}
                               frameUrl={m.frameUrl}

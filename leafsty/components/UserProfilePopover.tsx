@@ -322,7 +322,7 @@ export default function UserProfilePopover({
 
         <div className="px-5 pb-5">
           <div className="relative -mt-10 mb-3 flex items-end justify-between">
-            <AvatarWithFrame
+            <LeafstyAvatarWithStatus
               name={displayName}
               image={hydrated.image}
               frameUrl={frameUrl}

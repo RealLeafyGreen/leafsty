@@ -300,7 +300,7 @@ export default function FriendsHomeView({
                         className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#0d261e]/60"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <AvatarWithFrame
+                          <LeafstyAvatarWithStatus
                             name={u.name || u.id}
                             image={u.image}
                             frameUrl={u.equippedAvatarDeco || u.custom?.equippedAvatarDeco}
@@ -342,7 +342,7 @@ export default function FriendsHomeView({
                         className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#0d261e]/60"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <AvatarWithFrame
+                          <LeafstyAvatarWithStatus
                             name={u.name || u.id}
                             image={u.image}
                             frameUrl={u.equippedAvatarDeco || u.custom?.equippedAvatarDeco}
@@ -411,7 +411,7 @@ export default function FriendsHomeView({
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div className="relative shrink-0">
-                              <AvatarWithFrame
+                              <LeafstyAvatarWithStatus
                                 name={fName}
                                 image={f.image}
                                 frameUrl={

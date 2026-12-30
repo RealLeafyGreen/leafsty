@@ -681,7 +681,7 @@ export default function CreatorMarketplace({
 
                     {cat === "avatar_deco" ? (
                       <div className="mt-3">
-                        <AvatarWithFrame
+                        <LeafstyAvatarWithStatus
                           name={currentUserId}
                           image={(client?.user as any)?.image}
                           frameUrl={it.url}
