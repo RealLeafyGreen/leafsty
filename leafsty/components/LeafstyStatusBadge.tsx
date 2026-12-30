@@ -261,8 +261,8 @@ export function LeafstyAvatarWithStatus({
         />
       )}
 
-      {shouldRenderDot && (
-        <span className="absolute -bottom-0.5 -right-0.5 z-20 flex items-center justify-center">
+{shouldRenderDot && (
+        <span className="absolute bottom-0 right-0 z-20 flex items-center justify-center leading-none translate-x-[10%] translate-y-[10%]">
           <LeafstyStatusDot
             status={resolvedStatus}
             size={dotSize}
