@@ -1180,8 +1180,8 @@ export default function MyChat() {
                                       });
                                     }}
                                   >
-                                                                        <CustomMessage
-                                      msg={msg}
+                          <CustomMessage
+                                      message={msg}
                                       onReply={(target) => setReplyTo(target)}
                                       onSelectUser={(u) =>
                                         setProfileUser({
@@ -1193,6 +1193,7 @@ export default function MyChat() {
                                         })
                                       }
                                     />
+
                                   </div>
                                 </React.Fragment>
                               );
