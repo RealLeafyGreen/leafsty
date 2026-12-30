@@ -177,7 +177,7 @@ export default function LeafstyTerminal({
   return (
     <div
       className={`${
-        playingBadApple ? "h-[460px]" : "h-64"
+        playingBadApple ? "h-[580px]" : "h-64"
       } transition-all duration-200 shrink-0 bg-[#040f0b] border-t border-emerald-500/30 flex flex-col font-mono text-xs text-emerald-100 z-40`}
     >
       <div className="px-3 py-1.5 bg-[#061611] border-b border-emerald-500/20 flex items-center justify-between">
