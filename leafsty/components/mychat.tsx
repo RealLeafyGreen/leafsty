@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
 import { Channel, useChatContext } from "stream-chat-react";
@@ -82,48 +82,6 @@ export default function MyChat() {
   const feedScrollRef = useRef<HTMLDivElement | null>(null);
   const [showJumpLatest, setShowJumpLatest] = useState(false);
   const [newBelowCount, setNewBelowCount] = useState(0);
-
-  const scrollToLatestMessage = useCallback((smooth = true) => {
-    const el = feedScrollRef.current;
-    if (el) {
-      el.scrollTo({
-        top: el.scrollHeight,
-        behavior: smooth ? "smooth" : "auto",
-      });
-    }
-    setShowJumpLatest(false);
-    setNewBelowCount(0);
-  }, []);
-
-  const handleFeedScroll = useCallback(() => {
-    const el = feedScrollRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const isFarUp = distanceFromBottom > 240;
-    setShowJumpLatest(isFarUp);
-    if (!isFarUp) {
-      setNewBelowCount(0);
-    }
-  }, []);
-
-  useEffect(() => {
-    setShowJumpLatest(false);
-    setNewBelowCount(0);
-  }, [activeChannel?.id]);
-
-  useEffect(() => {
-    if (!activeChannel) return;
-    const onIncoming = (e: any) => {
-      const senderId = String(e?.message?.user?.id || "").toLowerCase();
-      if (senderId && senderId !== currentUserId.toLowerCase()) {
-        setNewBelowCount((c) => c + 1);
-      }
-    };
-    activeChannel.on?.("message.new", onIncoming);
-    return () => {
-      activeChannel.off?.("message.new", onIncoming);
-    };
-  }, [activeChannel, currentUserId]);
   const [typingUsers, setTypingUsers] = useState<Record<string, string>>({});
   const [activeCall, setActiveCall] = useState<{
     channel: any;
@@ -194,6 +152,47 @@ export default function MyChat() {
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const currentUserId = String(client?.user?.id || client?.userID || "");
+  const scrollToLatestMessage = useCallback((smooth = true) => {
+    const el = feedScrollRef.current;
+    if (el) {
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: smooth ? "smooth" : "auto",
+      });
+    }
+    setShowJumpLatest(false);
+    setNewBelowCount(0);
+  }, []);
+
+  const handleFeedScroll = useCallback(() => {
+    const el = feedScrollRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const isFarUp = distanceFromBottom > 240;
+    setShowJumpLatest(isFarUp);
+    if (!isFarUp) {
+      setNewBelowCount(0);
+    }
+  }, []);
+
+  useEffect(() => {
+    setShowJumpLatest(false);
+    setNewBelowCount(0);
+  }, [activeChannel?.id]);
+
+  useEffect(() => {
+    if (!activeChannel) return;
+    const onIncoming = (e: any) => {
+      const senderId = String(e?.message?.user?.id || "").toLowerCase();
+      if (senderId && senderId !== currentUserId.toLowerCase()) {
+        setNewBelowCount((c) => c + 1);
+      }
+    };
+    activeChannel.on?.("message.new", onIncoming);
+    return () => {
+      activeChannel.off?.("message.new", onIncoming);
+    };
+  }, [activeChannel, currentUserId]);
 
   useEffect(() => {
     const syncTheme = () => {
@@ -1048,6 +1047,7 @@ export default function MyChat() {
             <div className="flex-1 flex min-h-0">
               <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
               <Channel channel={activeChannel}>
+            <div className="flex-1 flex min-h-0">
               {!isDm && activeChannelKind === "voice" ? (
                 <ServerVoiceRoom
                   channelId={String(activeChannel.id || "")}
@@ -1063,51 +1063,103 @@ export default function MyChat() {
                   onLeave={() => discordCtx?.setActiveChannel?.(null)}
                 />
               ) : !isDm && activeChannelKind === "forum" ? (
-                <ServerForumView
-                  channel={activeChannel}
-                  server={activeServer}
-                  onUpdateServer={(updated) => discordCtx?.updateServer?.(updated)}
-                />
+                <div className="flex-1 flex flex-col min-h-0 min-w-0">
+                  <ServerForumView
+                    channel={activeChannel}
+                    server={activeServer}
+                    onUpdateServer={(updated) => discordCtx?.updateServer?.(updated)}
+                  />
+                </div>
               ) : (
                 <div className="relative flex-1 flex flex-col min-h-0 min-w-0">
+                  {!isDm &&
+                    (activeChannelKind === "rules" ||
+                      activeChannelKind === "announcement") && (
+                      <ServerForumView
+                        channel={activeChannel}
+                        server={activeServer}
+                        onUpdateServer={(updated) =>
+                          discordCtx?.updateServer?.(updated)
+                        }
+                      />
+                    )}
                   <div
-                    ref={feedScrollRef}
+                    ref={(el) => {
+                      messagesScrollRef.current = el;
+                      feedScrollRef.current = el;
+                    }}
                     onScroll={handleFeedScroll}
-                    className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-1"
+                    className="flex-1 overflow-y-auto no-scrollbar px-3 sm:px-5 py-4 space-y-1"
                   >
-                    {!isDm &&
-                      (activeChannelKind === "rules" ||
-                        activeChannelKind === "announcement") && (
-                        <ServerForumView
-                          channel={activeChannel}
-                          server={activeServer}
-                          onUpdateServer={(updated) =>
-                            discordCtx?.updateServer?.(updated)
-                          }
-                        />
-                      )}
+                    {messages.length === 0 ? (
+                      <div className="h-full flex flex-col items-center justify-center text-center text-emerald-300/60 gap-2 py-12">
+                        <Lock className="w-8 h-8 text-emerald-400/50" />
+                        <p className="text-sm font-bold text-emerald-100">
+                          {isDm
+                            ? `Encrypted conversation with ${channelTitle}`
+                            : `Welcome to #${channelTitle}`}
+                        </p>
+                        <p className="text-xs max-w-xs">
+                          Messages are encrypted before leaving your device. Say hello!
+                        </p>
+                      </div>
+                    ) : (
+                      messages.map((msg, idx) => {
+                        const prev = idx > 0 ? messages.at(idx - 1) : null;
+                        const prevTime = prev?.created_at
+                          ? new Date(prev.created_at).getTime()
+                          : 0;
+                        const currTime = msg?.created_at
+                          ? new Date(msg.created_at).getTime()
+                          : 0;
 
-                    <MessageList
-                      Message={(msgProps) => (
-                        <CustomMessage
-                          {...msgProps}
-                          onReply={(target) => setReplyTo(target)}
-                          onSelectUser={(u) =>
-                            setProfileUser({
-                              id: String(u?.id || ""),
-                              name:
-                                u?.displayName ||
-                                u?.name ||
-                                String(u?.id || "User"),
-                              image: u?.image,
-                              isCurrentUser:
-                                String(u?.id || "").toLowerCase() ===
-                                currentUserId.toLowerCase(),
-                            })
-                          }
-                        />
-                      )}
-                    />
+                        const showHeader =
+                          !prev ||
+                          prev.user?.id !== msg.user?.id ||
+                          currTime - prevTime > 5 * 60 * 1000;
+
+                        const showDateDivider =
+                          !prev ||
+                          new Date(prev.created_at || 0).toDateString() !==
+                            new Date(msg.created_at || 0).toDateString();
+
+                        return (
+                          <React.Fragment key={msg.id || idx}>
+                            {showDateDivider && msg.created_at && (
+                              <div className="flex items-center gap-3 my-4">
+                                <div className="flex-1 h-px bg-emerald-500/15" />
+                                <span className="text-[11px] font-bold text-emerald-300/60 px-2">
+                                  {new Date(msg.created_at).toLocaleDateString(
+                                    undefined,
+                                    {
+                                      month: "short",
+                                      day: "numeric",
+                                      year: "numeric",
+                                    }
+                                  )}
+                                </span>
+                                <div className="flex-1 h-px bg-emerald-500/15" />
+                              </div>
+                            )}
+
+                            <CustomMessage
+                              message={msg}
+                              showHeader={showHeader}
+                              onReply={(target) => setReplyTo(target)}
+                              onSelectUser={(u) =>
+                                setProfileUser({
+                                  id: u.id,
+                                  name: u.name || u.id,
+                                  image: u.image,
+                                  isCurrentUser: u.id === currentUserId,
+                                })
+                              }
+                            />
+                          </React.Fragment>
+                        );
+                      })
+                    )}
+                    <div ref={messagesEndRef} />
                   </div>
 
                   {showJumpLatest && (
@@ -1116,7 +1168,7 @@ export default function MyChat() {
                       onClick={() => scrollToLatestMessage(true)}
                       title="Jump to Latest Message"
                       aria-label="Jump to Latest Message"
-                      className={`absolute bottom-3 right-4 z-30 rounded-full bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/40 text-white shadow-xl shadow-black/50 inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+                      className={`absolute bottom-16 right-4 z-30 rounded-full bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/40 text-white shadow-xl shadow-black/50 inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
                         newBelowCount > 0 ? "px-3 py-2" : "w-10 h-10"
                       }`}
                     >
@@ -1129,20 +1181,26 @@ export default function MyChat() {
                     </button>
                   )}
 
-                  {!(
-                    !isDm &&
-                    (activeChannelKind === "rules" ||
-                      activeChannelKind === "announcement") &&
-                    !canPostInReadOnly
-                  ) && (
-                    <CustomMessageComposer
-                      replyTarget={replyTo}
-                      onCancelReply={() => setReplyTo(null)}
-                    />
+                  {typingNames.length > 0 && (
+                    <div className="px-4 py-1 text-[11px] font-semibold text-emerald-300/80 flex items-center gap-2 bg-[#081914]">
+                      <span className="inline-flex gap-0.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:120ms]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:240ms]" />
+                      </span>
+                      <span>
+                        {typingNames.join(", ")}{" "}
+                        {typingNames.length === 1 ? "is" : "are"} typing...
+                      </span>
+                    </div>
                   )}
+
+                  <CustomMessageComposer
+                    replyTarget={replyTo}
+                    onCancelReply={() => setReplyTo(null)}
+                  />
                 </div>
               )}
-            </Channel>
               </div>
 
               {showMembers && (
