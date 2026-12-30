@@ -15,13 +15,11 @@ const ASCII_RAMP = " .:-=+*#%@";
 const ASCII_COLS = 76;
 const ASCII_ROWS = 28;
 
-// Braille mode packs 2x4 pixels per character -> 148x104 effective resolution!
 const BRAILLE_CHAR_COLS = 74;
 const BRAILLE_CHAR_ROWS = 26;
 const BRAILLE_PX_W = BRAILLE_CHAR_COLS * 2;
 const BRAILLE_PX_H = BRAILLE_CHAR_ROWS * 4;
 
-// Bit offsets for Unicode Braille 2x4 dot matrix
 const BRAILLE_MAP = [
   [0x01, 0x08],
   [0x02, 0x10],
@@ -190,9 +188,7 @@ function renderSynthFrame(
   }
   ctx.restore();
 }
-
 export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
-  const [frameText, setFrameText] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const [duration, setDuration] = useState(0);
   const [usingVideo, setUsingVideo] = useState(false);
@@ -201,10 +197,17 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
   const [hdBraille, setHdBraille] = useState(true);
   const [monochrome, setMonochrome] = useState(false);
 
+  const preRef = useRef<HTMLPreElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const startRef = useRef<number>(Date.now());
+  const pausedAtRef = useRef<number>(0);
   const hdRef = useRef(hdBraille);
   const pausedRef = useRef(paused);
+  const onStopRef = useRef(onStop);
+
+  useEffect(() => {
+    onStopRef.current = onStop;
+  }, [onStop]);
 
   useEffect(() => {
     hdRef.current = hdBraille;
@@ -224,12 +227,14 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     video.crossOrigin = "anonymous";
     video.playsInline = true;
     video.loop = true;
+    video.preload = "auto";
     video.muted = false;
     videoRef.current = video;
 
     let videoReady = false;
     let rafId = 0;
     let lastRenderMs = 0;
+    let lastUiSyncMs = 0;
 
     const handleLoadedMeta = () => {
       if (Number.isFinite(video.duration)) setDuration(video.duration);
@@ -262,7 +267,7 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       if (now - lastRenderMs < 1000 / 30) return;
       lastRenderMs = now;
 
-      if (pausedRef.current && videoReady) return;
+      if (pausedRef.current) return;
 
       const isHd = hdRef.current;
       const w = isHd ? BRAILLE_PX_W : ASCII_COLS;
@@ -272,19 +277,25 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
         canvas.height = h;
       }
 
+      let currentSec = 0;
       if (videoReady && video.readyState >= 2) {
-        setElapsed(video.currentTime);
+        currentSec = video.currentTime;
         ctx.drawImage(video, 0, 0, w, h);
-      } else if (!pausedRef.current) {
-        const t = (Date.now() - startRef.current) / 1000;
-        setElapsed(t);
-        renderSynthFrame(ctx, w, h, t);
+      } else {
+        currentSec = (Date.now() - startRef.current) / 1000;
+        renderSynthFrame(ctx, w, h, currentSec);
+      }
+
+      if (now - lastUiSyncMs >= 250) {
+        lastUiSyncMs = now;
+        setElapsed(currentSec);
       }
 
       const imgData = ctx.getImageData(0, 0, w, h).data;
+      let nextFrame = "";
 
       if (isHd) {
-        const lines: string[] = [];
+        const rows: string[] = new Array(BRAILLE_CHAR_ROWS);
         for (let cy = 0; cy < BRAILLE_CHAR_ROWS; cy++) {
           let row = "";
           for (let cx = 0; cx < BRAILLE_CHAR_COLS; cx++) {
@@ -305,11 +316,11 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
             }
             row += String.fromCharCode(0x2800 + mask);
           }
-          lines.push(row);
+          rows[cy] = row;
         }
-        setFrameText(lines.join("\n"));
+        nextFrame = rows.join("\n");
       } else {
-        const lines: string[] = [];
+        const rows: string[] = new Array(h);
         for (let y = 0; y < h; y++) {
           let row = "";
           for (let x = 0; x < w; x++) {
@@ -325,9 +336,13 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
             );
             row += ASCII_RAMP[charIdx];
           }
-          lines.push(row);
+          rows[y] = row;
         }
-        setFrameText(lines.join("\n"));
+        nextFrame = rows.join("\n");
+      }
+
+      if (preRef.current) {
+        preRef.current.textContent = nextFrame;
       }
     };
 
@@ -339,7 +354,7 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
         ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c")
       ) {
         e.preventDefault();
-        onStop();
+        onStopRef.current();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -351,10 +366,11 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       video.removeEventListener("canplay", handleCanPlay);
       video.removeEventListener("error", handleVideoError);
       video.pause();
-      video.src = "";
+      video.removeAttribute("src");
+      video.load();
       videoRef.current = null;
     };
-  }, [onStop]);
+  }, []);
   const togglePlayPause = () => {
     const v = videoRef.current;
     setPaused((prev) => {
@@ -362,6 +378,11 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
       if (v && usingVideo) {
         if (next) v.pause();
         else v.play().catch(() => {});
+      } else if (next) {
+        pausedAtRef.current = Date.now();
+      } else if (pausedAtRef.current > 0) {
+        startRef.current += Date.now() - pausedAtRef.current;
+        pausedAtRef.current = 0;
       }
       return next;
     });
@@ -392,7 +413,7 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mb-2.5">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
           <span className="font-extrabold truncate">
             Bad Apple!! — {usingVideo ? "PV Stream" : "Touhou Synth"} ·{" "}
             {formatTime(elapsed)}
@@ -459,14 +480,13 @@ export default function BadApplePlayer({ onStop }: { onStop: () => void }) {
 
       <div className="flex justify-center overflow-x-auto py-1">
         <pre
+          ref={preRef}
           className={`text-[9px] sm:text-[11px] leading-[1.02] tracking-[0.02em] whitespace-pre ${
             monochrome
               ? "text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.25)]"
               : "text-emerald-300 drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]"
           }`}
-        >
-          {frameText}
-        </pre>
+        />
       </div>
 
       {usingVideo && duration > 0 && (
