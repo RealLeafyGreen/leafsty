@@ -412,18 +412,14 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
       const dropped: File[] = Array.isArray(e?.detail?.files)
         ? e.detail.files
         : [];
-      if (dropped.length === 0) return;
+      if (dropped.length === 0 || !fileInputRef?.current) return;
 
-      if (typeof handleFilesSelected === "function") {
-        handleFilesSelected(dropped);
-      } else if (fileInputRef?.current) {
-        const dt = new DataTransfer();
-        for (const f of dropped) dt.items.add(f);
-        fileInputRef.current.files = dt.files;
-        fileInputRef.current.dispatchEvent(
-          new Event("change", { bubbles: true })
-        );
-      }
+      const dt = new DataTransfer();
+      for (const f of dropped) dt.items.add(f);
+      fileInputRef.current.files = dt.files;
+      fileInputRef.current.dispatchEvent(
+        new Event("change", { bubbles: true })
+      );
     };
 
     window.addEventListener("leafsty:drop-files", onWindowDropFiles);
