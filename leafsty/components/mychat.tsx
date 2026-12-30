@@ -931,216 +931,204 @@ export default function MyChat() {
                 </div>
               </div>
             )}
-          {!activeChannel ? (
-        !activeServer ? (
-          <FriendsHomeView
-            onOpenDm={handleOpenDirectMessage}
-            onSelectUser={(u) =>
-              setProfileUser({
-                id: String(u?.id || ""),
-                name: u?.displayName || u?.name || String(u?.id || "User"),
-                image: u?.image,
-                frameUrl: u?.equippedAvatarDeco || u?.custom?.equippedAvatarDeco,
-                isCurrentUser: String(u?.id || "").toLowerCase() === currentUserId,
-              })
-            }
-          />
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-[#071410]">
-            <h2 className="text-lg font-extrabold text-white">
-              Welcome to {activeServer.name}
-            </h2>
-            <p className="text-xs text-emerald-300/70 mt-1">
-              Select a channel on the left to start chatting!
-            </p>
-          </div>
-        )
-      ) : (
-              <>
-                            <header className="leafsty-safe-top min-h-14 px-2.5 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 overflow-visible">
-              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(true)}
-                  title="Channels & DMs"
-                  className="p-1.5 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
-                >
-                  <Menu className="w-5 h-5" />
-                </button>
-                {isGroupDm ? (
-                  <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
-                    {activeChannel.data?.image ? (
-                      <img
-                        src={activeChannel.data.image}
-                        alt={channelTitle}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Users className="w-4 h-4" />
-                    )}
-                  </div>
-                ) : isDm ? (
-                  peerImage ? (
-                    <img
-                      src={peerImage}
-                      alt={channelTitle}
-                      className="w-7 h-7 rounded-full object-cover shrink-0 border border-emerald-500/30"
-                    />
-                  ) : (
-                    <AtSign className="w-5 h-5 text-emerald-400 shrink-0" />
-                  )
-                ) : (
-                  <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
-                )}
-                <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-0">
-                  {channelTitle}
-                </h2>
-                {isDm && (
-                  <button
-                    type="button"
-                    onClick={() => setShowDmSettings(true)}
-                    title={isGroupDm ? "Group DM Settings" : "DM Settings"}
-                    className="p-1.5 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </button>
-                )}
-                <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
-                  <Lock className="w-2.5 h-2.5" />
-                  <span>E2EE</span>
-                </span>
-                <div className="hidden xl:block shrink-0">
-                  <InstallAppButton />
+
+            {!activeChannel ? (
+              !activeServer ? (
+                <FriendsHomeView
+                  onOpenDm={handleOpenDirectMessage}
+                  onSelectUser={(u) =>
+                    setProfileUser({
+                      id: String(u?.id || ""),
+                      name: u?.displayName || u?.name || String(u?.id || "User"),
+                      image: u?.image,
+                      frameUrl:
+                        u?.equippedAvatarDeco || u?.custom?.equippedAvatarDeco,
+                      isCurrentUser:
+                        String(u?.id || "").toLowerCase() === currentUserId,
+                    })
+                  }
+                />
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-[#071410]">
+                  <h2 className="text-lg font-extrabold text-white">
+                    Welcome to {activeServer.name}
+                  </h2>
+                  <p className="text-xs text-emerald-300/70 mt-1">
+                    Select a channel on the left to start chatting!
+                  </p>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                <LeafsWalletButton currentUserId={currentUserId} />
-
-                <button
-                  type="button"
-                  onClick={() => startOrToggleCall(false)}
-                  title="Voice Call"
-                  className={`p-1.5 sm:p-2 rounded-lg transition cursor-pointer ${
-                    activeCall && !activeCall.video
-                      ? "bg-emerald-600 text-white"
-                      : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
-                  }`}
-                >
-                  <Phone className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => startOrToggleCall(true)}
-                  title="Video Call"
-                  className={`p-1.5 sm:p-2 rounded-lg transition cursor-pointer ${
-                    activeCall && activeCall.video
-                      ? "bg-emerald-600 text-white"
-                      : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
-                  }`}
-                >
-                  <Video className="w-4 h-4" />
-                </button>
-                <button
-  type="button"
-  onClick={() => setShowShop(true)}
-  title="Leafsty Creator Store"
-  className="hidden sm:inline-flex p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
->
-  <Store className="w-4 h-4" />
-</button>
-                <button
-                  type="button"
-                  onClick={() => setShowMembers((v) => !v)}
-                  title="Toggle Members"
-                  className={`hidden lg:inline-flex p-2 rounded-lg transition cursor-pointer ${
-                    showMembers
-                      ? "bg-emerald-500/20 text-emerald-200"
-                      : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowTerminal((v) => !v)}
-                  title="Toggle Leafsty Terminal (Ctrl + `)"
-                  className={`hidden sm:inline-flex p-2 rounded-lg transition cursor-pointer ${
-                    showTerminal
-                      ? "bg-emerald-500/20 text-emerald-200"
-                      : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
-                  }`}
-                >
-                  <Terminal className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowNews(true)}
-                  title="Leafsty Global News"
-                  className={`hidden md:inline-flex p-2 rounded-lg transition cursor-pointer ${
-                    showNews
-                      ? "bg-emerald-500/20 text-emerald-200"
-                      : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
-                  }`}
-                >
-                  <Newspaper className="w-4 h-4" />
-                </button>
-
-                <div className="relative hidden md:block w-44">
-                  <Search className="w-3.5 h-3.5 text-emerald-400/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search..."
-                    className="w-full pl-8 pr-6 py-1 rounded-lg bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
-                  />
-                  {searchQuery && (
+              )
+            ) : (
+              <>
+                <header className="leafsty-safe-top min-h-14 px-2.5 sm:px-4 border-b border-emerald-500/15 bg-[#081914] flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 overflow-visible">
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                     <button
                       type="button"
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-emerald-300/60 hover:text-emerald-100"
+                      onClick={() => setMobileSidebarOpen(true)}
+                      title="Channels & DMs"
+                      className="p-1.5 -ml-1 rounded-lg text-emerald-300 hover:bg-emerald-500/15 md:hidden cursor-pointer shrink-0"
                     >
-                      <X className="w-3 h-3" />
+                      <Menu className="w-5 h-5" />
                     </button>
-                  )}
-                </div>
-              </div>
-            </header>
-
-            <div className="flex-1 flex min-h-0">
-              <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
-                <Channel channel={activeChannel}>
-                  <div className="flex-1 flex min-h-0">
-                    {!isDm && activeChannelKind === "voice" ? (
-                      <ServerVoiceRoom
-                        channelId={String(activeChannel.id || "")}
-                        channelName={channelTitle}
-                        serverName={activeServer?.name}
-                        userId={currentUserId}
-                        userName={
-                          (client?.user as any)?.displayName ||
-                          client?.user?.name ||
-                          currentUserId
-                        }
-                        userImage={client?.user?.image}
-                        onLeave={() => discordCtx?.setActiveChannel?.(null)}
-                      />
-                    ) : !isDm && activeChannelKind === "forum" ? (
-                      <div className="flex-1 flex flex-col min-h-0 min-w-0">
-                        <ServerForumView
-                          channel={activeChannel}
-                          server={activeServer}
-                          onUpdateServer={(updated) =>
-                            discordCtx?.updateServer?.(updated)
-                          }
-                        />
+                    {isGroupDm ? (
+                      <div className="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 flex items-center justify-center overflow-hidden shrink-0">
+                        {activeChannel.data?.image ? (
+                          <img
+                            src={activeChannel.data.image}
+                            alt={channelTitle}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <Users className="w-4 h-4" />
+                        )}
                       </div>
+                    ) : isDm ? (
+                      peerImage ? (
+                        <img
+                          src={peerImage}
+                          alt={channelTitle}
+                          className="w-7 h-7 rounded-full object-cover shrink-0 border border-emerald-500/30"
+                        />
+                      ) : (
+                        <AtSign className="w-5 h-5 text-emerald-400 shrink-0" />
+                      )
                     ) : (
-                      <div className="relative flex-1 flex flex-col min-h-0 min-w-0">
-                        {!isDm &&
-                          (activeChannelKind === "rules" ||
-                            activeChannelKind === "announcement") && (
+                      <Hash className="w-5 h-5 text-emerald-400 shrink-0" />
+                    )}
+                    <h2 className="font-extrabold text-sm sm:text-base text-emerald-50 truncate min-w-0">
+                      {channelTitle}
+                    </h2>
+                    {isDm && (
+                      <button
+                        type="button"
+                        onClick={() => setShowDmSettings(true)}
+                        title={isGroupDm ? "Group DM Settings" : "DM Settings"}
+                        className="p-1.5 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer shrink-0"
+                      >
+                        <Settings className="w-4 h-4" />
+                      </button>
+                    )}
+                    <span className="hidden lg:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 shrink-0">
+                      <Lock className="w-2.5 h-2.5" />
+                      <span>E2EE</span>
+                    </span>
+                    <div className="hidden xl:block shrink-0">
+                      <InstallAppButton />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <LeafsWalletButton currentUserId={currentUserId} />
+
+                    <button
+                      type="button"
+                      onClick={() => startOrToggleCall(false)}
+                      title="Voice Call"
+                      className={`p-1.5 sm:p-2 rounded-lg transition cursor-pointer ${
+                        activeCall && !activeCall.video
+                          ? "bg-emerald-600 text-white"
+                          : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+                      }`}
+                    >
+                      <Phone className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startOrToggleCall(true)}
+                      title="Video Call"
+                      className={`p-1.5 sm:p-2 rounded-lg transition cursor-pointer ${
+                        activeCall && activeCall.video
+                          ? "bg-emerald-600 text-white"
+                          : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+                      }`}
+                    >
+                      <Video className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowShop(true)}
+                      title="Leafsty Creator Store"
+                      className="hidden sm:inline-flex p-2 rounded-lg text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15 transition cursor-pointer"
+                    >
+                      <Store className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowMembers((v) => !v)}
+                      title="Toggle Members"
+                      className={`hidden lg:inline-flex p-2 rounded-lg transition cursor-pointer ${
+                        showMembers
+                          ? "bg-emerald-500/20 text-emerald-200"
+                          : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+                      }`}
+                    >
+                      <Users className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowTerminal((v) => !v)}
+                      title="Toggle Leafsty Terminal (Ctrl + `)"
+                      className={`hidden sm:inline-flex p-2 rounded-lg transition cursor-pointer ${
+                        showTerminal
+                          ? "bg-emerald-500/20 text-emerald-200"
+                          : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+                      }`}
+                    >
+                      <Terminal className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowNews(true)}
+                      title="Leafsty Global News"
+                      className={`hidden md:inline-flex p-2 rounded-lg transition cursor-pointer ${
+                        showNews
+                          ? "bg-emerald-500/20 text-emerald-200"
+                          : "text-emerald-300/75 hover:text-emerald-50 hover:bg-emerald-500/15"
+                      }`}
+                    >
+                      <Newspaper className="w-4 h-4" />
+                    </button>
+
+                    <div className="relative hidden md:block w-44">
+                      <Search className="w-3.5 h-3.5 text-emerald-400/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search..."
+                        className="w-full pl-8 pr-6 py-1 rounded-lg bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-emerald-300/60 hover:text-emerald-100"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </header>
+                <div className="flex-1 flex min-h-0">
+                  <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0a1d17]">
+                    <Channel channel={activeChannel}>
+                      <div className="flex-1 flex min-h-0">
+                        {!isDm && activeChannelKind === "voice" ? (
+                          <ServerVoiceRoom
+                            channelId={String(activeChannel.id || "")}
+                            channelName={channelTitle}
+                            serverName={activeServer?.name}
+                            userId={currentUserId}
+                            userName={
+                              (client?.user as any)?.displayName ||
+                              client?.user?.name ||
+                              currentUserId
+                            }
+                            userImage={client?.user?.image}
+                            onLeave={() => discordCtx?.setActiveChannel?.(null)}
+                          />
+                        ) : !isDm && activeChannelKind === "forum" ? (
+                          <div className="flex-1 flex flex-col min-h-0 min-w-0">
                             <ServerForumView
                               channel={activeChannel}
                               server={activeServer}
@@ -1148,295 +1136,319 @@ export default function MyChat() {
                                 discordCtx?.updateServer?.(updated)
                               }
                             />
-                          )}
+                          </div>
+                        ) : (
+                          <div className="relative flex-1 flex flex-col min-h-0 min-w-0">
+                            {!isDm &&
+                              (activeChannelKind === "rules" ||
+                                activeChannelKind === "announcement") && (
+                                <ServerForumView
+                                  channel={activeChannel}
+                                  server={activeServer}
+                                  onUpdateServer={(updated) =>
+                                    discordCtx?.updateServer?.(updated)
+                                  }
+                                />
+                              )}
 
-                        <div
-                          ref={feedScrollRef}
-                          onScroll={handleFeedScroll}
-                          className="flex-1 overflow-y-auto no-scrollbar px-3 sm:px-5 py-4 space-y-1"
-                        >
-                          {hasMoreHistory && visibleMessages.length >= 100 && (
-                            <div className="flex justify-center pb-3">
+                            <div
+                              ref={feedScrollRef}
+                              onScroll={handleFeedScroll}
+                              className="flex-1 overflow-y-auto no-scrollbar px-3 sm:px-5 py-4 space-y-1"
+                            >
+                              {hasMoreHistory && visibleMessages.length >= 100 && (
+                                <div className="flex justify-center pb-3">
+                                  <button
+                                    type="button"
+                                    disabled={loadingOlder}
+                                    onClick={loadOlderMessages}
+                                    className="px-3 py-1 rounded-full bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/25 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                                  >
+                                    {loadingOlder
+                                      ? "Loading older messages..."
+                                      : "Load older messages"}
+                                  </button>
+                                </div>
+                              )}
+
+                              {visibleMessages.length === 0 ? (
+                                <div className="h-full flex flex-col items-center justify-center text-center text-emerald-300/60 gap-2 py-12">
+                                  <Lock className="w-8 h-8 text-emerald-400/50" />
+                                  <p className="text-sm font-bold text-emerald-100">
+                                    {isDm
+                                      ? `Encrypted conversation with ${channelTitle}`
+                                      : `Welcome to #${channelTitle}`}
+                                  </p>
+                                  <p className="text-xs max-w-xs">
+                                    Messages are encrypted before leaving your
+                                    device. Say hello!
+                                  </p>
+                                </div>
+                              ) : (
+                                visibleMessages.map((msg, idx) => {
+                                  const prev =
+                                    idx > 0 ? visibleMessages[idx - 1] : null;
+                                  const prevTime = prev?.created_at
+                                    ? new Date(prev.created_at).getTime()
+                                    : 0;
+                                  const currTime = msg?.created_at
+                                    ? new Date(msg.created_at).getTime()
+                                    : 0;
+
+                                  const showHeader =
+                                    !prev ||
+                                    prev.user?.id !== msg.user?.id ||
+                                    currTime - prevTime > 5 * 60 * 1000;
+
+                                  const showDateDivider =
+                                    !prev ||
+                                    new Date(
+                                      prev.created_at || 0
+                                    ).toDateString() !==
+                                      new Date(
+                                        msg.created_at || 0
+                                      ).toDateString();
+
+                                  return (
+                                    <React.Fragment key={msg.id || idx}>
+                                      {showDateDivider && msg.created_at && (
+                                        <div className="flex items-center gap-3 my-4">
+                                          <div className="flex-1 h-px bg-emerald-500/15" />
+                                          <span className="text-[11px] font-bold text-emerald-300/60 px-2">
+                                            {new Date(
+                                              msg.created_at
+                                            ).toLocaleDateString(undefined, {
+                                              month: "short",
+                                              day: "numeric",
+                                              year: "numeric",
+                                            })}
+                                          </span>
+                                          <div className="flex-1 h-px bg-emerald-500/15" />
+                                        </div>
+                                      )}
+
+                                      <div
+                                        onContextMenuCapture={(e) => {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          setTargetUserMenu(null);
+                                          setMsgMenu({
+                                            x: Math.min(
+                                              e.clientX,
+                                              window.innerWidth - 210
+                                            ),
+                                            y: Math.min(
+                                              e.clientY,
+                                              window.innerHeight - 180
+                                            ),
+                                            msg,
+                                          });
+                                        }}
+                                      >
+                                        <CustomMessage
+                                          message={msg}
+                                          onReply={(target) => setReplyTo(target)}
+                                          onSelectUser={(u) =>
+                                            setProfileUser({
+                                              id: u.id,
+                                              name: u.name || u.id,
+                                              image: u.image,
+                                              isCurrentUser:
+                                                u.id === currentUserId,
+                                            })
+                                          }
+                                        />
+                                      </div>
+                                    </React.Fragment>
+                                  );
+                                })
+                              )}
+                              <div ref={bottomRef} />
+                            </div>
+                            {showJumpLatest && (
                               <button
                                 type="button"
-                                disabled={loadingOlder}
-                                onClick={loadOlderMessages}
-                                className="px-3 py-1 rounded-full bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/25 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                                onClick={() => scrollToLatestMessage(true)}
+                                title="Jump to Latest Message"
+                                aria-label="Jump to Latest Message"
+                                className={`absolute bottom-16 right-4 z-30 rounded-full bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/40 text-white shadow-xl shadow-black/50 inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
+                                  newBelowCount > 0 ? "px-3 py-2" : "w-10 h-10"
+                                }`}
                               >
-                                {loadingOlder
-                                  ? "Loading older messages..."
-                                  : "Load older messages"}
+                                <ChevronsDown className="w-5 h-5 stroke-[2.5]" />
+                                {newBelowCount > 0 && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-white text-emerald-950 text-[10px] font-black leading-none">
+                                    {newBelowCount}
+                                  </span>
+                                )}
                               </button>
-                            </div>
-                          )}
-
-                          {visibleMessages.length === 0 ? (
-                            <div className="h-full flex flex-col items-center justify-center text-center text-emerald-300/60 gap-2 py-12">
-                              <Lock className="w-8 h-8 text-emerald-400/50" />
-                              <p className="text-sm font-bold text-emerald-100">
-                                {isDm
-                                  ? `Encrypted conversation with ${channelTitle}`
-                                  : `Welcome to #${channelTitle}`}
-                              </p>
-                              <p className="text-xs max-w-xs">
-                                Messages are encrypted before leaving your device.
-                                Say hello!
-                              </p>
-                            </div>
-                          ) : (
-                            visibleMessages.map((msg, idx) => {
-                              const prev =
-                                idx > 0 ? visibleMessages[idx - 1] : null;
-                              const prevTime = prev?.created_at
-                                ? new Date(prev.created_at).getTime()
-                                : 0;
-                              const currTime = msg?.created_at
-                                ? new Date(msg.created_at).getTime()
-                                : 0;
-
-                              const showHeader =
-                                !prev ||
-                                prev.user?.id !== msg.user?.id ||
-                                currTime - prevTime > 5 * 60 * 1000;
-
-                              const showDateDivider =
-                                !prev ||
-                                new Date(
-                                  prev.created_at || 0
-                                ).toDateString() !==
-                                  new Date(
-                                    msg.created_at || 0
-                                  ).toDateString();
-
-                              return (
-                                <React.Fragment key={msg.id || idx}>
-                                  {showDateDivider && msg.created_at && (
-                                    <div className="flex items-center gap-3 my-4">
-                                      <div className="flex-1 h-px bg-emerald-500/15" />
-                                      <span className="text-[11px] font-bold text-emerald-300/60 px-2">
-                                        {new Date(
-                                          msg.created_at
-                                        ).toLocaleDateString(undefined, {
-                                          month: "short",
-                                          day: "numeric",
-                                          year: "numeric",
-                                        })}
-                                      </span>
-                                      <div className="flex-1 h-px bg-emerald-500/15" />
-                                    </div>
-                                  )}
-
-                                  <div
-                                    onContextMenuCapture={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setTargetUserMenu(null);
-                                      setMsgMenu({
-                                        x: Math.min(
-                                          e.clientX,
-                                          window.innerWidth - 210
-                                        ),
-                                        y: Math.min(
-                                          e.clientY,
-                                          window.innerHeight - 180
-                                        ),
-                                        msg,
-                                      });
-                                    }}
-                                  >
-                          <CustomMessage
-                                      message={msg}
-                                      onReply={(target) => setReplyTo(target)}
-                                      onSelectUser={(u) =>
-                                        setProfileUser({
-                                          id: u.id,
-                                          name: u.name || u.id,
-                                          image: u.image,
-                                          isCurrentUser:
-                                            u.id === currentUserId,
-                                        })
-                                      }
-                                    />
-
-                                  </div>
-                                </React.Fragment>
-                              );
-                            })
-                          )}
-                          <div ref={bottomRef} />
-                        </div>
-                        {showJumpLatest && (
-                          <button
-                            type="button"
-                            onClick={() => scrollToLatestMessage(true)}
-                            title="Jump to Latest Message"
-                            aria-label="Jump to Latest Message"
-                            className={`absolute bottom-16 right-4 z-30 rounded-full bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/40 text-white shadow-xl shadow-black/50 inline-flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer ${
-                              newBelowCount > 0 ? "px-3 py-2" : "w-10 h-10"
-                            }`}
-                          >
-                            <ChevronsDown className="w-5 h-5 stroke-[2.5]" />
-                            {newBelowCount > 0 && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-white text-emerald-950 text-[10px] font-black leading-none">
-                                {newBelowCount}
-                              </span>
                             )}
-                          </button>
-                        )}
 
-                        {Object.values(typingUsers).length > 0 && (
-                          <div className="px-4 py-1 text-[11px] font-semibold text-emerald-300/80 flex items-center gap-2 bg-[#081914]">
-                            <span className="inline-flex gap-0.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" />
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:120ms]" />
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:240ms]" />
-                            </span>
-                            <span>
-                              {Object.values(typingUsers).join(", ")}{" "}
-                              {Object.values(typingUsers).length === 1
-                                ? "is"
-                                : "are"}{" "}
-                              typing...
-                            </span>
+                            {Object.values(typingUsers).length > 0 && (
+                              <div className="px-4 py-1 text-[11px] font-semibold text-emerald-300/80 flex items-center gap-2 bg-[#081914]">
+                                <span className="inline-flex gap-0.5">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" />
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:120ms]" />
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:240ms]" />
+                                </span>
+                                <span>
+                                  {Object.values(typingUsers).join(", ")}{" "}
+                                  {Object.values(typingUsers).length === 1
+                                    ? "is"
+                                    : "are"}{" "}
+                                  typing...
+                                </span>
+                              </div>
+                            )}
+
+                            {!isComposerLocked && (
+                              <CustomMessageComposer
+                                replyTarget={replyTo}
+                                onCancelReply={() => setReplyTo(null)}
+                              />
+                            )}
                           </div>
-                        )}
-
-                        {!isComposerLocked && (
-                          <CustomMessageComposer
-                            replyTarget={replyTo}
-                            onCancelReply={() => setReplyTo(null)}
-                          />
                         )}
                       </div>
-                    )}
+                    </Channel>
                   </div>
-                </Channel>
-              </div>
 
-              {showMembers && (
-                <aside className="w-60 h-full border-l border-emerald-500/15 bg-[#081914] p-3 overflow-y-auto shrink-0 hidden lg:block">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/70 mb-3 px-1">
-                    Room Members — {membersList.length}
-                  </div>
-                  <div className="space-y-1.5">
-                  {membersList.map((member: any, idx: number) => {
-                      const mUser = member?.user || {};
-                      const mId = String(mUser.id || member?.user_id || "");
-                      const mName =
-                        mUser.displayName || mUser.name || member?.user_id || "Member";
-                      const mImg = mUser.image || "";
-                      const mFrame =
-                        mUser.equippedAvatarDeco ||
-                        mUser.custom?.equippedAvatarDeco ||
-                        "";
-                      const isSelf =
-                        mId.toLowerCase() === currentUserId.toLowerCase();
-                      const memberPresence = String(
-                        mUser.custom?.presenceStatus ||
-                          mUser.presenceStatus ||
-                          (isSelf
-                            ? (client?.user as any)?.custom?.presenceStatus ||
-                              "online"
-                            : mUser.online
-                            ? "online"
-                            : "offline")
-                      ).toLowerCase();
-                      const assignedIds: string[] =
-                        (!isDm && activeServer?.memberRoles?.[mId.toLowerCase()]) || [];
-                      const topRole = (!isDm && Array.isArray(activeServer?.roles)
-                        ? activeServer.roles
-                        : []
-                      ).find((r: any) => assignedIds.includes(r.id));
+                  {showMembers && (
+                    <aside className="w-60 h-full border-l border-emerald-500/15 bg-[#081914] p-3 overflow-y-auto shrink-0 hidden lg:block">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300/70 mb-3 px-1">
+                        Room Members — {membersList.length}
+                      </div>
+                      <div className="space-y-1.5">
+                        {membersList.map((member: any, idx: number) => {
+                          const mUser = member?.user || {};
+                          const mId = String(mUser.id || member?.user_id || "");
+                          const mName =
+                            mUser.displayName ||
+                            mUser.name ||
+                            member?.user_id ||
+                            "Member";
+                          const mImg = mUser.image || "";
+                          const mFrame =
+                            mUser.equippedAvatarDeco ||
+                            mUser.custom?.equippedAvatarDeco ||
+                            "";
+                          const isSelf =
+                            mId.toLowerCase() === currentUserId.toLowerCase();
+                          const memberPresence = String(
+                            mUser.custom?.presenceStatus ||
+                              mUser.presenceStatus ||
+                              (isSelf
+                                ? (client?.user as any)?.custom
+                                    ?.presenceStatus || "online"
+                                : mUser.online
+                                ? "online"
+                                : "offline")
+                          ).toLowerCase();
+                          const assignedIds: string[] =
+                            (!isDm &&
+                              activeServer?.memberRoles?.[mId.toLowerCase()]) ||
+                            [];
+                          const topRole = (!isDm &&
+                          Array.isArray(activeServer?.roles)
+                            ? activeServer.roles
+                            : []
+                          ).find((r: any) => assignedIds.includes(r.id));
 
-                      return (
-                        <div
-                          key={mId || idx}
-                          onClick={() =>
-                            setProfileUser({
-                              id: mId,
-                              name: mName,
-                              image: mImg,
-                              frameUrl: mFrame,
-                              presenceStatus: memberPresence,
-                              isCurrentUser: isSelf,
-                            })
-                          }
-                          onContextMenuCapture={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setMsgMenu(null);
-                            setTargetUserMenu({
-                              user: {
-                                id: mId,
-                                name: mName,
-                                image: mImg,
-                              },
-                              position: {
-                                x: Math.min(e.clientX, window.innerWidth - 220),
-                                y: Math.min(e.clientY, window.innerHeight - 220),
-                              },
-                            });
-                          }}
-                          className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-emerald-500/10 transition cursor-pointer"
-                        >
-                          <LeafstyAvatarWithStatus
-                            name={mName}
-                            image={mImg}
-                            frameUrl={mFrame}
-                            online={memberPresence !== "offline"}
-                            presenceStatus={memberPresence}
-                            sizeClass="w-8 h-8"
-                            textClass="text-xs"
-                          />
-                          <div className="min-w-0 flex-1">
+                          return (
                             <div
-                              className="text-xs font-bold truncate"
-                              style={{
-                                color: topRole?.color || "#ecfdf5",
+                              key={mId || idx}
+                              onClick={() =>
+                                setProfileUser({
+                                  id: mId,
+                                  name: mName,
+                                  image: mImg,
+                                  frameUrl: mFrame,
+                                  presenceStatus: memberPresence,
+                                  isCurrentUser: isSelf,
+                                })
+                              }
+                              onContextMenuCapture={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setMsgMenu(null);
+                                setTargetUserMenu({
+                                  user: {
+                                    id: mId,
+                                    name: mName,
+                                    image: mImg,
+                                  },
+                                  position: {
+                                    x: Math.min(
+                                      e.clientX,
+                                      window.innerWidth - 220
+                                    ),
+                                    y: Math.min(
+                                      e.clientY,
+                                      window.innerHeight - 220
+                                    ),
+                                  },
+                                });
                               }}
+                              className="flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-emerald-500/10 transition cursor-pointer"
                             >
-                              {mName}
+                              <LeafstyAvatarWithStatus
+                                name={mName}
+                                image={mImg}
+                                frameUrl={mFrame}
+                                online={memberPresence !== "offline"}
+                                presenceStatus={memberPresence}
+                                sizeClass="w-8 h-8"
+                                textClass="text-xs"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className="text-xs font-bold truncate"
+                                  style={{
+                                    color: topRole?.color || "#ecfdf5",
+                                  }}
+                                >
+                                  {mName}
+                                </div>
+                                <div className="text-[10px] text-emerald-400/75 truncate">
+                                  {topRole ? topRole.name : "E2EE verified"}
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-[10px] text-emerald-400/75 truncate">
-                              {topRole ? topRole.name : "E2EE verified"}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </aside>
-              )}
-            </div>
-          </>
-        )}
+                          );
+                        })}
+                      </div>
+                    </aside>
+                  )}
+                </div>
+              </>
+            )}
 
+            <LeafstyTerminal
+              isOpen={showTerminal}
+              onClose={() => setShowTerminal(false)}
+              currentUserId={currentUserId}
+              activeChannelId={activeChannel?.id}
+            />
 
-        <LeafstyTerminal
-          isOpen={showTerminal}
-          onClose={() => setShowTerminal(false)}
-          currentUserId={currentUserId}
-          activeChannelId={activeChannel?.id}
-        />
+            {activeCall && (
+              <LeafstyCallStage
+                channel={activeCall.channel}
+                currentUserId={currentUserId}
+                currentUserImage={(client?.user as any)?.image}
+                peerName={activeCall.peerName}
+                peerImage={activeCall.peerImage}
+                roomLabel={activeCall.roomLabel}
+                startWithVideo={activeCall.video}
+                minimized={callMinimized}
+                onToggleMinimize={() => setCallMinimized((v) => !v)}
+                onLeave={() => {
+                  setActiveCall(null);
+                  setCallMinimized(false);
+                }}
+              />
+            )}
+          </main>
 
-        {activeCall && (
-          <LeafstyCallStage
-            channel={activeCall.channel}
-            currentUserId={currentUserId}
-            currentUserImage={(client?.user as any)?.image}
-            peerName={activeCall.peerName}
-            peerImage={activeCall.peerImage}
-            roomLabel={activeCall.roomLabel}
-            startWithVideo={activeCall.video}
-            minimized={callMinimized}
-            onToggleMinimize={() => setCallMinimized((v) => !v)}
-            onLeave={() => {
-              setActiveCall(null);
-              setCallMinimized(false);
-            }}
-          />
-        )}
-      </main>
       {typeof document !== "undefined" &&
         createPortal(
           <>
