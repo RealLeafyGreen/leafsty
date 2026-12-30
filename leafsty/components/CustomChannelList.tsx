@@ -16,6 +16,7 @@ import {
   getStoredPresence,
   setStoredPresence,
   resolveUserPresence,
+  type LeafstyPresence,
 } from "./LeafstyStatusBadge";
 import {
   Hash,
