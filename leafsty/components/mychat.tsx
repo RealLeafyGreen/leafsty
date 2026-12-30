@@ -1180,9 +1180,8 @@ export default function MyChat() {
                                       });
                                     }}
                                   >
-                                    <CustomMessage
-                                      message={msg}
-                                      showHeader={showHeader}
+                                                                        <CustomMessage
+                                      msg={msg}
                                       onReply={(target) => setReplyTo(target)}
                                       onSelectUser={(u) =>
                                         setProfileUser({
