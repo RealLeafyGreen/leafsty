@@ -1261,81 +1261,21 @@ const handleChangePresence = async (
       </div>
 
       <div className="relative p-2.5 bg-[#061410] border-t border-emerald-500/15 flex items-center justify-between gap-2 shrink-0">
-        {showPresenceMenu && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="absolute bottom-full left-2.5 mb-2 w-56 rounded-2xl bg-[#081914] border border-emerald-500/30 shadow-2xl p-2 z-50 space-y-1 text-xs"
-          >
-            <div className="px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/75">
-              Set Online Status
-            </div>
-            {(
-              [
-                {
-                  id: "online",
-                  label: "Online",
-                  dot: "bg-emerald-400",
-                  desc: "Active and visible",
-                },
-                {
-                  id: "idle",
-                  label: "Idle",
-                  dot: "bg-amber-400",
-                  desc: "Away from keyboard",
-                },
-                {
-                  id: "dnd",
-                  label: "Do Not Disturb",
-                  dot: "bg-red-500",
-                  desc: "Mute desktop alerts",
-                },
-                {
-                  id: "offline",
-                  label: "Invisible",
-                  dot: "bg-zinc-500",
-                  desc: "Appear offline to others",
-                },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleChangePresence(opt.id)}
-                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition cursor-pointer ${
-                  mePresence === opt.id
-                    ? "bg-emerald-500/20 text-white"
-                    : "text-emerald-100/85 hover:bg-emerald-500/10"
-                }`}
-              >
-                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${opt.dot}`} />
-                <div className="min-w-0 flex-1">
-                  <div className="font-extrabold leading-tight">{opt.label}</div>
-                  <div className="text-[10px] text-emerald-300/60 truncate">
-                    {opt.desc}
-                  </div>
-                </div>
-                {mePresence === opt.id && (
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                )}
-              </button>
-            ))}
-
-            <div className="pt-1 mt-1 border-t border-emerald-500/15">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPresenceMenu(false);
-                  window.dispatchEvent(
-                    new CustomEvent("leafsty:open-settings", {
-                      detail: { tab: "profile" },
-                    })
-                  );
-                }}
-                className="w-full px-2.5 py-1.5 rounded-xl text-left font-bold text-emerald-300 hover:bg-emerald-500/15 transition cursor-pointer"
-              >
-                Edit Custom Status &amp; Profile...
-              </button>
-            </div>
+      {showPresenceMenu && (
+          <div className="absolute bottom-full left-2.5 mb-2 z-50">
+            <LeafstyStatusPicker
+              current={mePresence}
+              onSelect={async (nextStatus) => {
+                setMePresence(nextStatus);
+                const cu: any = client?.user || {};
+                const cc: any = cu.custom || {};
+                if (!cc.statusText && !cu.statusText) {
+                  setMeStatus(PRESENCE_META[nextStatus].label);
+                }
+                await setStoredPresence(nextStatus, currentUserId, true);
+              }}
+              onClose={() => setShowPresenceMenu(false)}
+            />
           </div>
         )}
 
