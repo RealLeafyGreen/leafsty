@@ -68,12 +68,21 @@ export async function setStoredPresence(
 
 export function resolveUserPresence(user: any): LeafstyPresence {
   if (!user) return "offline";
-  const custom = user.leafstyStatus || user.presence || user.status;
-  if (custom === "offline" || user.online === false) return "offline";
-  if (custom === "idle" || custom === "dnd" || custom === "online") {
-    return custom;
+  const c = user.custom || {};
+  const explicit = String(
+    c.leafstyStatus ||
+      c.presenceStatus ||
+      user.leafstyStatus ||
+      user.presenceStatus ||
+      user.presence ||
+      ""
+  ).toLowerCase();
+
+  if (explicit === "offline") return "offline";
+  if (explicit === "idle" || explicit === "dnd" || explicit === "online") {
+    return explicit;
   }
-  return user.online ? "online" : "offline";
+  return user.online === true ? "online" : "offline";
 }
 
 export function LeafstyStatusDot({

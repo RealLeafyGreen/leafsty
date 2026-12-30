@@ -911,6 +911,37 @@ const handleChangePresence = async (
       new CustomEvent("leafsty:channel-read", { detail: { id: cid } })
     );
   };
+  const handleSelectPresence = async (nextStatus: LeafstyPresence) => {
+    setMePresence(nextStatus);
+    const cu: any = client?.user || {};
+    const cc: any = cu.custom || {};
+    if (!cc.statusText && !cu.statusText) {
+      setMeStatus(PRESENCE_META[nextStatus].label);
+    }
+    await setStoredPresence(nextStatus, currentUserId, true);
+    if (client?.partialUpdateUser && currentUserId) {
+      await client
+        .partialUpdateUser({
+          id: currentUserId,
+          set: {
+            leafstyStatus: nextStatus,
+            presenceStatus: nextStatus,
+            custom: {
+              ...cc,
+              leafstyStatus: nextStatus,
+              presenceStatus: nextStatus,
+            },
+          },
+        })
+        .catch(() => {});
+    }
+  };
+  useEffect(() => {
+    if (!client || !currentUserId) return;
+    const initial = getStoredPresence();
+    setMePresence(initial);
+    setStoredPresence(initial, currentUserId, false);
+  }, [client, currentUserId]);    
 
   const handleDeleteChannel = async (e: React.MouseEvent, ch: any) => {
     e.stopPropagation();
