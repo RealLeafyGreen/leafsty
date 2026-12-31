@@ -22,7 +22,7 @@ import {
 import { isLeafstyAdmin } from "@/lib/admins";
 import { LeafstyAvatarWithStatus, resolveUserPresence } from "./LeafstyStatusBadge";
 import StickerMedia from "./StickerMedia";
-import { leafstyConfirm, leafstyPrompt } from "./LeafstyDialog";
+import { leafstyConfirm } from "./LeafstyDialog";
 
 interface LeafstyModPanelProps {
   isOpen: boolean;
@@ -47,6 +47,8 @@ export default function LeafstyModPanel({
   const [userSearch, setUserSearch] = useState("");
   const [banReason, setBanReason] = useState("Violation of Leafsty rules");
   const [leafGrantAmt, setLeafGrantAmt] = useState("500");
+  const [resetTargetId, setResetTargetId] = useState<string | null>(null);
+  const [resetNewPw, setResetNewPw] = useState("");
   const [announcementText, setAnnouncementText] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -177,17 +179,9 @@ export default function LeafstyModPanel({
 
   const handleResetUserPassword = async (targetId: string) => {
     const cleanId = String(targetId).toLowerCase();
-    if (!cleanId) return;
-
-    const newPw = await leafstyPrompt({
-      title: `Reset Password for @${cleanId}`,
-      message: "Enter a new temporary password (minimum 4 characters):",
-      placeholder: "New password...",
-    });
-    if (!newPw || newPw.trim().length < 4) {
-      if (newPw !== null) {
-        setNotice("Password must be at least 4 characters.");
-      }
+    const trimmedPw = resetNewPw.trim();
+    if (!cleanId || trimmedPw.length < 4) {
+      setNotice("Password must be at least 4 characters.");
       return;
     }
 
@@ -199,13 +193,15 @@ export default function LeafstyModPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId: cleanId,
-          newPassword: newPw.trim(),
+          newPassword: trimmedPw,
           adminUserId: currentUserId,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setNotice(`Password reset for @${cleanId}!`);
+        setResetTargetId(null);
+        setResetNewPw("");
       } else {
         setNotice(data?.error || "Password reset failed.");
       }
@@ -213,6 +209,7 @@ export default function LeafstyModPanel({
       setBusy(false);
     }
   };
+
 
   const handleShopReview = async (itemId: string, approve: boolean) => {
     setBusy(true);
@@ -450,10 +447,15 @@ export default function LeafstyModPanel({
                             </button>
                           )}
 
-                            <button
+<button
                             type="button"
                             disabled={busy}
-                            onClick={() => handleResetUserPassword(uid)}
+                            onClick={() => {
+                              setResetTargetId(
+                                resetTargetId === uid ? null : uid
+                              );
+                              setResetNewPw("");
+                            }}
                             className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-[11px] font-bold text-sky-200 inline-flex items-center gap-1 cursor-pointer"
                             title="Reset User Password"
                           >
@@ -470,6 +472,36 @@ export default function LeafstyModPanel({
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
+                          {resetTargetId === uid && (
+                        <div className="w-full pt-2 mt-1 border-t border-emerald-500/15 flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={resetNewPw}
+                            onChange={(e) => setResetNewPw(e.target.value)}
+                            placeholder={`New password for @${uid} (min 4 chars)...`}
+                            autoFocus
+                            className="flex-1 px-3 py-1.5 rounded-xl bg-[#081914] border border-sky-400/35 text-xs text-white focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={busy || resetNewPw.trim().length < 4}
+                            onClick={() => handleResetUserPassword(uid)}
+                            className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-45 text-white text-xs font-extrabold cursor-pointer"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTargetId(null);
+                              setResetNewPw("");
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl bg-[#081914] text-emerald-300 text-xs font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
                         </div>
                       )}
                     </div>
