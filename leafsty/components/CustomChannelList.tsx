@@ -211,6 +211,72 @@ export default function CustomChannelList() {
   "online" | "idle" | "dnd" | "offline"
 >("online");
 const [showPresenceMenu, setShowPresenceMenu] = useState(false);
+const [vcMembersByChannel, setVcMembersByChannel] = useState<
+  Record<
+    string,
+    Record<string, { id: string; name: string; image?: string; seenAt: number }>
+  >
+>({});
+
+useEffect(() => {
+  const applyVcUpdate = (detail: any) => {
+    const chId = String(detail?.channelId || "");
+    const u = detail?.user;
+    const uid = String(u?.id || "");
+    if (!chId || !uid) return;
+
+    setVcMembersByChannel((prev) => {
+      const next = { ...prev };
+      const room = { ...(next[chId] || {}) };
+      if (detail?.vcAction === "leave") {
+        delete room[uid];
+      } else {
+        room[uid] = {
+          id: uid,
+          name: String(u?.name || uid),
+          image: u?.image || "",
+          seenAt: Date.now(),
+        };
+      }
+      next[chId] = room;
+      return next;
+    });
+  };
+
+  const onLocalVc = (e: any) => applyVcUpdate(e?.detail);
+  const onStreamEvent = (e: any) => {
+    if (e?.type === "leafsty_vc_presence") {
+      applyVcUpdate(e);
+    }
+  };
+
+  window.addEventListener("leafsty:vc-presence", onLocalVc);
+  client?.on?.("leafsty_vc_presence", onStreamEvent);
+
+  // Prune stale heartbeats older than 30s
+  const prune = window.setInterval(() => {
+    const cutoff = Date.now() - 30_000;
+    setVcMembersByChannel((prev) => {
+      let changed = false;
+      const next: typeof prev = {};
+      for (const [chId, room] of Object.entries(prev)) {
+        const kept: typeof room = {};
+        for (const [uid, info] of Object.entries(room)) {
+          if (info.seenAt >= cutoff) kept[uid] = info;
+          else changed = true;
+        }
+        next[chId] = kept;
+      }
+      return changed ? next : prev;
+    });
+  }, 10_000);
+
+  return () => {
+    window.removeEventListener("leafsty:vc-presence", onLocalVc);
+    client?.off?.("leafsty_vc_presence", onStreamEvent);
+    window.clearInterval(prune);
+  };
+}, [client]);
 
 const handleChangePresence = async (
   nextStatus: "online" | "idle" | "dnd" | "offline"
@@ -595,7 +661,7 @@ const handleChangePresence = async (
 
       rememberLeafstyChannelKind(channelId, newServerChKind);
 
-      const newCh = client.channel("messaging", channelId, {
+      const newCh: any = client.channel("messaging", channelId, {
         name: cleanName,
         server: srvName,
         serverId: srvId,
@@ -608,23 +674,25 @@ const handleChangePresence = async (
           readOnly: isReadOnly,
         },
         members: [currentUserId],
-      } as any);
-      await newCh.watch({ state: true });
+      });
+      await newCh.watch({ state: true }).catch(() => {});
 
-      if (newCh.data) {
-        const chData = newCh.data as any;
-        chData.channelKind = newServerChKind;
-        chData.readOnly = isReadOnly;
-        chData.server = srvName;
-        chData.serverId = srvId;
-        chData.custom = {
-          ...(chData.custom || {}),
+      newCh.data = {
+        ...(newCh.data || {}),
+        name: cleanName,
+        channelKind: newServerChKind,
+        readOnly: isReadOnly,
+        server: srvName,
+        serverId: srvId,
+        custom: {
+          ...(newCh.data?.custom || {}),
+          name: cleanName,
           server: srvName,
           serverId: srvId,
           channelKind: newServerChKind,
           readOnly: isReadOnly,
-        };
-      }
+        },
+      };
 
       await fetch("/api/channel", {
         method: "POST",
@@ -645,10 +713,30 @@ const handleChangePresence = async (
         }),
       }).catch(() => {});
 
+      if (activeServer && discordCtx?.updateServer) {
+        const prevChs = Array.isArray(activeServer.channels)
+          ? activeServer.channels
+          : [];
+        if (!prevChs.some((c: any) => String(c?.id) === channelId)) {
+          discordCtx.updateServer({
+            ...activeServer,
+            channels: [
+              ...prevChs,
+              {
+                id: channelId,
+                name: cleanName,
+                kind: newServerChKind,
+                readOnly: isReadOnly,
+              },
+            ],
+          });
+        }
+      }
+
       setShowNewServerCh(false);
       setNewServerChName("");
       setChannels((prev) =>
-        prev.some((c) => c.id === channelId) ? prev : [newCh, ...prev]
+        prev.some((c) => String(c?.id) === channelId) ? prev : [...prev, newCh]
       );
       setActiveChannel(newCh);
       window.dispatchEvent(new Event("leafsty:channels-updated"));
@@ -1284,6 +1372,31 @@ const handleChangePresence = async (
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     )}
+                    {kind === "voice" &&
+  Object.values(vcMembersByChannel[String(ch.id)] || {}).length > 0 && (
+    <div className="pl-6 pr-2 py-1 space-y-1">
+      {Object.values(vcMembersByChannel[String(ch.id)] || {}).map((vm) => (
+        <div
+          key={vm.id}
+          className="flex items-center gap-2 px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-100 text-[11px] font-bold"
+        >
+          <div className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[9px] font-black flex items-center justify-center overflow-hidden ring-1 ring-emerald-400/50 shrink-0">
+            {vm.image ? (
+              <img
+                src={vm.image}
+                alt={vm.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              vm.name.charAt(0).toUpperCase()
+            )}
+          </div>
+          <span className="truncate flex-1">{vm.name}</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+        </div>
+      ))}
+    </div>
+  )}
                   </div>
                 </div>
               );

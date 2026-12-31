@@ -121,6 +121,62 @@ export default function ServerVoiceRoom({
       setVideoClient(null);
     };
   }, [apiKey, userId, userName, userImage, channelId]);
+  useEffect(() => {
+    if (!client || !channelId || !userId) return;
+    const vcChannel = client.channel("messaging", channelId);
+    let active = true;
+  
+    const announceJoin = async () => {
+      if (!active) return;
+      await vcChannel.watch().catch(() => {});
+      await vcChannel
+        .sendEvent({
+          type: "leafsty_vc_presence" as any,
+          vcAction: "join",
+          channelId,
+          user: {
+            id: userId,
+            name: userName || userId,
+            image: userImage || "",
+          },
+        })
+        .catch(() => {});
+      window.dispatchEvent(
+        new CustomEvent("leafsty:vc-presence", {
+          detail: {
+            vcAction: "join",
+            channelId,
+            user: { id: userId, name: userName || userId, image: userImage || "" },
+          },
+        })
+      );
+    };
+  
+    announceJoin();
+    const hb = window.setInterval(announceJoin, 12000);
+  
+    return () => {
+      active = false;
+      window.clearInterval(hb);
+      vcChannel
+        .sendEvent({
+          type: "leafsty_vc_presence" as any,
+          vcAction: "leave",
+          channelId,
+          user: { id: userId, name: userName || userId, image: userImage || "" },
+        })
+        .catch(() => {});
+      window.dispatchEvent(
+        new CustomEvent("leafsty:vc-presence", {
+          detail: {
+            vcAction: "leave",
+            channelId,
+            user: { id: userId },
+          },
+        })
+      );
+    };
+  }, [client, channelId, userId, userName, userImage]);  
   function VoiceStage({
     channelName,
     serverName,
