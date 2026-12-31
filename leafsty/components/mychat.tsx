@@ -8,6 +8,7 @@ import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import { registerRuntimeMods, isLeafstyAdmin } from "../lib/admins";
 import ServerForumView from "./ServerForumView";
 import FriendsHomeView from "./FriendsHomeView";
+import NewYearCountdownPill from "./NewYearCountdownPill";
 import {
   LeafstyAvatarWithStatus,
   LeafstyStatusPicker,
@@ -1047,7 +1048,8 @@ export default function MyChat() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                    <LeafsWalletButton currentUserId={currentUserId} />
+                  <NewYearCountdownPill />
+                  <LeafsWalletButton currentUserId={currentUserId} />
 
                     <button
                       type="button"

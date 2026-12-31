@@ -136,6 +136,12 @@ const SLASH_COMMANDS = [
     desc: "Create a live interactive poll in chat",
     template: "/poll ",
   },
+
+  {
+    cmd: "/drop",
+    usage: "/drop 100",
+    description: "Drop a claimable Leafs chest into chat",
+  },
   {
     cmd: "/roll",
     usage: "/roll",
