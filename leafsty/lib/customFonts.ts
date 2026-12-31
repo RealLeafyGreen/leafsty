@@ -110,22 +110,14 @@ export interface LeafstyFontOption {
         document.head.appendChild(activeStyle);
       }
       activeStyle.textContent = `
-        body, body *:not(.font-mono):not(code):not(pre):not(kbd) {
-          font-family: ${resolvedStack} !important;
-        }
-        ${
-          isScaledCustom
-            ? `
-          body .text-\\[10px\\] { font-size: 14px !important; line-height: 1.3 !important; }
-          body .text-\\[11px\\] { font-size: 15px !important; line-height: 1.35 !important; }
-          body .text-xs { font-size: 16px !important; line-height: 1.4 !important; }
-          body .text-sm { font-size: 19px !important; line-height: 1.45 !important; }
-          body .text-base { font-size: 22px !important; line-height: 1.5 !important; }
-          body input, body textarea { font-size: 18px !important; }
-        `
-            : ""
-        }
-      `;
+      main p,
+      main input,
+      main textarea,
+      .leafsty-custom-font {
+        font-family: ${resolvedStack} !important;
+        letter-spacing: 0.01em;
+      }
+    `;
     }
   
     window.dispatchEvent(new CustomEvent("leafsty:font-changed", { detail: font }));
