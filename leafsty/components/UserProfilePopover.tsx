@@ -228,13 +228,12 @@ export default function UserProfilePopover({
   const displayName =
     hydrated.displayName || c.displayName || hydrated.name || hydrated.id;
   const handle = String(hydrated.id || "").toLowerCase();
-  const profilePresence = isMe
-  ? getStoredPresence()
-  : user?.presenceStatus || resolveUserPresence(user);
   const isMe =
     Boolean(hydrated.isCurrentUser) ||
     handle === String(client?.userID || client?.user?.id || "").toLowerCase();
-
+    const profilePresence = isMe
+    ? getStoredPresence()
+    : user?.presenceStatus || resolveUserPresence(user);
   const pronouns = hydrated.pronouns ?? c.pronouns ?? "";
   const statusText =
     hydrated.statusText ?? hydrated.status ?? c.statusText ?? c.status ?? "";
@@ -325,7 +324,7 @@ export default function UserProfilePopover({
           <div className="relative -mt-10 mb-3 flex items-end justify-between">
           <LeafstyAvatarWithStatus
   name={displayName}
-  image={avatarUrl}
+  image={user.image}
   frameUrl={frameUrl}
   status={profilePresence}
   dotSize="md"

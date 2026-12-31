@@ -9,6 +9,7 @@ import VoiceNotePlayer from "../VoiceNotePlayer";
 import PollCard from "../PollCard";
 import { leafstyConfirm } from "../../LeafstyDialog";
 import LeafDropCard from "../LeafDropCard";
+import { useDiscordContext } from "../../../types/DiscordContext";
 import YouTubeEmbedCard, {
   extractYouTubeId,
   extractYouTubeUrl,
