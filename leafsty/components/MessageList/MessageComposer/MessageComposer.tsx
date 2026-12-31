@@ -342,6 +342,15 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
   const sendingRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
+    setShowSlashMenu(false);
+    setShowPlusMenu(false);
+    setShowEmojiPicker(false);
+    setShowGifPicker(false);
+    setShowStickerPicker(false);
+    setShowPollModal(false);
+    setMentionQuery(null);
+  }, [channel?.id]);
+  useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(RECENT_KEY) || "null");
       if (Array.isArray(saved) && saved.length > 0) setRecentEmojis(saved);
@@ -661,58 +670,6 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
         },
         created_at: new Date().toISOString(),
       };
-
-      const dropMatch = trimmed.match(/^\/drop\s+(\d+)$/i);
-      if (dropMatch) {
-        const dropAmount = Math.floor(Number(dropMatch[1]));
-        if (dropAmount < 5) {
-          alert("Minimum Leaf Drop is 5 Leafs.");
-          return;
-        }
-        if (sendingRef.current) return;
-        const senderId = String(
-          client?.userID || (client?.user as any)?.id || ""
-        );
-        if (!senderId) return;
-  
-        sendingRef.current = true;
-        try {
-          const res = await fetch("/api/leafs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "create-drop",
-              userId: senderId,
-              amount: dropAmount,
-            }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data?.drop?.id) {
-            alert(data?.error || "Could not create Leaf Drop.");
-            return;
-          }
-  
-          window.dispatchEvent(new Event("leafsty:leafs-updated"));
-          setText("");
-          if (onCancelReply) onCancelReply();
-  
-          await sendPayload(`Dropped ${dropAmount.toLocaleString()} Leafs!`, [
-            {
-              type: "leafsty_drop",
-              dropId: String(data.drop.id),
-              amount: dropAmount,
-              senderName:
-                (client?.user as any)?.displayName ||
-                client?.user?.name ||
-                senderId,
-              createdAt: Number(data.drop.createdAt || Date.now()),
-            },
-          ]);
-        } finally {
-          sendingRef.current = false;
-        }
-        return;
-      }  
 
       window.dispatchEvent(
         new CustomEvent("leafsty:message-sent", { detail: optimisticMsg })
@@ -1075,6 +1032,55 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
         }
         return;
       }
+    }
+
+    const dropMatch = trimmed.match(/^\/drop\s+(\d+)$/i);
+    if (dropMatch) {
+      const dropAmount = Math.floor(Number(dropMatch[1]));
+      if (dropAmount < 5) {
+        setSendError("Minimum Leaf Drop is 5 Leafs.");
+        return;
+      }
+      const senderId = String(
+        client?.userID || (client?.user as any)?.id || ""
+      );
+      if (!senderId) return;
+
+      setIsUploading(true);
+      setSendError(null);
+      try {
+        const res = await fetch("/api/leafs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "create-drop",
+            userId: senderId,
+            amount: dropAmount,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.drop?.id) {
+          setSendError(data?.error || "Could not create Leaf Drop.");
+          return;
+        }
+
+        window.dispatchEvent(new Event("leafsty:leafs-updated"));
+        await sendPayload(`🍃 Dropped ${dropAmount.toLocaleString()} Leafs!`, [
+          {
+            type: "leafsty_drop",
+            dropId: String(data.drop.id),
+            amount: dropAmount,
+            senderName:
+              (client?.user as any)?.displayName ||
+              client?.user?.name ||
+              senderId,
+            createdAt: Number(data.drop.createdAt || Date.now()),
+          },
+        ]);
+      } finally {
+        setIsUploading(false);
+      }
+      return;
     }
 
     if (trimmed.toLowerCase().startsWith("/poll")) {
@@ -1577,13 +1583,28 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
           </div>
         </div>
       )}
-      {slashMatches.length > 0 && (
-        <div className="mb-2 rounded-2xl bg-[#061410] border border-emerald-500/30 shadow-2xl overflow-hidden">
-          <div className="px-3 py-1.5 bg-[#04120e] border-b border-emerald-500/15 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/80">
-            <span>Leafsty Slash Commands</span>
-            <span>Tab to autocomplete</span>
+            {slashMatches.length > 0 && (
+        <div className="absolute bottom-full left-2.5 right-2.5 mb-2 z-40 rounded-2xl bg-[#061410]/95 backdrop-blur-md border border-emerald-500/35 shadow-2xl overflow-hidden">
+          <div className="px-3 py-1.5 bg-[#04120e] border-b border-emerald-500/15 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/85">
+            <span>Slash Commands ({slashMatches.length})</span>
+            <div className="flex items-center gap-2">
+              <span className="hidden sm:inline text-emerald-300/60">
+                Tab to fill
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSlashMenu(false);
+                  if (text.trim() === "/") setText("");
+                }}
+                aria-label="Close commands"
+                className="p-0.5 rounded hover:bg-emerald-500/20 text-emerald-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-          <div className="p-1.5 space-y-1">
+          <div className="p-1.5 max-h-52 overflow-y-auto space-y-1">
             {slashMatches.map((item, idx) => {
               const tokens = item.usage.split(/\s+/).slice(1);
               return (
@@ -1593,9 +1614,10 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                   onMouseEnter={() => setSlashIndex(idx)}
                   onClick={() => {
                     setText(item.template);
+                    setShowSlashMenu(false);
                     inputRef.current?.focus();
                   }}
-                  className={`w-full flex flex-col gap-1 px-2.5 py-2 rounded-xl text-left text-xs transition cursor-pointer ${
+                  className={`w-full flex flex-col gap-0.5 px-2.5 py-1.5 rounded-xl text-left text-xs transition cursor-pointer ${
                     idx === slashIndex
                       ? "bg-emerald-500/25 text-white"
                       : "text-emerald-100/85 hover:bg-emerald-500/15"
@@ -1608,13 +1630,13 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                     {tokens.map((tok, tIdx) => (
                       <span
                         key={tIdx}
-                        className="px-1.5 py-0.5 rounded-md bg-[#0d261e] border border-emerald-400/35 font-mono text-[10px] font-bold text-emerald-200"
+                        className="px-1.5 py-0.2 rounded-md bg-[#0d261e] border border-emerald-400/35 font-mono text-[10px] font-bold text-emerald-200"
                       >
                         {tok.replace(/[\[\]]/g, "")}
                       </span>
                     ))}
                   </div>
-                  <div className="text-[11px] text-emerald-200/75">
+                  <div className="text-[11px] text-emerald-200/75 truncate">
                     {item.desc}
                   </div>
                 </button>
@@ -1632,7 +1654,9 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                     (u: any) =>
                       u?.id &&
                       String(u.id) !==
-                        String(client?.userID || (client?.user as any)?.id || "")
+                        String(
+                          client?.userID || (client?.user as any)?.id || ""
+                        )
                   )
                   .slice(0, 6)
                   .map((u: any) => {
@@ -1643,6 +1667,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                         type="button"
                         onClick={() => {
                           setText(`${cmdPrefix} ${u.id} `);
+                          setShowSlashMenu(false);
                           inputRef.current?.focus();
                         }}
                         className="px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/30 text-[11px] font-bold text-emerald-100 cursor-pointer"
@@ -2054,6 +2079,8 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   setShowPlusMenu(false);
+                  setShowSlashMenu(false);
+                  if (text.trim() === "/") setText("");
                 }
                 if (slashMatches.length > 0) {
                   if (e.key === "ArrowDown") {

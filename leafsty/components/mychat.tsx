@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
+import LeafstyModPanel from "./LeafstyModPanel";
+import { isLeafstyAdmin } from "@/lib/admins";
 import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import { registerRuntimeMods, isLeafstyAdmin } from "../lib/admins";
@@ -61,6 +63,7 @@ import {
   Volume2,
   ChevronsDown,
   UploadCloud,
+  ShieldAlert,
 } from "lucide-react";
 
 function parseLeafstyDate(rawDate: any): Date | null {
@@ -150,6 +153,7 @@ export default function MyChat() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showCreateServerModal, setShowCreateServerModal] = useState(false);
   const [showShop, setShowShop] = useState(false);
+  const [showModPanel, setShowModPanel] = useState(false);
   useEffect(() => {
     if (!activeChannel || !client?.userID) return;
 
@@ -1049,7 +1053,18 @@ export default function MyChat() {
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                   <NewYearCountdownPill />
-                  <LeafsWalletButton currentUserId={currentUserId} />
+                    <LeafsWalletButton currentUserId={currentUserId} />
+
+                    {isLeafstyAdmin(currentUserId, client?.user) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowModPanel(true)}
+                        title="Leafsty Mod & Admin Panel"
+                        className="p-1.5 sm:p-2 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/35 text-rose-300 transition cursor-pointer shrink-0"
+                      >
+                        <ShieldAlert className="w-4 h-4" />
+                      </button>
+                    )}
 
                     <button
                       type="button"
