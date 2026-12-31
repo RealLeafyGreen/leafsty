@@ -37,11 +37,17 @@ export interface ReplyTarget {
   userName?: string;
 }
 
+export interface ReadReceiptUser {
+  id: string;
+  name: string;
+  image?: string;
+}
+
 export interface CustomMessageProps {
-  message?: any;
-  isLastOwnMessage?: boolean;
+  message: any;
   onReply?: (target: ReplyTarget) => void;
   onSelectUser?: (user: { id: string; name: string; image?: string }) => void;
+  readBy?: ReadReceiptUser[];
 }
 
 function formatMessageDateTime(rawDate: any): string {
@@ -252,11 +258,12 @@ function ChunkedFileDownloadCard({
   );
 }
 
-export default function CustomMessage({
-  message,
-  onReply,
-  onSelectUser,
-}: CustomMessageProps) {
+export default function CustomMessage(
+{ 
+  message, 
+  onReply, 
+  onSelectUser, 
+  readBy = []}: CustomMessageProps) {
   const { client } = useChatContext() as any;
   const discordCtx = useDiscordContext() as any;
   const activeChannel = discordCtx?.activeChannel || null;
@@ -1560,6 +1567,36 @@ export default function CustomMessage({
               </form>
             </div>
           )}
+
+{readBy.length > 0 && (
+        <div
+          title={`Seen by ${readBy.map((u) => u.name).join(", ")}`}
+          className="absolute bottom-1 right-2.5 flex items-center -space-x-1.5 pointer-events-auto select-none z-10"
+        >
+          {readBy.slice(0, 5).map((reader) => (
+            <div
+              key={reader.id}
+              title={`Seen by ${reader.name}`}
+              className="w-4 h-4 rounded-full ring-2 ring-[#0a1d17] bg-emerald-600 text-white text-[8px] font-black flex items-center justify-center overflow-hidden shadow-sm transition-transform hover:scale-125"
+            >
+              {reader.image ? (
+                <img
+                  src={reader.image}
+                  alt={reader.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                reader.name.charAt(0).toUpperCase()
+              )}
+            </div>
+          ))}
+          {readBy.length > 5 && (
+            <span className="px-1 h-4 rounded-full ring-2 ring-[#0a1d17] bg-[#0d261e] text-[8px] font-extrabold text-emerald-200 flex items-center justify-center">
+              +{readBy.length - 5}
+            </span>
+          )}
+        </div>
+      )}
         </div>
       );
     }

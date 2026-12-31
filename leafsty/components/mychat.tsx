@@ -153,6 +153,21 @@ export default function MyChat() {
   const [showCreateServerModal, setShowCreateServerModal] = useState(false);
   const [showShop, setShowShop] = useState(false);
   const [showModPanel, setShowModPanel] = useState(false);
+  const [readTick, setReadTick] = useState(0);
+
+  useEffect(() => {
+    if (!activeChannel) return;
+    activeChannel.markRead?.().catch(() => {});
+
+    const onReadUpdated = () => setReadTick((t) => t + 1);
+    activeChannel.on?.("message.read", onReadUpdated);
+    client?.on?.("message.read", onReadUpdated);
+
+    return () => {
+      activeChannel.off?.("message.read", onReadUpdated);
+      client?.off?.("message.read", onReadUpdated);
+    };
+  }, [activeChannel, client]);
   useEffect(() => {
     if (!activeChannel || !client?.userID) return;
 
@@ -885,7 +900,52 @@ export default function MyChat() {
             window.removeEventListener("leafsty:open-market", openMarket);
             window.removeEventListener("leafsty:open-games", openGames);
           };
-        }, []);          
+        }, []); 
+        
+        const readReceiptsByMsgId = useMemo(() => {
+          const out: Record<
+            string,
+            Array<{ id: string; name: string; image?: string }>
+          > = {};
+          if (!activeChannel?.state?.read || visibleMessages.length === 0) return out;
+      
+          const meLower = currentUserId.toLowerCase();
+          const readEntries = Object.values(activeChannel.state.read) as any[];
+      
+          for (const entry of readEntries) {
+            const rUser = entry?.user;
+            const rId = String(rUser?.id || "").trim();
+            if (!rId || rId.toLowerCase() === meLower) continue;
+      
+            const lastReadMs = parseLeafstyDate(entry?.last_read)?.getTime() || 0;
+            if (!lastReadMs) continue;
+      
+            // Find the latest message in visibleMessages created at or before lastReadMs
+            let latestReadMsgId = "";
+            for (let i = visibleMessages.length - 1; i >= 0; i--) {
+              const m = visibleMessages[i];
+              const mId = String(m?.id || "");
+              if (!mId || mId.startsWith("temp-")) continue;
+              const mMs =
+                parseLeafstyDate(m?.created_at ?? m?.createdAt)?.getTime() || 0;
+              if (mMs > 0 && mMs <= lastReadMs + 1500) {
+                latestReadMsgId = mId;
+                break;
+              }
+            }
+      
+            if (latestReadMsgId) {
+              if (!out[latestReadMsgId]) out[latestReadMsgId] = [];
+              out[latestReadMsgId].push({
+                id: rId,
+                name: String(rUser?.displayName || rUser?.name || rId),
+                image: rUser?.image,
+              });
+            }
+          }
+      
+          return out;
+        }, [activeChannel, visibleMessages, currentUserId, readTick]);      
     
       return (
         <div className="h-dvh w-screen flex overflow-hidden bg-[#071410] text-emerald-50 relative">
@@ -1287,19 +1347,24 @@ export default function MyChat() {
                                           });
                                         }}
                                       >
-                                        <CustomMessage
-                                          message={msg}
-                                          onReply={(target) => setReplyTo(target)}
-                                          onSelectUser={(u) =>
-                                            setProfileUser({
-                                              id: u.id,
-                                              name: u.name || u.id,
-                                              image: u.image,
-                                              isCurrentUser:
-                                                u.id === currentUserId,
-                                            })
-                                          }
-                                        />
+                                                                            <CustomMessage
+                                      message={msg}
+                                      readBy={
+                                        readReceiptsByMsgId[
+                                          String(msg.id || "")
+                                        ] || []
+                                      }
+                                      onReply={(target) => setReplyTo(target)}
+                                      onSelectUser={(u) =>
+                                        setProfileUser({
+                                          id: u.id,
+                                          name: u.name || u.id,
+                                          image: u.image,
+                                          isCurrentUser:
+                                            u.id === currentUserId,
+                                        })
+                                      }
+                                    />
                                       </div>
                                     </React.Fragment>
                                   );
