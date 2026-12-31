@@ -65,20 +65,21 @@ export interface LeafstyFontOption {
     localStorage.setItem(ACTIVE_FONT_KEY, JSON.stringify(font));
   
     if (font.url) {
-      const styleId = `leafsty-font-${font.id}`;
-      if (!document.getElementById(styleId)) {
-        const style = document.createElement("style");
-        style.id = styleId;
-        style.textContent = `
-          @font-face {
-            font-family: '${font.family}';
-            src: url('${font.url}');
-            font-display: swap;
-          }
-        `;
-        document.head.appendChild(style);
-      }
-    }
+        const styleId = `leafsty-font-${font.id}`;
+        if (!document.getElementById(styleId)) {
+          const style = document.createElement("style");
+          style.id = styleId;
+          style.textContent = `
+            @font-face {
+              font-family: '${font.family}';
+              src: url('${font.url}');
+              size-adjust: 118%;
+              font-display: swap;
+            }
+          `;
+          document.head.appendChild(style);
+        }
+      }    
   
     let activeStyle = document.getElementById(
       "leafsty-active-font-override"
