@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useChatContext } from "stream-chat-react";
 import {
   StreamVideoClient,
   StreamVideo,
@@ -121,6 +122,7 @@ export default function ServerVoiceRoom({
       setVideoClient(null);
     };
   }, [apiKey, userId, userName, userImage, channelId]);
+  const { client } = useChatContext() as any;
   useEffect(() => {
     if (!client || !channelId || !userId) return;
     const vcChannel = client.channel("messaging", channelId);
