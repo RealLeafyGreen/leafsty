@@ -1635,6 +1635,13 @@ export default function MyChat() {
   onClose={() => setShowShop(false)}
 />
 
+<LeafstyModPanel
+        isOpen={showModPanel}
+        onClose={() => setShowModPanel(false)}
+        currentUserId={currentUserId}
+        activeChannel={activeChannel}
+      />
+
 {showMarketModal && (
         <LeafstyShopModal
           isOpen={showMarketModal}
