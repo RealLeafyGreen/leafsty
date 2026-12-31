@@ -8,6 +8,7 @@ import { isLeafstyAdmin } from "../../../lib/admins";
 import VoiceNotePlayer from "../VoiceNotePlayer";
 import PollCard from "../PollCard";
 import { leafstyConfirm } from "../../LeafstyDialog";
+import LeafDropCard from "../LeafDropCard";
 import YouTubeEmbedCard, {
   extractYouTubeId,
   extractYouTubeUrl,

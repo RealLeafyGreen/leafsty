@@ -134,73 +134,104 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    if (action === "create-drop") {
-      const sender = String(body?.userId || "").trim().toLowerCase();
-      const amount = Math.floor(Number(body?.amount || 0));
-      if (!sender || amount < 5 || amount > 50_000) {
-        return NextResponse.json(
-          { error: "Drop amount must be between 5 and 50,000 Leafs." },
-          { status: 400 }
-        );
-      }
-      const senderBal = Number(store.balances[sender] ?? 0);
-      if (senderBal < amount) {
-        return NextResponse.json(
-          { error: "Not enough Leafs for this drop." },
-          { status: 400 }
-        );
-      }
-
-      const dropId = `drop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      store.balances[sender] = senderBal - amount;
-      if (!store.drops) store.drops = {};
-      store.drops[dropId] = {
-        id: dropId,
-        senderId: sender,
-        amount,
-        createdAt: Date.now(),
-        claimedBy: null,
-        claimedAt: null,
+    if (action === "create-drop" || action === "claim-drop") {
+      const DROPS_ID = "system-leafsty-drops";
+      const dq = await serverClient
+        .queryUsers({
+          payload: { filter_conditions: { id: { $eq: DROPS_ID } }, limit: 1 },
+        })
+        .catch(() => ({ users: [] }));
+      const dropsUser: any = dq?.users?.[0];
+      const dropsMap: Record<string, any> = {
+        ...(dropsUser?.custom?.drops || dropsUser?.drops || {}),
       };
-      await saveLeafsStore(store);
 
-      return NextResponse.json({
-        ok: true,
-        drop: store.drops[dropId],
-        leafs: store.balances[sender],
-      });
-    }
+      const saveDropsMap = async (nextDrops: Record<string, any>) => {
+        const entries = Object.entries(nextDrops).slice(-200);
+        const trimmedDrops = Object.fromEntries(entries);
+        await serverClient.upsertUsers([
+          {
+            id: DROPS_ID,
+            name: "Leafsty Drops",
+            custom: { drops: trimmedDrops },
+          },
+        ]);
+      };
 
-    if (action === "claim-drop") {
-      const claimer = String(body?.userId || "").trim().toLowerCase();
-      const dropId = String(body?.dropId || "").trim();
-      if (!claimer || !dropId || !store.drops?.[dropId]) {
-        return NextResponse.json(
-          { error: "Drop not found." },
-          { status: 404 }
-        );
-      }
+      if (action === "create-drop") {
+        const amount = Math.floor(Number(body?.amount || 0));
+        if (amount < 5 || amount > 50_000) {
+          return NextResponse.json(
+            { error: "Drop amount must be between 5 and 50,000 Leafs." },
+            { status: 400 }
+          );
+        }
+        if (currentLeafs < amount) {
+          return NextResponse.json(
+            { error: `Not enough Leafs (you have ${currentLeafs}).` },
+            { status: 400 }
+          );
+        }
 
-      const drop = store.drops[dropId];
-      if (drop.claimedBy) {
+        const dropId = `drop_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const nextSenderLeafs = currentLeafs - amount;
+        await saveUserLeafsFields(serverClient, user, {
+          leafs: nextSenderLeafs,
+        });
+
+        const dropObj = {
+          id: dropId,
+          senderId: userId,
+          amount,
+          createdAt: Date.now(),
+          claimedBy: null,
+          claimedAt: null,
+        };
+        dropsMap[dropId] = dropObj;
+        await saveDropsMap(dropsMap);
+
         return NextResponse.json({
-          ok: false,
-          alreadyClaimed: true,
-          drop,
-          leafs: Number(store.balances[claimer] ?? 0),
+          ok: true,
+          drop: dropObj,
+          leafs: nextSenderLeafs,
         });
       }
 
-      drop.claimedBy = claimer;
-      drop.claimedAt = Date.now();
-      store.balances[claimer] = Number(store.balances[claimer] ?? 0) + Number(drop.amount || 0);
-      await saveLeafsStore(store);
+      if (action === "claim-drop") {
+        const dropId = String(body?.dropId || "").trim();
+        const drop = dropsMap[dropId];
+        if (!dropId || !drop) {
+          return NextResponse.json(
+            { error: "Drop not found." },
+            { status: 404 }
+          );
+        }
 
-      return NextResponse.json({
-        ok: true,
-        drop,
-        leafs: store.balances[claimer],
-      });
+        if (drop.claimedBy) {
+          return NextResponse.json({
+            ok: false,
+            alreadyClaimed: true,
+            drop,
+            leafs: currentLeafs,
+          });
+        }
+
+        drop.claimedBy = userId;
+        drop.claimedAt = Date.now();
+        dropsMap[dropId] = drop;
+
+        const nextClaimerLeafs = currentLeafs + Number(drop.amount || 0);
+        await saveUserLeafsFields(serverClient, user, {
+          leafs: nextClaimerLeafs,
+        });
+        await saveDropsMap(dropsMap);
+
+        return NextResponse.json({
+          ok: true,
+          drop,
+          leafs: nextClaimerLeafs,
+        });
+      }
     }
 
     if (action === "daily") {
