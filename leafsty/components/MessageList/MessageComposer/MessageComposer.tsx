@@ -9,6 +9,7 @@ import StickerPicker, { LeafstyStickerItem } from "../StickerPicker";
 import KlipyGifPicker, { KlipyGifItem } from "./KlipyGifPicker";
 import LeafstyGamesModal from "../../LeafstyGamesModal";
 import { enqueueOfflineMessage } from "../../LeafstyOfflineManager";
+import TwemojiImg from "../../Twemoji";
 import {
   ADMIN_SLASH_COMMANDS,
   executeAdminCommand,
@@ -1548,11 +1549,11 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                       onMouseEnter={() => setHoveredEmoji(item)}
                       onFocus={() => setHoveredEmoji(item)}
                       onClick={() => handleInsertEmoji(ch)}
-                      className="text-xl p-1 rounded-lg hover:bg-emerald-500/20 hover:scale-110 transition cursor-pointer flex items-center justify-center"
+                      className="p-1.5 rounded-lg hover:bg-emerald-500/20 hover:scale-110 transition cursor-pointer flex items-center justify-center"
                     >
-                      {ch}
+                      <TwemojiImg emoji={ch} className="w-6 h-6 object-contain" />
                     </button>
-                  );
+                  );   
                 })
               )}
             </div>
@@ -1561,7 +1562,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
             {activePreview ? (
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-2xl leading-none">
-                  {applyTone(activePreview)}
+                <TwemojiImg emoji={applyTone(activePreview)} className="w-7 h-7 object-contain shrink-0" />
                 </span>
                 <div className="min-w-0">
                   <div className="font-mono text-xs font-bold text-emerald-200 truncate">

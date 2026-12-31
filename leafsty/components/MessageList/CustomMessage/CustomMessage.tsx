@@ -9,6 +9,7 @@ import VoiceNotePlayer from "../VoiceNotePlayer";
 import PollCard from "../PollCard";
 import { leafstyConfirm } from "../../LeafstyDialog";
 import LeafDropCard from "../LeafDropCard";
+import TwemojiText, { TwemojiImg } from "../../Twemoji";
 import YouTubeEmbedCard, {
   extractYouTubeId,
   extractYouTubeUrl,
@@ -954,7 +955,7 @@ export default function CustomMessage(
                 onClick={() => handleToggleReaction(emoji)}
                 className="text-base hover:scale-125 transition-transform px-1 cursor-pointer"
               >
-                {emoji}
+                <TwemojiImg emoji={emoji} className="w-4 h-4 inline-block select-none" />
               </button>
             ))}
           </div>
@@ -1402,7 +1403,7 @@ export default function CustomMessage(
                         : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80 hover:border-emerald-400/40"
                     }`}
                   >
-                    <span>{emoji}</span>
+                    <span><TwemojiImg emoji={emoji} className="w-4 h-4 inline-block select-none" /></span>
                     <span className="text-[11px]">{count}</span>
                   </button>
                 ))}
@@ -1597,6 +1598,7 @@ export default function CustomMessage(
           )}
         </div>
       )}
+      return <TwemojiText text={str} />;
         </div>
       );
     }

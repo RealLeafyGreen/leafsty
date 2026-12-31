@@ -2,56 +2,77 @@
 
 import React from "react";
 
-export function toTwemojiCode(emoji: string): string {
-  const cps: string[] = [];
-  for (const sym of Array.from(emoji)) {
-    const cp = sym.codePointAt(0);
-    if (!cp) continue;
-    if (cp === 0xfe0f && !emoji.includes("\u200d")) continue;
-    cps.push(cp.toString(16).toLowerCase());
+const TWEMOJI_BASE =
+  "https://jsdelivr.net";
+
+export function emojiToTwemojiUrl(emoji: string): string {
+  const codePoints: string[] = [];
+  for (const symbol of Array.from(emoji)) {
+    const cp = symbol.codePointAt(0);
+    if (cp !== undefined) {
+      codePoints.push(cp.toString(16));
+    }
   }
-  return cps.join("-");
+  // Twemoji omits fe0f when not joined with ZWJ (200d)
+  const joined = codePoints.includes("200d")
+    ? codePoints.join("-")
+    : codePoints.filter((cp) => cp !== "fe0f").join("-");
+  return `${TWEMOJI_BASE}/${joined}.svg`;
 }
 
-export function Twemoji({
+export function TwemojiImg({
   emoji,
-  className = "w-5 h-5 inline-block",
+  className = "inline-block w-[1.15em] h-[1.15em] align-[-0.2em] select-none",
 }: {
   emoji: string;
   className?: string;
 }) {
-  const code = toTwemojiCode(emoji);
-  if (!code) return null;
-
   return (
     <img
-      src={`/api/twemoji?code=${code}`}
+      src={emojiToTwemojiUrl(emoji)}
       alt={emoji}
       draggable={false}
+      loading="lazy"
+      onError={(e) => {
+        // Fallback to native glyph if an obscure sequence isn't on CDN
+        const span = document.createElement("span");
+        span.textContent = emoji;
+        e.currentTarget.replaceWith(span);
+      }}
       className={className}
     />
   );
 }
 
-export function TwemojiText({ text }: { text: string }) {
-  const parts = text.split(
-    /(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*)/gu
-  );
+// Matches full Unicode emoji sequences (flags, skin tones, ZWJ families, keycaps, pictographs)
+const EMOJI_REGEX =
+  /(\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)/gu;
+
+export default function TwemojiText({
+  text,
+  emojiClassName = "inline-block w-[1.2em] h-[1.2em] mx-[0.05em] align-[-0.22em] select-none",
+}: {
+  text: string;
+  emojiClassName?: string;
+}) {
+  if (!text) return null;
+  const parts = text.split(EMOJI_REGEX);
 
   return (
     <>
-      {parts.map((part, i) => {
+      {parts.map((part, idx) => {
         if (!part) return null;
-        if (/\p{Extended_Pictographic}/u.test(part)) {
+        if (EMOJI_REGEX.test(part)) {
+          EMOJI_REGEX.lastIndex = 0;
           return (
-            <Twemoji
-              key={i}
+            <TwemojiImg
+              key={idx}
               emoji={part}
-              className="inline-block w-5 h-5 align-[-0.25em] mx-0.5"
+              className={emojiClassName}
             />
           );
         }
-        return <React.Fragment key={i}>{part}</React.Fragment>;
+        return <React.Fragment key={idx}>{part}</React.Fragment>;
       })}
     </>
   );
