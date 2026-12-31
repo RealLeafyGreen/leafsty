@@ -80,16 +80,34 @@ export interface LeafstyFontOption {
       }
     }
   
-    document.documentElement.style.setProperty(
-      "--leafsty-user-font",
-      font.family === "inherit"
-        ? "var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif"
-        : `'${font.family}', ui-sans-serif, system-ui, sans-serif`
-    );
-    document.body.style.fontFamily =
-      font.family === "inherit"
-        ? ""
-        : `'${font.family}', ui-sans-serif, system-ui, sans-serif`;
+    let activeStyle = document.getElementById(
+      "leafsty-active-font-override"
+    ) as HTMLStyleElement | null;
+  
+    if (font.family === "inherit") {
+      if (activeStyle) activeStyle.remove();
+      document.documentElement.style.removeProperty("--font-sans");
+      document.body.style.fontFamily = "";
+    } else {
+      const resolvedStack =
+        font.id === "mono" || font.id === "rounded" || font.id === "serif"
+          ? font.family
+          : `'${font.family}', ui-sans-serif, system-ui, sans-serif`;
+  
+      document.documentElement.style.setProperty("--font-sans", resolvedStack);
+      document.body.style.fontFamily = resolvedStack;
+  
+      if (!activeStyle) {
+        activeStyle = document.createElement("style");
+        activeStyle.id = "leafsty-active-font-override";
+        document.head.appendChild(activeStyle);
+      }
+      activeStyle.textContent = `
+        body, body *:not(.font-mono):not(code):not(pre):not(kbd) {
+          font-family: ${resolvedStack} !important;
+        }
+      `;
+    }
   
     window.dispatchEvent(new CustomEvent("leafsty:font-changed", { detail: font }));
-  }  
+  }   
