@@ -18,6 +18,7 @@ import {
   setStoredPresence,
   resolveUserPresence,
 } from "./LeafstyStatusBadge";
+import { applyLeafstyFont, getActiveFont } from "@/lib/customFonts";
 import DmSettingsModal from "./DmSettingsModal";
 import LeafsWalletButton from "./LeafsWalletButton";
 import RejoinCallPrompt, {
@@ -922,6 +923,10 @@ export default function MyChat() {
             window.removeEventListener("leafsty:open-games", openGames);
           };
         }, []); 
+
+        useEffect(() => {
+          applyLeafstyFont(getActiveFont());
+        }, []);        
         
         const readReceiptsByMsgId = useMemo(() => {
           const out: Record<
@@ -940,8 +945,6 @@ export default function MyChat() {
       
             const lastReadMs = parseLeafstyDate(entry?.last_read)?.getTime() || 0;
             if (!lastReadMs) continue;
-      
-            // Find the latest message in visibleMessages created at or before lastReadMs
             let latestReadMsgId = "";
             for (let i = visibleMessages.length - 1; i >= 0; i--) {
               const m = visibleMessages[i];

@@ -19,6 +19,7 @@ import {
   resolveUserPresence,
 } from "./LeafstyStatusBadge";
 import { LEAFSTY_SOCIAL_PLATFORMS } from "../utils/leafstySocials";
+import LeafstyFontPicker from "./LeafstyFontPicker";
 
 export interface ProfilePopoverUser {
   id: string;
@@ -544,10 +545,16 @@ export default function UserProfilePopover({
               >
                 Send
               </button>
-            </form>
-          )}
+              </form>
+            )}
+
+            {isMe && (
+              <div className="pt-2">
+                <LeafstyFontPicker />
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
 }
