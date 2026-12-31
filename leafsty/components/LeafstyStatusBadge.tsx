@@ -88,7 +88,7 @@ export function resolveUserPresence(user: any): LeafstyPresence {
 export function LeafstyStatusDot({
   status = "offline",
   size = "sm",
-  ringColor = "#04120e",
+  ringColor = "#081914",
 }: {
   status?: LeafstyPresence | string;
   size?: "xs" | "sm" | "md";
@@ -99,37 +99,108 @@ export function LeafstyStatusDot({
       ? status
       : "offline";
 
-  const px = size === "xs" ? 11 : size === "md" ? 15 : 13;
+  const px = size === "xs" ? 12 : size === "md" ? 16 : 14;
 
   return (
-    <span
-      style={{
-        width: px,
-        height: px,
-        backgroundColor: ringColor,
-      }}
-      className="inline-flex items-center justify-center rounded-full p-[1.5px] shrink-0 leading-none"
-    >
-      {s === "online" && (
-        <span className="w-full h-full rounded-full bg-emerald-400 block" />
-      )}
-      {s === "idle" && (
-        <svg viewBox="0 0 16 16" className="w-full h-full block">
-          <path
-            d="M11.5 11.2A5.5 5.5 0 0 1 6.3 2.5a5.5 5.5 0 1 0 7.2 7.2 5.4 5.4 0 0 1-2 1.5z"
-            fill="#fbbf24"
+    <>
+      <style jsx global>{`
+        @keyframes leafstyStatusPop {
+          0% {
+            transform: scale(0.55);
+            opacity: 0.4;
+          }
+          70% {
+            transform: scale(1.12);
+            opacity: 1;
+          }
+          100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+        }
+        @keyframes leafstyOnlineBreathe {
+          0%,
+          100% {
+            transform: scale(1);
+            box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55);
+          }
+          50% {
+            transform: scale(1.06);
+            box-shadow: 0 0 5px 1px rgba(52, 211, 153, 0.45);
+          }
+        }
+        @keyframes leafstyIdleSway {
+          0%,
+          100% {
+            transform: rotate(-4deg);
+          }
+          50% {
+            transform: rotate(8deg);
+          }
+        }
+        @keyframes leafstyDndPulse {
+          0%,
+          100% {
+            transform: scaleX(1);
+          }
+          50% {
+            transform: scaleX(0.84);
+          }
+        }
+      `}</style>
+
+      <span
+        key={s}
+        style={{
+          width: px,
+          height: px,
+          minWidth: px,
+          minHeight: px,
+          backgroundColor: ringColor,
+          animation: "leafstyStatusPop 280ms cubic-bezier(0.34, 1.56, 0.64, 1)",
+        }}
+        className="inline-flex items-center justify-center rounded-full p-[2px] shrink-0 aspect-square leading-none"
+      >
+        {s === "online" && (
+          <span
+            style={{ animation: "leafstyOnlineBreathe 2.4s ease-in-out infinite" }}
+            className="w-full h-full rounded-full bg-emerald-400 block"
           />
-        </svg>
-      )}
-      {s === "dnd" && (
-        <span className="w-full h-full rounded-full bg-rose-500 flex items-center justify-center">
-          <span className="w-[64%] h-[22%] rounded-full bg-[#04120e] block" />
-        </span>
-      )}
-      {s === "offline" && (
-        <span className="w-full h-full rounded-full border-[2px] border-zinc-400 bg-[#04120e] block" />
-      )}
-    </span>
+        )}
+        {s === "idle" && (
+          <svg
+            viewBox="0 0 16 16"
+            style={{ animation: "leafstyIdleSway 3.2s ease-in-out infinite" }}
+            className="w-full h-full block origin-center"
+          >
+            <path
+              d="M11.5 11.2A5.5 5.5 0 0 1 6.3 2.5a5.5 5.5 0 1 0 7.2 7.2 5.4 5.4 0 0 1-2 1.5z"
+              fill="#fbbf24"
+            />
+          </svg>
+        )}
+        {s === "dnd" && (
+          <span className="w-full h-full rounded-full bg-rose-500 flex items-center justify-center">
+            <span
+              style={{ animation: "leafstyDndPulse 2.2s ease-in-out infinite" }}
+              className="w-[62%] h-[22%] rounded-full bg-[#081914] block"
+            />
+          </span>
+        )}
+        {s === "offline" && (
+          <svg viewBox="0 0 16 16" className="w-full h-full block">
+            <circle
+              cx="8"
+              cy="8"
+              r="5.6"
+              fill="none"
+              stroke="#9ca3af"
+              strokeWidth="2.6"
+            />
+          </svg>
+        )}
+      </span>
+    </>
   );
 }
 
