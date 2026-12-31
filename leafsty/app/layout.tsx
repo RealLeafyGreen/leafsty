@@ -3,6 +3,7 @@ import "./globals.css";
 import LeafstyOfflineManager from "../components/LeafstyOfflineManager";
 import LeafstyUpdateNotifier from "../components/LeafstyUpdateNotifier";
 import { DiscordContextProvider } from "../types/DiscordContext";
+import TwemojiGlobalParser from "@/components/TwemojiGlobalParser";
 
 export const metadata: Metadata = {
   title: "Leafsty",
@@ -30,6 +31,7 @@ export default function RootLayout({
         <DiscordContextProvider>
           <LeafstyOfflineManager />
           <LeafstyUpdateNotifier />
+          <TwemojiGlobalParser />
           {children}
         </DiscordContextProvider>
       </body>
