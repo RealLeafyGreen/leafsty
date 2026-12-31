@@ -67,7 +67,6 @@ export interface LeafstyFontOption {
     localStorage.setItem(ACTIVE_FONT_KEY, JSON.stringify(font));
   
     if (font.url) {
-      const scalePct = font.id === "leafster" ? 150 : font.sizeAdjust || 135;
       const styleId = `leafsty-font-${font.id}`;
       let style = document.getElementById(styleId) as HTMLStyleElement | null;
       if (!style) {
@@ -79,7 +78,6 @@ export interface LeafstyFontOption {
         @font-face {
           font-family: '${font.family}';
           src: url('${font.url}');
-          size-adjust: ${scalePct}%;
           font-display: swap;
         }
       `;
@@ -89,10 +87,11 @@ export interface LeafstyFontOption {
       "leafsty-active-font-override"
     ) as HTMLStyleElement | null;
   
+    document.documentElement.style.fontSize = "";
+  
     if (font.family === "inherit") {
       if (activeStyle) activeStyle.remove();
       document.documentElement.style.removeProperty("--font-sans");
-      document.documentElement.style.fontSize = "";
       document.body.style.fontFamily = "";
     } else {
       const resolvedStack =
@@ -103,7 +102,6 @@ export interface LeafstyFontOption {
       const isScaledCustom = Boolean(font.url) || font.id === "leafster";
   
       document.documentElement.style.setProperty("--font-sans", resolvedStack);
-      document.documentElement.style.fontSize = isScaledCustom ? "135%" : "";
       document.body.style.fontFamily = resolvedStack;
   
       if (!activeStyle) {
@@ -115,8 +113,20 @@ export interface LeafstyFontOption {
         body, body *:not(.font-mono):not(code):not(pre):not(kbd) {
           font-family: ${resolvedStack} !important;
         }
+        ${
+          isScaledCustom
+            ? `
+          body .text-\\[10px\\] { font-size: 14px !important; line-height: 1.3 !important; }
+          body .text-\\[11px\\] { font-size: 15px !important; line-height: 1.35 !important; }
+          body .text-xs { font-size: 16px !important; line-height: 1.4 !important; }
+          body .text-sm { font-size: 19px !important; line-height: 1.45 !important; }
+          body .text-base { font-size: 22px !important; line-height: 1.5 !important; }
+          body input, body textarea { font-size: 18px !important; }
+        `
+            : ""
+        }
       `;
     }
   
     window.dispatchEvent(new CustomEvent("leafsty:font-changed", { detail: font }));
-  }    
+  }     
