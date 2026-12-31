@@ -324,7 +324,7 @@ export default function UserProfilePopover({
           <div className="relative -mt-10 mb-3 flex items-end justify-between">
           <LeafstyAvatarWithStatus
   name={displayName}
-  image={user.image}
+  image={user?.image}
   frameUrl={frameUrl}
   status={profilePresence}
   dotSize="md"
