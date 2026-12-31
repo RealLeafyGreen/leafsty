@@ -1598,7 +1598,6 @@ export default function CustomMessage(
           )}
         </div>
       )}
-      return <TwemojiText text={str} />;
         </div>
       );
     }

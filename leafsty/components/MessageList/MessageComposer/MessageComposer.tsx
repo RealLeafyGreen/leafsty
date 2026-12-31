@@ -9,7 +9,7 @@ import StickerPicker, { LeafstyStickerItem } from "../StickerPicker";
 import KlipyGifPicker, { KlipyGifItem } from "./KlipyGifPicker";
 import LeafstyGamesModal from "../../LeafstyGamesModal";
 import { enqueueOfflineMessage } from "../../LeafstyOfflineManager";
-import TwemojiImg from "../../Twemoji";
+import { TwemojiImg } from "../../Twemoji";
 import {
   ADMIN_SLASH_COMMANDS,
   executeAdminCommand,
