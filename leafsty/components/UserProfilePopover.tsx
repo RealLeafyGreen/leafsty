@@ -12,10 +12,7 @@ import {
 } from "lucide-react";
 import {
   LeafstyAvatarWithStatus,
-  LeafstyStatusPicker,
-  PRESENCE_META,
   getStoredPresence,
-  setStoredPresence,
   resolveUserPresence,
 } from "./LeafstyStatusBadge";
 import { LEAFSTY_SOCIAL_PLATFORMS } from "../utils/leafstySocials";
@@ -231,6 +228,9 @@ export default function UserProfilePopover({
   const displayName =
     hydrated.displayName || c.displayName || hydrated.name || hydrated.id;
   const handle = String(hydrated.id || "").toLowerCase();
+  const profilePresence = isMe
+  ? getStoredPresence()
+  : user?.presenceStatus || resolveUserPresence(user);
   const isMe =
     Boolean(hydrated.isCurrentUser) ||
     handle === String(client?.userID || client?.user?.id || "").toLowerCase();
@@ -323,18 +323,16 @@ export default function UserProfilePopover({
 
         <div className="px-5 pb-5">
           <div className="relative -mt-10 mb-3 flex items-end justify-between">
-            <LeafstyAvatarWithStatus
-              name={displayName}
-              image={hydrated.image}
-              frameUrl={frameUrl}
-              online={cardPresence !== "offline"}
-              presenceStatus={cardPresence}
-              sizeClass="w-20 h-20"
-              textClass="text-2xl"
-              ringClass={
-                isDark ? "ring-4 ring-[#081914]" : "ring-4 ring-white"
-              }
-            />
+          <LeafstyAvatarWithStatus
+  name={displayName}
+  image={avatarUrl}
+  frameUrl={frameUrl}
+  status={profilePresence}
+  dotSize="md"
+  dotRingColor="#081914"
+  sizeClass="w-20 h-20"
+  textClass="text-2xl"
+/>
 
             {isMe ? (
               <button
