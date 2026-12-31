@@ -17,11 +17,12 @@ import {
   Send,
   Loader2,
   Coins,
+  KeyRound,
 } from "lucide-react";
 import { isLeafstyAdmin } from "@/lib/admins";
 import { LeafstyAvatarWithStatus, resolveUserPresence } from "./LeafstyStatusBadge";
 import StickerMedia from "./StickerMedia";
-import { leafstyConfirm } from "./LeafstyDialog";
+import { leafstyConfirm, leafstyPrompt } from "./LeafstyDialog";
 
 interface LeafstyModPanelProps {
   isOpen: boolean;
@@ -168,6 +169,45 @@ export default function LeafstyModPanel({
         window.dispatchEvent(new Event("leafsty:channels-updated"));
       } else {
         setNotice(data?.error || "Moderation action failed.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResetUserPassword = async (targetId: string) => {
+    const cleanId = String(targetId).toLowerCase();
+    if (!cleanId) return;
+
+    const newPw = await leafstyPrompt({
+      title: `Reset Password for @${cleanId}`,
+      message: "Enter a new temporary password (minimum 4 characters):",
+      placeholder: "New password...",
+    });
+    if (!newPw || newPw.trim().length < 4) {
+      if (newPw !== null) {
+        setNotice("Password must be at least 4 characters.");
+      }
+      return;
+    }
+
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: cleanId,
+          newPassword: newPw.trim(),
+          adminUserId: currentUserId,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setNotice(`Password reset for @${cleanId}!`);
+      } else {
+        setNotice(data?.error || "Password reset failed.");
       }
     } finally {
       setBusy(false);
@@ -409,6 +449,17 @@ export default function LeafstyModPanel({
                               <span>Ban</span>
                             </button>
                           )}
+
+                            <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleResetUserPassword(uid)}
+                            className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/30 text-[11px] font-bold text-sky-200 inline-flex items-center gap-1 cursor-pointer"
+                            title="Reset User Password"
+                          >
+                            <KeyRound className="w-3 h-3" />
+                            <span>Reset PW</span>
+                          </button>
 
                           <button
                             type="button"
