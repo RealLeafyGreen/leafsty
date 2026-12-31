@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chat, useCreateChatClient } from "stream-chat-react";
-import MyChat from "../components/mychat";
+import MyChat from "../components/MyChat";
 import { StreamChat } from "stream-chat";
 import LandingPage from "../components/landingPage";
 import { DiscordContextProvider } from "../types/DiscordContext";
