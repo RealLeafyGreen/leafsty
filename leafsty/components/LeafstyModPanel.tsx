@@ -455,7 +455,29 @@ export default function LeafstyModPanel({
                         {rep.details}
                       </p>
                     )}
-                    <div className="pt-1 flex justify-end">
+                                        <div className="pt-1 flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await fetch("/api/moderation", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              action: "dismiss-report",
+                              userId: currentUserId,
+                              reportId: rep.id,
+                            }),
+                          });
+                          if (res.ok) {
+                            setReports((prev) =>
+                              prev.filter((r) => r.id !== rep.id)
+                            );
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#081914] hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-200 text-[11px] font-bold cursor-pointer"
+                      >
+                        Dismiss
+                      </button>
                       <button
                         type="button"
                         onClick={() =>

@@ -4,6 +4,7 @@ import { isLeafstyAdmin, LEAFSTY_ADMIN_IDS } from "../../../lib/admins";
 
 const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
 const apiSecret = process.env.STREAM_API_SECRET || "";
+const REPORTS_USER_ID = "system-leafsty-reports";
 
 async function checkServerAdminOrMod(
   serverClient: StreamClient | null,
@@ -21,6 +22,35 @@ async function checkServerAdminOrMod(
   } catch {
     return false;
   }
+}
+
+async function readStoredReports(serverClient: StreamClient | null): Promise<any[]> {
+  if (!serverClient) return [];
+  try {
+    const rq = await serverClient.queryUsers({
+      payload: { filter_conditions: { id: { $eq: REPORTS_USER_ID } }, limit: 1 },
+    });
+    const repUser: any = rq?.users?.[0];
+    if (Array.isArray(repUser?.custom?.reports)) return repUser.custom.reports;
+    if (Array.isArray(repUser?.reports)) return repUser.reports;
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+async function saveStoredReports(
+  serverClient: StreamClient | null,
+  reports: any[]
+) {
+  if (!serverClient) return;
+  await serverClient.upsertUsers([
+    {
+      id: REPORTS_USER_ID,
+      name: "Leafsty Reports",
+      custom: { reports: reports.slice(0, 250) },
+    },
+  ]);
 }
 
 export async function POST(req: Request) {
@@ -43,8 +73,8 @@ export async function POST(req: Request) {
         });
       }
       const q = await serverClient
-      .queryUsers({ payload: { filter_conditions: {}, limit: 100 } })
-      .catch(() => ({ users: [] }));
+        .queryUsers({ payload: { filter_conditions: {}, limit: 100 } })
+        .catch(() => ({ users: [] }));
       const dynamicMods = (q?.users || [])
         .filter((u: any) => Boolean(u?.custom?.isMod || u?.isMod))
         .map((u: any) => String(u.id).toLowerCase());
@@ -52,6 +82,27 @@ export async function POST(req: Request) {
         ok: true,
         mods: Array.from(new Set([...LEAFSTY_ADMIN_IDS, ...dynamicMods])),
       });
+    }
+
+    if (action === "list-reports") {
+      const canView = await checkServerAdminOrMod(serverClient, userId);
+      if (!canView) {
+        return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+      }
+      const reports = await readStoredReports(serverClient);
+      return NextResponse.json({ ok: true, reports });
+    }
+
+    if (action === "dismiss-report") {
+      const canView = await checkServerAdminOrMod(serverClient, userId);
+      if (!canView) {
+        return NextResponse.json({ error: "Not authorized" }, { status: 403 });
+      }
+      const reportId = String(body?.reportId || "").trim();
+      const existing = await readStoredReports(serverClient);
+      const nextReports = existing.filter((r: any) => String(r.id) !== reportId);
+      await saveStoredReports(serverClient, nextReports);
+      return NextResponse.json({ ok: true, reports: nextReports });
     }
 
     if (!userId || !targetUserId) {
@@ -111,6 +162,67 @@ export async function POST(req: Request) {
       });
     }
 
+    if (action === "ban" || action === "unban") {
+      const canBan = await checkServerAdminOrMod(serverClient, userId);
+      if (!canBan) {
+        return NextResponse.json(
+          { error: "Only Leafsty admins/mods can ban or unban users." },
+          { status: 403 }
+        );
+      }
+      if (LEAFSTY_ADMIN_IDS.has(targetUserId)) {
+        return NextResponse.json(
+          { error: "Cannot ban a core Leafsty admin." },
+          { status: 400 }
+        );
+      }
+      if (!serverClient) {
+        return NextResponse.json(
+          { error: "Server client unavailable" },
+          { status: 500 }
+        );
+      }
+
+      const isBan = action === "ban";
+      const reason = String(body?.reason || "Violation of Leafsty rules").slice(0, 300);
+
+      const q = await serverClient.queryUsers({
+        payload: { filter_conditions: { id: targetUserId } },
+      });
+      const existing: any = q?.users?.[0];
+      if (existing) {
+        await serverClient.upsertUsers([
+          {
+            id: targetUserId,
+            custom: {
+              ...(existing.custom || {}),
+              banned: isBan,
+              banReason: isBan ? reason : "",
+            },
+          },
+        ]);
+      }
+
+      if (isBan) {
+        await (serverClient as any).banUser?.({
+          target_user_id: targetUserId,
+          banned_by_id: userId,
+          reason,
+        }).catch(() => {});
+      } else {
+        await (serverClient as any).unbanUser?.({
+          target_user_id: targetUserId,
+        }).catch(() => {});
+      }
+
+      return NextResponse.json({
+        ok: true,
+        action,
+        targetUserId,
+        banned: isBan,
+      });
+    }
+
     if (action === "block" || action === "unblock") {
       return NextResponse.json({
         ok: true,
@@ -123,14 +235,17 @@ export async function POST(req: Request) {
     if (action === "report") {
       const reason = String(body?.reason || "Inappropriate behavior").slice(0, 300);
       const details = String(body?.details || "").slice(0, 1000);
-      console.warn("[LEAFSTY USER REPORT]", {
-        reportedBy: userId,
+      const newReport = {
+        id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        userId,
         targetUserId,
         reason,
         details,
-        timestamp: new Date().toISOString(),
-      });
-      return NextResponse.json({ ok: true, reported: true });
+        createdAt: Date.now(),
+      };
+      const existing = await readStoredReports(serverClient);
+      await saveStoredReports(serverClient, [newReport, ...existing]);
+      return NextResponse.json({ ok: true, reported: true, report: newReport });
     }
 
     if (action === "delete-message") {
