@@ -154,6 +154,8 @@ export default function MyChat() {
   const [showShop, setShowShop] = useState(false);
   const [showModPanel, setShowModPanel] = useState(false);
   const [readTick, setReadTick] = useState(0);
+  const [firstUnreadMsgId, setFirstUnreadMsgId] = useState<string | null>(null);
+  const [unreadCountSnapshot, setUnreadCountSnapshot] = useState<number>(0);
 
   useEffect(() => {
     if (!activeChannel) return;
@@ -169,21 +171,40 @@ export default function MyChat() {
     };
   }, [activeChannel, client]);
   useEffect(() => {
-    if (!activeChannel || !client?.userID) return;
+    if (!activeChannel) {
+      setFirstUnreadMsgId(null);
+      setUnreadCountSnapshot(0);
+      return;
+    }
 
-    const markCurrentRead = () => {
-      if (typeof activeChannel.markRead === "function") {
-        activeChannel.markRead().catch(() => {});
+    const meRead = activeChannel.state?.read?.[currentUserId];
+    const lastReadMs = parseLeafstyDate(meRead?.last_read)?.getTime() || 0;
+    const msgs: any[] = activeChannel.state?.messages || [];
+    const meLower = currentUserId.toLowerCase();
+
+    if (lastReadMs > 0 && msgs.length > 0) {
+      const unreadMsgs = msgs.filter((m: any) => {
+        const senderId = String(m?.user?.id || "").toLowerCase();
+        if (!senderId || senderId === meLower) return false;
+        const mMs =
+          parseLeafstyDate(m?.created_at ?? m?.createdAt)?.getTime() || 0;
+        return mMs > lastReadMs;
+      });
+
+      if (unreadMsgs.length > 0) {
+        setFirstUnreadMsgId(String(unreadMsgs[0].id));
+        setUnreadCountSnapshot(unreadMsgs.length);
+      } else {
+        setFirstUnreadMsgId(null);
+        setUnreadCountSnapshot(0);
       }
-    };
+    } else {
+      setFirstUnreadMsgId(null);
+      setUnreadCountSnapshot(0);
+    }
 
-    markCurrentRead();
-    const sub = activeChannel.on?.("message.new", markCurrentRead);
-
-    return () => {
-      sub?.unsubscribe?.();
-    };
-  }, [activeChannel, client?.userID]);
+    activeChannel.markRead?.().catch(() => {});
+  }, [activeChannel?.id]);
 
   useEffect(() => {
     const openModal = () => setShowCreateServerModal(true);
@@ -1327,7 +1348,34 @@ export default function MyChat() {
                                           </span>
                                           <div className="flex-1 h-px bg-emerald-500/15" />
                                         </div>
-                                      )}       
+                                      )}   
+
+                                                                        {firstUnreadMsgId &&
+                                    String(msg.id) === firstUnreadMsgId && (
+                                      <div className="flex items-center gap-2.5 my-3 select-none">
+                                        <div className="flex-1 h-[1.5px] bg-gradient-to-r from-transparent via-emerald-400/70 to-emerald-400" />
+                                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/45 shadow-sm shadow-emerald-950/50">
+                                          <span className="text-[10px] font-black uppercase tracking-wider text-emerald-200">
+                                            {" "}
+                                            {unreadCountSnapshot > 0
+                                              ? `${unreadCountSnapshot} Unread`
+                                              : "New Messages"}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setFirstUnreadMsgId(null);
+                                              setUnreadCountSnapshot(0);
+                                              activeChannel?.markRead?.().catch(() => {});
+                                            }}
+                                            className="px-1.5 py-0.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/35 text-[9px] font-extrabold text-emerald-100 transition cursor-pointer"
+                                          >
+                                            Mark Read
+                                          </button>
+                                        </div>
+                                        <div className="flex-1 h-[1.5px] bg-gradient-to-l from-transparent via-emerald-400/70 to-emerald-400" />
+                                      </div>
+                                    )}    
 
                                       <div
                                         onContextMenuCapture={(e) => {
