@@ -655,6 +655,58 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
         created_at: new Date().toISOString(),
       };
 
+      const dropMatch = trimmed.match(/^\/drop\s+(\d+)$/i);
+      if (dropMatch) {
+        const dropAmount = Math.floor(Number(dropMatch[1]));
+        if (dropAmount < 5) {
+          alert("Minimum Leaf Drop is 5 Leafs.");
+          return;
+        }
+        if (sendingRef.current) return;
+        const senderId = String(
+          client?.userID || (client?.user as any)?.id || ""
+        );
+        if (!senderId) return;
+  
+        sendingRef.current = true;
+        try {
+          const res = await fetch("/api/leafs", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "create-drop",
+              userId: senderId,
+              amount: dropAmount,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.drop?.id) {
+            alert(data?.error || "Could not create Leaf Drop.");
+            return;
+          }
+  
+          window.dispatchEvent(new Event("leafsty:leafs-updated"));
+          setText("");
+          if (onCancelReply) onCancelReply();
+  
+          await sendPayload(`Dropped ${dropAmount.toLocaleString()} Leafs!`, [
+            {
+              type: "leafsty_drop",
+              dropId: String(data.drop.id),
+              amount: dropAmount,
+              senderName:
+                (client?.user as any)?.displayName ||
+                client?.user?.name ||
+                senderId,
+              createdAt: Number(data.drop.createdAt || Date.now()),
+            },
+          ]);
+        } finally {
+          sendingRef.current = false;
+        }
+        return;
+      }  
+
       window.dispatchEvent(
         new CustomEvent("leafsty:message-sent", { detail: optimisticMsg })
       );

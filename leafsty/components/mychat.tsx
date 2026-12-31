@@ -62,6 +62,34 @@ import {
   UploadCloud,
 } from "lucide-react";
 
+function parseLeafstyDate(rawDate: any): Date | null {
+  if (rawDate === undefined || rawDate === null || rawDate === "") return null;
+  if (rawDate instanceof Date) {
+    return Number.isNaN(rawDate.getTime()) ? null : rawDate;
+  }
+  if (typeof rawDate === "object") {
+    const inner =
+      rawDate.created_at ??
+      rawDate.createdAt ??
+      rawDate.seconds ??
+      rawDate.$date ??
+      "";
+    return parseLeafstyDate(inner);
+  }
+  const str = String(rawDate).trim();
+  const asNum = Number(str);
+  if (!Number.isNaN(asNum) && str !== "") {
+    let ms = asNum;
+    if (ms > 1e16) ms = Math.floor(ms / 1e6);
+    else if (ms > 1e13) ms = Math.floor(ms / 1e3);
+    else if (ms < 1e11) ms = ms * 1000;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(str);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 export default function MyChat() {
   const { client } = useChatContext() as any;
   const discordCtx = useDiscordContext() as any;
@@ -355,10 +383,12 @@ export default function MyChat() {
           map.set(String(m.id), m);
         }
         return Array.from(map.values()).sort((a, b) => {
-          const ta = new Date(a?.created_at || a?.createdAt || 0).getTime();
-          const tb = new Date(b?.created_at || b?.createdAt || 0).getTime();
+          const ta =
+            parseLeafstyDate(a?.created_at ?? a?.createdAt)?.getTime() || 0;
+          const tb =
+            parseLeafstyDate(b?.created_at ?? b?.createdAt)?.getTime() || 0;
           return ta - tb;
-        });
+        });   
       });
     };
 
@@ -1188,44 +1218,40 @@ export default function MyChat() {
                                 visibleMessages.map((msg, idx) => {
                                   const prev =
                                     idx > 0 ? visibleMessages[idx - 1] : null;
-                                  const prevTime = prev?.created_at
-                                    ? new Date(prev.created_at).getTime()
-                                    : 0;
-                                  const currTime = msg?.created_at
-                                    ? new Date(msg.created_at).getTime()
-                                    : 0;
-
-                                  const showHeader =
-                                    !prev ||
-                                    prev.user?.id !== msg.user?.id ||
-                                    currTime - prevTime > 5 * 60 * 1000;
-
-                                  const showDateDivider =
-                                    !prev ||
-                                    new Date(
-                                      prev.created_at || 0
-                                    ).toDateString() !==
-                                      new Date(
-                                        msg.created_at || 0
-                                      ).toDateString();
-
+                                  const prevDate = parseLeafstyDate(
+                                    prev?.created_at ?? prev?.createdAt
+                                  );
+                                  const currDate = parseLeafstyDate(
+                                    msg?.created_at ?? msg?.createdAt
+                                  );
+                                  const prevTime = prevDate ? prevDate.getTime() : 0;
+                                  const currTime = currDate ? currDate.getTime() : 0;
+       
+                                  const showDateDivider = Boolean(
+                                    currDate &&
+                                      (!prevDate ||
+                                        prevDate.toDateString() !==
+                                          currDate.toDateString())
+                                  );
+       
                                   return (
                                     <React.Fragment key={msg.id || idx}>
-                                      {showDateDivider && msg.created_at && (
+                                      {showDateDivider && currDate && (
                                         <div className="flex items-center gap-3 my-4">
                                           <div className="flex-1 h-px bg-emerald-500/15" />
                                           <span className="text-[11px] font-bold text-emerald-300/60 px-2">
-                                            {new Date(
-                                              msg.created_at
-                                            ).toLocaleDateString(undefined, {
-                                              month: "short",
-                                              day: "numeric",
-                                              year: "numeric",
-                                            })}
+                                            {currDate.toLocaleDateString(
+                                              undefined,
+                                              {
+                                                month: "short",
+                                                day: "numeric",
+                                                year: "numeric",
+                                              }
+                                            )}
                                           </span>
                                           <div className="flex-1 h-px bg-emerald-500/15" />
                                         </div>
-                                      )}
+                                      )}       
 
                                       <div
                                         onContextMenuCapture={(e) => {

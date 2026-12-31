@@ -596,14 +596,15 @@ export default function CustomMessage({
     ? message.attachments
     : [];
 
-  const hasMediaAttachment = attachments.some((att: any) =>
+    const hasMediaAttachment = attachments.some((att: any) =>
     Boolean(
       att?.image_url ||
         att?.thumb_url ||
         att?.asset_url ||
         att?.type === "leafsty_poll" ||
         att?.type === "leafsty_voice" ||
-        att?.type === "leafsty_sticker"
+        att?.type === "leafsty_sticker" ||
+        att?.type === "leafsty_drop"
     )
   );
 
@@ -1075,6 +1076,19 @@ export default function CustomMessage({
                     />
                   );
                 }
+              }
+
+              if (att?.type === "leafsty_drop" && att?.dropId) {
+                return (
+                  <LeafDropCard
+                    key={idx}
+                    dropId={String(att.dropId)}
+                    amount={Number(att.amount || 0)}
+                    senderName={String(att.senderName || senderName)}
+                    createdAt={Number(att.createdAt || 0)}
+                    activeChannel={activeChannel}
+                  />
+                );
               }
 
               if (att?.type === "leafsty_voice" && att?.asset_url) {
