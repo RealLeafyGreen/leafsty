@@ -140,7 +140,8 @@ const SLASH_COMMANDS = [
   {
     cmd: "/drop",
     usage: "/drop 100",
-    description: "Drop a claimable Leafs chest into chat",
+    desc: "Drop a claimable Leafs chest into chat",
+    template: "/drop"
   },
   {
     cmd: "/roll",
