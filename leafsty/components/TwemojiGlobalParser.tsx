@@ -13,6 +13,7 @@ declare global {
           ext?: string;
           base?: string;
           className?: string;
+          callback?: (icon: string, options: any) => string | false;
         }
       ) => void;
     };
@@ -33,10 +34,10 @@ function parseBodyTwemoji() {
 
 export default function TwemojiGlobalParser() {
   useEffect(() => {
-    let raf = 0;
+    let timer: number | undefined;
     const scheduleParse = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(parseBodyTwemoji);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(parseBodyTwemoji, 60);
     };
 
     scheduleParse();
@@ -44,10 +45,15 @@ export default function TwemojiGlobalParser() {
     const observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
         if (m.type === "childList" && m.addedNodes.length > 0) {
-          scheduleParse();
-          break;
-        }
-        if (m.type === "characterData") {
+          const hasNonImg = Array.from(m.addedNodes).some(
+            (n) =>
+              !(n instanceof HTMLImageElement && n.classList.contains("leafsty-twemoji"))
+          );
+          if (hasNonImg) {
+            scheduleParse();
+            break;
+          }
+        } else if (m.type === "characterData") {
           scheduleParse();
           break;
         }
@@ -61,7 +67,7 @@ export default function TwemojiGlobalParser() {
     });
 
     return () => {
-      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
       observer.disconnect();
     };
   }, []);
@@ -71,10 +77,10 @@ export default function TwemojiGlobalParser() {
       <style jsx global>{`
         img.leafsty-twemoji {
           display: inline-block !important;
-          width: 1.2em !important;
-          height: 1.2em !important;
+          width: 1.25em !important;
+          height: 1.25em !important;
           margin: 0 0.06em !important;
-          vertical-align: -0.22em !important;
+          vertical-align: -0.24em !important;
           pointer-events: none;
           user-select: none;
         }
