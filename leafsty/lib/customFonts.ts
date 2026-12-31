@@ -14,7 +14,7 @@ export interface LeafstyFontOption {
       name: "Leafster (LeafyGreen Signature)",
       family: "Leafster",
       url: "/fonts/Leafster-Regular.ttf",
-      sizeAdjust: 150,
+      sizeAdjust: 200,
     },
     {
       id: "mono",
@@ -67,23 +67,23 @@ export interface LeafstyFontOption {
     localStorage.setItem(ACTIVE_FONT_KEY, JSON.stringify(font));
   
     if (font.url) {
-        const scalePct = font.sizeAdjust || 135;
-        const styleId = `leafsty-font-${font.id}`;
-        let style = document.getElementById(styleId) as HTMLStyleElement | null;
-        if (!style) {
-          style = document.createElement("style");
-          style.id = styleId;
-          document.head.appendChild(style);
+      const scalePct = font.id === "leafster" ? 150 : font.sizeAdjust || 135;
+      const styleId = `leafsty-font-${font.id}`;
+      let style = document.getElementById(styleId) as HTMLStyleElement | null;
+      if (!style) {
+        style = document.createElement("style");
+        style.id = styleId;
+        document.head.appendChild(style);
+      }
+      style.textContent = `
+        @font-face {
+          font-family: '${font.family}';
+          src: url('${font.url}');
+          size-adjust: ${scalePct}%;
+          font-display: swap;
         }
-        style.textContent = `
-          @font-face {
-            font-family: '${font.family}';
-            src: url('${font.url}');
-            size-adjust: ${scalePct}%;
-            font-display: swap;
-          }
-        `;
-      }     
+      `;
+    }
   
     let activeStyle = document.getElementById(
       "leafsty-active-font-override"
@@ -92,6 +92,7 @@ export interface LeafstyFontOption {
     if (font.family === "inherit") {
       if (activeStyle) activeStyle.remove();
       document.documentElement.style.removeProperty("--font-sans");
+      document.documentElement.style.fontSize = "";
       document.body.style.fontFamily = "";
     } else {
       const resolvedStack =
@@ -99,7 +100,10 @@ export interface LeafstyFontOption {
           ? font.family
           : `'${font.family}', ui-sans-serif, system-ui, sans-serif`;
   
+      const isScaledCustom = Boolean(font.url) || font.id === "leafster";
+  
       document.documentElement.style.setProperty("--font-sans", resolvedStack);
+      document.documentElement.style.fontSize = isScaledCustom ? "135%" : "";
       document.body.style.fontFamily = resolvedStack;
   
       if (!activeStyle) {
@@ -115,4 +119,4 @@ export interface LeafstyFontOption {
     }
   
     window.dispatchEvent(new CustomEvent("leafsty:font-changed", { detail: font }));
-  }   
+  }    
