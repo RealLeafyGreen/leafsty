@@ -2,8 +2,15 @@
 
 import React from "react";
 
-const TWEMOJI_BASE =
-  "https://jsdelivr.net";
+const TWEMOJI_BASE = [
+  "https:/",
+  "cdn.jsdelivr.net",
+  "gh",
+  "jdecked",
+  "twemoji@latest",
+  "assets",
+  "svg",
+].join("/");
 
 export function emojiToTwemojiUrl(emoji: string): string {
   const codePoints: string[] = [];
