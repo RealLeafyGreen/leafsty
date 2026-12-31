@@ -4,6 +4,7 @@ export interface LeafstyFontOption {
     family: string;
     url?: string; // Blob CDN URL for uploaded custom fonts
     isCustom?: boolean;
+    sizeAdjust?: number;
   }
   
   export const BUILTIN_LEAFSTY_FONTS: LeafstyFontOption[] = [
@@ -12,7 +13,8 @@ export interface LeafstyFontOption {
       id: "leafster",
       name: "Leafster (LeafyGreen Signature)",
       family: "Leafster",
-      url: "/fonts/Leafster.ttf",
+      url: "/fonts/Leafster-Regular.ttf",
+      sizeAdjust: 150,
     },
     {
       id: "mono",
@@ -65,21 +67,23 @@ export interface LeafstyFontOption {
     localStorage.setItem(ACTIVE_FONT_KEY, JSON.stringify(font));
   
     if (font.url) {
+        const scalePct = font.sizeAdjust || 135;
         const styleId = `leafsty-font-${font.id}`;
-        if (!document.getElementById(styleId)) {
-          const style = document.createElement("style");
+        let style = document.getElementById(styleId) as HTMLStyleElement | null;
+        if (!style) {
+          style = document.createElement("style");
           style.id = styleId;
-          style.textContent = `
-            @font-face {
-              font-family: '${font.family}';
-              src: url('${font.url}');
-              size-adjust: 118%;
-              font-display: swap;
-            }
-          `;
           document.head.appendChild(style);
         }
-      }    
+        style.textContent = `
+          @font-face {
+            font-family: '${font.family}';
+            src: url('${font.url}');
+            size-adjust: ${scalePct}%;
+            font-display: swap;
+          }
+        `;
+      }     
   
     let activeStyle = document.getElementById(
       "leafsty-active-font-override"
