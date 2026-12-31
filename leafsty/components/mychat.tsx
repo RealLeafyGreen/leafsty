@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import InstallAppButton from "./InstallAppButton";
 import LeafstyModPanel from "./LeafstyModPanel";
-import { isLeafstyAdmin } from "@/lib/admins";
 import { Channel, useChatContext } from "stream-chat-react";
 import SleepCurfewOverlay from "./SleepCurfewOverlay";
 import { registerRuntimeMods, isLeafstyAdmin } from "../lib/admins";
