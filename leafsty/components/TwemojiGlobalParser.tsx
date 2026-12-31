@@ -1,30 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import Script from "next/script";
-
-declare global {
-  interface Window {
-    twemoji?: {
-      parse: (
-        root: HTMLElement,
-        options?: {
-          folder?: string;
-          ext?: string;
-          base?: string;
-          className?: string;
-          callback?: (icon: string, options: any) => string | false;
-        }
-      ) => void;
-    };
-  }
-}
+import twemoji from "@twemoji/api";
 
 function parseBodyTwemoji() {
-  if (typeof window === "undefined" || !window.twemoji?.parse) return;
+  if (typeof document === "undefined") return;
   try {
-    window.twemoji.parse(document.body, {
-      base: "https://jsdelivr.net",
+    twemoji.parse(document.body, {
       folder: "svg",
       ext: ".svg",
       className: "leafsty-twemoji",
@@ -47,7 +29,10 @@ export default function TwemojiGlobalParser() {
         if (m.type === "childList" && m.addedNodes.length > 0) {
           const hasNonImg = Array.from(m.addedNodes).some(
             (n) =>
-              !(n instanceof HTMLImageElement && n.classList.contains("leafsty-twemoji"))
+              !(
+                n instanceof HTMLImageElement &&
+                n.classList.contains("leafsty-twemoji")
+              )
           );
           if (hasNonImg) {
             scheduleParse();
@@ -73,23 +58,16 @@ export default function TwemojiGlobalParser() {
   }, []);
 
   return (
-    <>
-      <style jsx global>{`
-        img.leafsty-twemoji {
-          display: inline-block !important;
-          width: 1.25em !important;
-          height: 1.25em !important;
-          margin: 0 0.06em !important;
-          vertical-align: -0.24em !important;
-          pointer-events: none;
-          user-select: none;
-        }
-      `}</style>
-      <Script
-        src="https://jsdelivr.net"
-        strategy="afterInteractive"
-        onLoad={parseBodyTwemoji}
-      />
-    </>
+    <style jsx global>{`
+      img.leafsty-twemoji {
+        display: inline-block !important;
+        width: 1.25em !important;
+        height: 1.25em !important;
+        margin: 0 0.06em !important;
+        vertical-align: -0.24em !important;
+        pointer-events: none;
+        user-select: none;
+      }
+    `}</style>
   );
 }

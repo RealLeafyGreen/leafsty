@@ -1,5 +1,6 @@
 {
   "dependencies": {
-    "@stream-io/video-react-sdk": "^1.48.1"
+    "@stream-io/video-react-sdk": "^1.48.1",
+    "@twemoji/api": "^17.0.3"
   }
 }
