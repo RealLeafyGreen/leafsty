@@ -439,6 +439,75 @@ export default function HomePage() {
     return () => clearInterval(timer);
   }, [showAuth, currentUser]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteUrl = `${window.location.origin}/?invite=${encodeURIComponent(serverSlug)}`;
+
+    if (!inviteCode) return;
+
+    let userId = "";
+    try {
+      const saved = JSON.parse(localStorage.getItem("leafsty_user") || "null");
+      userId = String(saved?.id || saved?.userId || "").trim().toLowerCase();
+    } catch {}
+
+    if (!userId) {
+      localStorage.setItem("leafsty_pending_invite", inviteCode);
+      return;
+    }
+
+    localStorage.removeItem("leafsty_pending_invite");
+    const serverName = decodeURIComponent(inviteCode)
+      .replace(/^srv-/i, "")
+      .replace(/-[a-z0-9]{4,6}$/i, "")
+      .replace(/[-_]+/g, " ")
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    fetch("/api/server/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ serverName, userId }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data?.joined) return;
+        const slug = serverName.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+        const existing = JSON.parse(
+          localStorage.getItem("leafsty_servers") || "[]"
+        );
+        const list = Array.isArray(existing) ? existing : [];
+        if (
+          !list.some(
+            (s: any) =>
+              String(s?.id || "").toLowerCase() === slug ||
+              String(s?.name || "").toLowerCase() === serverName.toLowerCase()
+          )
+        ) {
+          list.push({
+            id: slug,
+            name: serverName,
+            ownerId: "",
+            members: [userId],
+            channels: [
+              {
+                id: data?.channelId || `srv-${slug}-general`,
+                name: "general",
+                kind: "text",
+              },
+            ],
+          });
+          localStorage.setItem("leafsty_servers", JSON.stringify(list));
+        }
+        localStorage.setItem("leafsty_active_server_id", slug);
+        window.history.replaceState({}, "", "/");
+        window.dispatchEvent(new Event("leafsty:server-updated"));
+        window.dispatchEvent(new Event("leafsty:channels-updated"));
+      })
+      .catch(() => {});
+  }, []);
+
   const handleGoogleLogin = () => {
     const clientId = (process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "").trim();
     if (!clientId) {

@@ -1071,7 +1071,7 @@ export default function ServerSettingsModal({
                     inviteCodes.map((inv) => {
                       const fullLink =
                         typeof window !== "undefined"
-                          ? `${window.location.origin}/invite/${inv.code}`
+                          ? `${window.location.origin}?/invite/${inv.code}`
                           : `/invite/${inv.code}`;
                       return (
                         <div
