@@ -14,6 +14,15 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,
   },
+  async redirects() {
+    return [
+      {
+        source: "/invite/:code",
+        destination: "/?invite=:code",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

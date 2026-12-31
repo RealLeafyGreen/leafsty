@@ -442,14 +442,18 @@ export default function HomePage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    const inviteUrl = `${window.location.origin}/?invite=${encodeURIComponent(serverSlug)}`;
-
+    const inviteCode =
+      params.get("invite") ||
+      localStorage.getItem("leafsty_pending_invite") ||
+      "";
     if (!inviteCode) return;
 
     let userId = "";
     try {
       const saved = JSON.parse(localStorage.getItem("leafsty_user") || "null");
-      userId = String(saved?.id || saved?.userId || "").trim().toLowerCase();
+      userId = String(saved?.id || saved?.userId || "")
+        .trim()
+        .toLowerCase();
     } catch {}
 
     if (!userId) {
