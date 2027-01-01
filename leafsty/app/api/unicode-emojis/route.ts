@@ -40,13 +40,13 @@ export async function GET() {
       "https:/",
       "cdn.jsdelivr.net",
       "npm",
-      "emoji-datasource@15.1.2",
+      "emoji-datasource@latest",
       "emoji.json",
     ].join("/"),
     [
       "https:/",
       "unpkg.com",
-      "emoji-datasource@15.1.2",
+      "emoji-datasource@latest",
       "emoji.json",
     ].join("/"),
   ];

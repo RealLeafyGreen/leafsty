@@ -119,6 +119,8 @@ const EMOJI_SET: EmojiEntry[] = [
   { char: "💚", name: "green heart leafsty", shortcode: "green_heart", cat: "Symbols" },
   { char: "💯", name: "100 hundred perfect", shortcode: "100", cat: "Symbols" },
   { char: "⚡", name: "zap lightning bolt", shortcode: "zap", cat: "Symbols" },
+  { char: "🫪 ", name: "distorted face warped", shortcode: "distorted_face", cat: "Smileys" },
+  { char: "🫩", name: "face with bags under eyes exhausted tired", shortcode: "face_with_bags_under_eyes", cat: "Smileys" },
 ];
 
 const SKIN_TONES = [
