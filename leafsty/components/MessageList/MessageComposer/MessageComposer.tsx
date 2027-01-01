@@ -649,7 +649,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
     );
   };
   const sendPayload = async (rawText: string, attachments: any[] = []) => {
-    const trimmed = rawText.trim();
+    const trimmed = replaceShortcodesInText(rawText.trim());
     const expandedText = replaceShortcodesInText(trimmed);
     if ((!trimmed && attachments.length === 0) || !channel) return;
     if (sendingRef.current) return;
@@ -1259,7 +1259,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
   const shortcodeMatches = useMemo(() => {
     if (!emojiShortcodeQuery || emojiShortcodeQuery.length < 2) return [];
     const q = emojiShortcodeQuery.toLowerCase();
-    const list: any[] = Array.isArray(unicodeEmojis) ? unicodeEmojis : [];
+    const list: EmojiEntry[] = Array.isArray(fullCatalog) ? fullCatalog : [];
     const exactOrPrefix = list.filter(
       (e) =>
         String(e.shortcode || "").toLowerCase().startsWith(q) ||
@@ -1272,10 +1272,10 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
           String(e.name || "").toLowerCase().includes(q))
     );
     return [...exactOrPrefix, ...partial].slice(0, 8);
-  }, [emojiShortcodeQuery, unicodeEmojis]);
+  }, [emojiShortcodeQuery, fullCatalog]);
 
   const replaceShortcodesInText = (raw: string): string => {
-    const list: any[] = Array.isArray(unicodeEmojis) ? unicodeEmojis : [];
+    const list: EmojiEntry[] = Array.isArray(fullCatalog) ? fullCatalog : [];
     if (list.length === 0 || !raw.includes(":")) return raw;
     const byCode = new Map<string, string>();
     for (const item of list) {
@@ -1354,14 +1354,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
           onChange={(e) => {
             if (e.target.files) addFiles(e.target.files);
             e.target.value = "";
-            const scMatch = e.target.value.match(/(?:^|\s):([a-z0-9_+-]{2,24})$/i);
-            if (scMatch) {
-              setEmojiShortcodeQuery(scMatch[1].toLowerCase());
-              setEmojiAcIndex(0);
-            } else {
-              setEmojiShortcodeQuery(null);
-            }          
-          }}
+          }}  
           className="hidden"
         />
   
@@ -2248,13 +2241,13 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                 const val = e.target.value;
                 setText(val);
                 setSlashIndex(0);
-                const match = val.match(/(?:^|\s)@([a-zA-Z0-9_.-]*)$/);
-                if (match) {
-                  setMentionQuery(match.at(1) ?? "");
-                  setMentionIndex(0);
+                const scMatch = val.match(/(?:^|\s):([a-z0-9_+-]{2,24})$/i);
+                if (scMatch) {
+                  setEmojiShortcodeQuery(scMatch[1].toLowerCase());
+                  setEmojiAcIndex(0);
                 } else {
-                  setMentionQuery(null);
-                }
+                  setEmojiShortcodeQuery(null);
+                }  
                 if (val.trim()) {
                   channel?.keystroke?.().catch(() => {});
                 } else {
