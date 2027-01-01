@@ -326,13 +326,45 @@ export default function ServerSettingsModal({
         id: `role-${Date.now().toString(36)}`,
         name: clean,
         color: newRoleColor,
+        icon: newRoleIcon.trim() || undefined,
+        hoist: newRoleHoist,
         canPostAnnouncements: newRoleAnnounce,
+        canManageChannels: newRoleManageCh,
+        canModerate: newRoleModerate,
       };
       const nextRoles = [...roles, role];
       setRoles(nextRoles);
       setNewRoleName("");
+      setNewRoleIcon("");
       setNewRoleAnnounce(false);
+      setNewRoleManageCh(false);
+      setNewRoleModerate(false);
       persistServerPatch({ roles: nextRoles });
+    };
+  
+    const toggleRolePermission = (
+      roleId: string,
+      field:
+        | "hoist"
+        | "canPostAnnouncements"
+        | "canManageChannels"
+        | "canModerate"
+    ) => {
+      const nextRoles = roles.map((r) =>
+        r.id === roleId ? { ...r, [field]: !r[field] } : r
+      );
+      setRoles(nextRoles);
+      persistServerPatch({ roles: nextRoles });
+    };
+  
+    const moveRole = (idx: number, dir: -1 | 1) => {
+      const target = idx + dir;
+      if (target < 0 || target >= roles.length) return;
+      const copy = [...roles];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(target, 0, item);
+      setRoles(copy);
+      persistServerPatch({ roles: copy });
     };
   
     const toggleMemberRole = (userId: string, roleId: string) => {
@@ -368,6 +400,13 @@ export default function ServerSettingsModal({
       const cleanName = isDefaultServer ? server.name : name.trim() || server.name;
       const cleanImage = avatarImage.trim();
       const cleanDesc = description.trim().slice(0, 220);
+      const [newRoleName, setNewRoleName] = useState("");
+      const [newRoleColor, setNewRoleColor] = useState("#10b981");
+      const [newRoleIcon, setNewRoleIcon] = useState("");
+      const [newRoleHoist, setNewRoleHoist] = useState(true);
+      const [newRoleAnnounce, setNewRoleAnnounce] = useState(false);
+      const [newRoleManageCh, setNewRoleManageCh] = useState(false);
+      const [newRoleModerate, setNewRoleModerate] = useState(false);
   
       persistServerPatch({
         name: cleanName,
@@ -737,11 +776,11 @@ export default function ServerSettingsModal({
                 )}
               </form>
             )}
-            {activeTab === "roles" && (
+                        {activeTab === "roles" && (
               <div className="space-y-4">
                 <form
                   onSubmit={handleCreateRole}
-                  className="p-3.5 rounded-2xl bg-[#061410] border border-emerald-500/20 space-y-2.5"
+                  className="p-4 rounded-2xl bg-[#061410] border border-emerald-500/20 space-y-3"
                 >
                   <div className="text-xs font-extrabold text-white">
                     Create Custom Role
@@ -751,7 +790,16 @@ export default function ServerSettingsModal({
                       type="color"
                       value={newRoleColor}
                       onChange={(e) => setNewRoleColor(e.target.value)}
-                      className="w-9 h-9 rounded-lg bg-transparent border border-emerald-500/25 cursor-pointer"
+                      title="Role Color"
+                      className="w-9 h-9 rounded-lg bg-transparent border border-emerald-500/25 cursor-pointer shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={newRoleIcon}
+                      onChange={(e) => setNewRoleIcon(e.target.value)}
+                      placeholder="Icon (🛡️)"
+                      maxLength={4}
+                      className="w-20 px-2.5 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-center text-white focus:outline-none"
                     />
                     <input
                       type="text"
@@ -760,15 +808,6 @@ export default function ServerSettingsModal({
                       placeholder="Role name (e.g. Event Host)"
                       className="flex-1 min-w-[150px] px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-white focus:outline-none"
                     />
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newRoleAnnounce}
-                        onChange={(e) => setNewRoleAnnounce(e.target.checked)}
-                        className="accent-emerald-500"
-                      />
-                      <span>Can Post Announcements</span>
-                    </label>
                     <button
                       type="submit"
                       disabled={!newRoleName.trim()}
@@ -777,44 +816,142 @@ export default function ServerSettingsModal({
                       + Add Role
                     </button>
                   </div>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-bold text-emerald-200">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newRoleHoist}
+                        onChange={(e) => setNewRoleHoist(e.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                      <span>Display Separately (Hoist)</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newRoleAnnounce}
+                        onChange={(e) => setNewRoleAnnounce(e.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                      <span>Post Announcements</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newRoleManageCh}
+                        onChange={(e) => setNewRoleManageCh(e.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                      <span>Manage Channels</span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newRoleModerate}
+                        onChange={(e) => setNewRoleModerate(e.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                      <span>Moderate Members</span>
+                    </label>
+                  </div>
                 </form>
 
                 <div className="space-y-2">
-                  {roles.map((r) => (
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/75">
+                    Role Hierarchy (Top Role Wins Color &amp; Badge)
+                  </div>
+                  {roles.map((r, idx) => (
                     <div
                       key={r.id}
-                      className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0d261e] border border-emerald-500/20"
+                      className="p-3.5 rounded-2xl bg-[#0d261e] border border-emerald-500/20 space-y-2.5"
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="w-3.5 h-3.5 rounded-full shrink-0"
-                          style={{ backgroundColor: r.color }}
-                        />
-                        <span
-                          className="text-xs font-extrabold"
-                          style={{ color: r.color }}
-                        >
-                          {r.name}
-                        </span>
-                        {r.canPostAnnouncements && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 text-[10px] font-bold">
-                            Announcer
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full shrink-0"
+                            style={{ backgroundColor: r.color }}
+                          />
+                          {r.icon && <span className="text-sm">{r.icon}</span>}
+                          <span
+                            className="text-xs font-extrabold truncate"
+                            style={{ color: r.color }}
+                          >
+                            {r.name}
                           </span>
-                        )}
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveRole(idx, -1)}
+                            title="Move Up"
+                            className="px-2 py-1 rounded-lg bg-[#061410] disabled:opacity-35 text-[10px] font-black text-emerald-200 hover:text-white cursor-pointer"
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === roles.length - 1}
+                            onClick={() => moveRole(idx, 1)}
+                            title="Move Down"
+                            className="px-2 py-1 rounded-lg bg-[#061410] disabled:opacity-35 text-[10px] font-black text-emerald-200 hover:text-white cursor-pointer"
+                          >
+                            ↓
+                          </button>
+                          {!["admin", "mod", "vip"].includes(r.id) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextRoles = roles.filter(
+                                  (x) => x.id !== r.id
+                                );
+                                setRoles(nextRoles);
+                                persistServerPatch({ roles: nextRoles });
+                              }}
+                              className="p-1.5 rounded-lg text-red-400/75 hover:text-red-300 hover:bg-red-500/15 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      {!["admin", "mod", "vip"].includes(r.id) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const nextRoles = roles.filter((x) => x.id !== r.id);
-                            setRoles(nextRoles);
-                            persistServerPatch({ roles: nextRoles });
-                          }}
-                          className="p-1.5 rounded-lg text-red-400/75 hover:text-red-300 hover:bg-red-500/15 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+
+                      <div className="flex flex-wrap gap-1.5 pt-1 border-t border-emerald-500/10">
+                        {(
+                          [
+                            { key: "hoist", label: "Hoist in Sidebar" },
+                            {
+                              key: "canPostAnnouncements",
+                              label: "Announcer",
+                            },
+                            {
+                              key: "canManageChannels",
+                              label: "Manage Channels",
+                            },
+                            { key: "canModerate", label: "Moderate" },
+                          ] as const
+                        ).map((perm) => {
+                          const enabled = Boolean(r[perm.key]);
+                          return (
+                            <button
+                              key={perm.key}
+                              type="button"
+                              onClick={() =>
+                                toggleRolePermission(r.id, perm.key)
+                              }
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition cursor-pointer ${
+                                enabled
+                                  ? "bg-emerald-500/20 border-emerald-400/45 text-emerald-100"
+                                  : "bg-[#061410] border-emerald-500/15 text-emerald-300/50 hover:text-emerald-200"
+                              }`}
+                            >
+                              {enabled ? `✓ ${perm.label}` : perm.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1071,7 +1208,7 @@ export default function ServerSettingsModal({
                     inviteCodes.map((inv) => {
                       const fullLink =
                         typeof window !== "undefined"
-                          ? `${window.location.origin}?/invite/${inv.code}`
+                          ? `${window.location.origin}/invite/${inv.code}`
                           : `/invite/${inv.code}`;
                       return (
                         <div

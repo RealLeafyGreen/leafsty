@@ -30,6 +30,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useFriendNicknames } from "@/lib/friendNicknames";
+import { getMemberTopRole } from "@/lib/serverRoles";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "👀", "💀"];
 
@@ -352,6 +353,18 @@ export default function CustomMessage(
     ? friendNicknames[senderId.toLowerCase()] || ""
     : "";
   const effectiveSenderName = customFriendNick || senderName;
+  const discordCtx = useDiscordContext() as any;
+  const activeServer = discordCtx?.activeServer || null;
+  const senderTopRole = useMemo(
+  () => getMemberTopRole(activeServer, senderId),
+  [activeServer, senderId]
+  );
+  const isServerOwner = Boolean(
+  activeServer &&
+    senderId &&
+    String(activeServer.ownerId || "").toLowerCase() ===
+      senderId.toLowerCase()
+);
   useEffect(() => {
     const syncBlocked = () => {
       try {
@@ -951,6 +964,24 @@ export default function CustomMessage(
                 Ban/Del
               </button>
             )}
+            {isServerOwner && (
+  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider text-amber-300 leading-none shrink-0">
+    👑 Owner
+  </span>
+)}
+{senderTopRole && (
+  <span
+    style={{
+      color: senderTopRole.color || "#6ee7b7",
+      borderColor: `${senderTopRole.color || "#34d399"}55`,
+      backgroundColor: `${senderTopRole.color || "#10b981"}18`,
+    }}
+    className="px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider leading-none shrink-0 inline-flex items-center gap-1"
+  >
+    {senderTopRole.icon && <span>{senderTopRole.icon}</span>}
+    <span>{senderTopRole.name}</span>
+  </span>
+)}
           </div>
         </div>
 

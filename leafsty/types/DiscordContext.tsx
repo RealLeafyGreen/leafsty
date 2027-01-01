@@ -8,6 +8,8 @@ export interface ServerRole {
   id: string;
   name: string;
   color: string;
+  icon?: string;
+  hoist?: boolean;
   canPostAnnouncements?: boolean;
   canManageChannels?: boolean;
   canModerate?: boolean;
