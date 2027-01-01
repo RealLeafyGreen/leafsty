@@ -12,10 +12,6 @@ import { leafstyConfirm } from "./LeafstyDialog";
 import { uploadFileToVercelBlob } from "@/lib/blobUpload";
 import {
   LeafstyAvatarWithStatus,
-  LeafstyStatusPicker,
-  PRESENCE_META,
-  getStoredPresence,
-  setStoredPresence,
   resolveUserPresence,
 } from "./LeafstyStatusBadge";
 import {
@@ -66,6 +62,8 @@ const DEFAULT_ROLES: ServerRole[] = [
     id: "admin",
     name: "Admin",
     color: "#f59e0b",
+    icon: "👑",
+    hoist: true,
     canPostAnnouncements: true,
     canManageChannels: true,
     canModerate: true,
@@ -74,6 +72,8 @@ const DEFAULT_ROLES: ServerRole[] = [
     id: "mod",
     name: "Moderator",
     color: "#10b981",
+    icon: "🛡️",
+    hoist: true,
     canPostAnnouncements: true,
     canManageChannels: false,
     canModerate: true,
@@ -82,11 +82,14 @@ const DEFAULT_ROLES: ServerRole[] = [
     id: "vip",
     name: "Leaf Supporter",
     color: "#38bdf8",
+    icon: "🌿",
+    hoist: false,
     canPostAnnouncements: false,
     canManageChannels: false,
     canModerate: false,
   },
 ];
+
 export default function ServerSettingsModal({
   server,
   onClose,
@@ -109,7 +112,11 @@ export default function ServerSettingsModal({
   const [memberRoles, setMemberRoles] = useState<Record<string, string[]>>({});
   const [newRoleName, setNewRoleName] = useState("");
   const [newRoleColor, setNewRoleColor] = useState("#10b981");
+  const [newRoleIcon, setNewRoleIcon] = useState("");
+  const [newRoleHoist, setNewRoleHoist] = useState(true);
   const [newRoleAnnounce, setNewRoleAnnounce] = useState(false);
+  const [newRoleManageCh, setNewRoleManageCh] = useState(false);
+  const [newRoleModerate, setNewRoleModerate] = useState(false);
 
   const [rulesText, setRulesText] = useState<string>("");
 
@@ -299,8 +306,8 @@ export default function ServerSettingsModal({
   
       loadServerDetails();
     }, [server, serverKey, apiKey]);
+  
     if (!server) return null;
-
     const persistServerPatch = (patch: Partial<ServerObject>) => {
       const updated: ServerObject = {
         ...server,
@@ -400,13 +407,7 @@ export default function ServerSettingsModal({
       const cleanName = isDefaultServer ? server.name : name.trim() || server.name;
       const cleanImage = avatarImage.trim();
       const cleanDesc = description.trim().slice(0, 220);
-      const [newRoleAnnounce, setNewRoleAnnounce] = useState(false);
-      const [newRoleName, setNewRoleName] = useState("");
-      const [newRoleColor, setNewRoleColor] = useState("#10b981");
-      const [newRoleIcon, setNewRoleIcon] = useState("");
-      const [newRoleHoist, setNewRoleHoist] = useState(true);
-      const [newRoleManageCh, setNewRoleManageCh] = useState(false);
-      const [newRoleModerate, setNewRoleModerate] = useState(false);
+  
       persistServerPatch({
         name: cleanName,
         image: cleanImage,
@@ -456,17 +457,6 @@ export default function ServerSettingsModal({
         const isReadOnly =
           newChannelKind === "announcement" || newChannelKind === "rules";
   
-        const newCh = client.channel("messaging", channelId, {
-          name: clean,
-          server: server.name,
-          serverId: serverKey,
-          channelKind: newChannelKind,
-          readOnly: isReadOnly,
-          image: avatarImage || server.image || "",
-          members: [client.userID],
-        });
-        await newCh.watch({ state: true });
-  
         await fetch("/api/channel", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -485,6 +475,17 @@ export default function ServerSettingsModal({
             members: [client.userID],
           }),
         }).catch(() => {});
+  
+        const newCh = client.channel("messaging", channelId, {
+          name: clean,
+          server: server.name,
+          serverId: serverKey,
+          channelKind: newChannelKind,
+          readOnly: isReadOnly,
+          image: avatarImage || server.image || "",
+          members: [client.userID],
+        });
+        await newCh.watch({ state: true }).catch(() => {});
   
         setChannels((prev: any[]) => [newCh, ...prev]);
         setNewChannelName("");
@@ -775,7 +776,7 @@ export default function ServerSettingsModal({
                 )}
               </form>
             )}
-                        {activeTab === "roles" && (
+            {activeTab === "roles" && (
               <div className="space-y-4">
                 <form
                   onSubmit={handleCreateRole}
@@ -1083,6 +1084,7 @@ export default function ServerSettingsModal({
                 </div>
               </div>
             )}
+
             {activeTab === "rules" && (
               <div className="space-y-3">
                 <div className="text-xs font-extrabold text-white">
@@ -1108,7 +1110,6 @@ export default function ServerSettingsModal({
                 </div>
               </div>
             )}
-
             {activeTab === "invites" && (
               <div className="space-y-4">
                 <form
@@ -1293,6 +1294,8 @@ export default function ServerSettingsModal({
                               name={m.name || m.id}
                               image={m.image}
                               frameUrl={m.frameUrl}
+                              status={resolveUserPresence(m)}
+                              dotRingColor="#0d261e"
                               sizeClass="w-8 h-8"
                               textClass="text-xs"
                             />
@@ -1320,14 +1323,15 @@ export default function ServerSettingsModal({
                             {assignedRoles.map((r) => (
                               <span
                                 key={r.id}
-                                className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
+                                className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border inline-flex items-center gap-1"
                                 style={{
                                   color: r.color,
                                   borderColor: `${r.color}55`,
                                   backgroundColor: `${r.color}18`,
                                 }}
                               >
-                                {r.name}
+                                {r.icon && <span>{r.icon}</span>}
+                                <span>{r.name}</span>
                               </span>
                             ))}
                           </div>
@@ -1371,5 +1375,4 @@ export default function ServerSettingsModal({
       </div>
     </div>
   );
-}
-      
+}      
