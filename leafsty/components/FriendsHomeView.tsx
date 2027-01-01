@@ -18,6 +18,7 @@ import {
   resolveUserPresence,
 } from "./LeafstyStatusBadge";
 import { setCachedFriendNicknames } from "@/lib/friendNicknames";
+import { fuzzyFilterAndSort } from "@/lib/fuzzySearch";
 
 type FriendsTab = "online" | "all" | "pending" | "add";
 
@@ -193,18 +194,15 @@ export default function FriendsHomeView({
 
   const displayedFriends = useMemo(() => {
     const base = tab === "online" ? onlineFriends : friends;
-    const q = search.trim().toLowerCase();
+    const q = search.trim();
     if (!q) return base;
-    return base.filter((f) => {
-      const customNick = String(nicknames[f.id] || "").toLowerCase();
-      return (
-        customNick.includes(q) ||
-        String(f?.name || f?.displayName || "")
-          .toLowerCase()
-          .includes(q) ||
-        String(f?.id || "").toLowerCase().includes(q)
-      );
-    });
+    return fuzzyFilterAndSort(base, q, (f) => [
+      String(nicknames[f.id] || ""),
+      String(f?.custom?.displayName || ""),
+      String(f?.displayName || ""),
+      String(f?.name || ""),
+      String(f?.id || ""),
+    ]);
   }, [tab, onlineFriends, friends, search, nicknames]);
 
   const pendingCount = incoming.length + outgoing.length;

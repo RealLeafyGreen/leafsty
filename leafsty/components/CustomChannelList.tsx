@@ -39,6 +39,7 @@ import {
   Volume2,
   Gamepad2,
 } from "lucide-react";
+import { fuzzyFilterAndSort } from "@/lib/fuzzySearch";
 
 export function rememberLeafstyChannelKind(
   channelId: string,
@@ -934,9 +935,14 @@ const handleChangePresence = async (
           (activeSrvSlug && rawIdLower.startsWith(`srv-${activeSrvSlug}-`));
 
         if (!matchesServer) continue;
-        if (!q || getChannelDisplayName(ch, true).toLowerCase().includes(q)) {
-          active.push(ch);
-        }
+        const rankedActive = q
+        ? fuzzyFilterAndSort(active, q, (ch) => [
+            getChannelDisplayName(ch, Boolean(activeSrvId || activeSrvName)),
+            String(ch?.id || ""),
+          ])
+        : active;
+  
+      return { activeList: rankedActive, pendingRequests: pending };  
         continue;
       }
 

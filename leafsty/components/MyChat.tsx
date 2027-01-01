@@ -66,6 +66,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { useFriendNicknames } from "@/lib/friendNicknames";
+import QuickSwitcherModal from "./QuickSwitcherModal";
 
 function parseLeafstyDate(rawDate: any): Date | null {
   if (rawDate === undefined || rawDate === null || rawDate === "") return null;
@@ -252,6 +253,18 @@ export default function MyChat() {
       setNewBelowCount(0);
     }
   }, []);
+  const [showQuickSwitcher, setShowQuickSwitcher] = useState(false);
+
+useEffect(() => {
+  const onKeyDown = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      setShowQuickSwitcher((v) => !v);
+    }
+  };
+  window.addEventListener("keydown", onKeyDown);
+  return () => window.removeEventListener("keydown", onKeyDown);
+}, []);
 
   useEffect(() => {
     setShowJumpLatest(false);
@@ -1757,7 +1770,11 @@ export default function MyChat() {
         currentUserId={currentUserId}
         activeChannel={activeChannel}
       />
-
+<QuickSwitcherModal
+  isOpen={showQuickSwitcher}
+  onClose={() => setShowQuickSwitcher(false)}
+  onOpenDm={(targetUserId) => handleOpenDirectMessage(targetUserId)}
+/>
 {showMarketModal && (
         <LeafstyShopModal
           isOpen={showMarketModal}
