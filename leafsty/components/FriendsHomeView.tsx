@@ -10,15 +10,11 @@ import {
   UserPlus,
   Check,
   X,
-  Gift,
   UserMinus,
+  Pencil,
 } from "lucide-react";
 import {
   LeafstyAvatarWithStatus,
-  LeafstyStatusPicker,
-  PRESENCE_META,
-  getStoredPresence,
-  setStoredPresence,
   resolveUserPresence,
 } from "./LeafstyStatusBadge";
 
@@ -43,6 +39,7 @@ export default function FriendsHomeView({
   const [friends, setFriends] = useState<any[]>([]);
   const [incoming, setIncoming] = useState<any[]>([]);
   const [outgoing, setOutgoing] = useState<any[]>([]);
+  const [nicknames, setNicknames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
 
   const [addInput, setAddInput] = useState("");
@@ -52,6 +49,18 @@ export default function FriendsHomeView({
   } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  const [editingNickId, setEditingNickId] = useState<string | null>(null);
+  const [nickInput, setNickInput] = useState("");
+
+  const applySocialPayload = (data: any) => {
+    if (Array.isArray(data?.friends)) setFriends(data.friends);
+    if (Array.isArray(data?.incoming)) setIncoming(data.incoming);
+    if (Array.isArray(data?.outgoing)) setOutgoing(data.outgoing);
+    if (data?.friendNicknames && typeof data.friendNicknames === "object") {
+      setNicknames(data.friendNicknames);
+    }
+  };
 
   const loadFriends = async () => {
     if (!currentUserId) return;
@@ -64,9 +73,7 @@ export default function FriendsHomeView({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setFriends(Array.isArray(data.friends) ? data.friends : []);
-        setIncoming(Array.isArray(data.incoming) ? data.incoming : []);
-        setOutgoing(Array.isArray(data.outgoing) ? data.outgoing : []);
+        applySocialPayload(data);
       }
     } finally {
       setLoading(false);
@@ -77,7 +84,8 @@ export default function FriendsHomeView({
     loadFriends();
     const onRefresh = () => loadFriends();
     window.addEventListener("leafsty:friends-updated", onRefresh);
-    return () => window.removeEventListener("leafsty:friends-updated", onRefresh);
+    return () =>
+      window.removeEventListener("leafsty:friends-updated", onRefresh);
   }, [currentUserId]);
 
   const handleSendRequest = async (e: React.FormEvent) => {
@@ -98,12 +106,19 @@ export default function FriendsHomeView({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Could not send request");
+      applySocialPayload(data);
       setAddInput("");
+      if (data?.accepted) {
+        setTab("all");
+      } else {
+        setTab("pending");
+      }
       setAddStatus({
         type: "ok",
-        text: `Friend request sent to @${clean}!`,
+        text: data?.accepted
+          ? `You and @${clean} are now friends!`
+          : `Friend request sent to @${clean}!`,
       });
-      loadFriends();
     } catch (err: any) {
       setAddStatus({
         type: "err",
@@ -113,7 +128,6 @@ export default function FriendsHomeView({
       setBusyId(null);
     }
   };
-
   const handleFriendAction = async (
     action: "accept" | "decline" | "remove",
     targetId: string
@@ -121,7 +135,7 @@ export default function FriendsHomeView({
     if (!currentUserId || !targetId || busyId) return;
     setBusyId(targetId);
     try {
-      await fetch("/api/friends", {
+      const res = await fetch("/api/friends", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -130,21 +144,48 @@ export default function FriendsHomeView({
           targetUserId: targetId,
         }),
       });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        applySocialPayload(data);
+      }
       setOpenMenuId(null);
-      await loadFriends();
     } finally {
       setBusyId(null);
     }
   };
+
+  const handleSaveNickname = async (targetId: string) => {
+    if (!currentUserId || !targetId || busyId) return;
+    setBusyId(`nick-${targetId}`);
+    try {
+      const res = await fetch("/api/friends", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "nickname",
+          userId: currentUserId,
+          targetUserId: targetId,
+          nickname: nickInput.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        applySocialPayload(data);
+        setEditingNickId(null);
+        setNickInput("");
+        window.dispatchEvent(new Event("leafsty:friends-updated"));
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const onlineFriends = useMemo(
     () =>
-      friends.filter(
-        (f) =>
-          Boolean(f?.online) ||
-          ["online", "idle", "dnd"].includes(
-            String(f?.presence_status || f?.status || "").toLowerCase()
-          )
-      ),
+      friends.filter((f) => {
+        const p = resolveUserPresence(f);
+        return p === "online" || p === "idle" || p === "dnd";
+      }),
     [friends]
   );
 
@@ -152,12 +193,17 @@ export default function FriendsHomeView({
     const base = tab === "online" ? onlineFriends : friends;
     const q = search.trim().toLowerCase();
     if (!q) return base;
-    return base.filter(
-      (f) =>
-        String(f?.name || f?.displayName || "").toLowerCase().includes(q) ||
+    return base.filter((f) => {
+      const customNick = String(nicknames[f.id] || "").toLowerCase();
+      return (
+        customNick.includes(q) ||
+        String(f?.name || f?.displayName || "")
+          .toLowerCase()
+          .includes(q) ||
         String(f?.id || "").toLowerCase().includes(q)
-    );
-  }, [tab, onlineFriends, friends, search]);
+      );
+    });
+  }, [tab, onlineFriends, friends, search, nicknames]);
 
   const pendingCount = incoming.length + outgoing.length;
 
@@ -271,14 +317,14 @@ export default function FriendsHomeView({
             )}
           </div>
         ) : (
-            <>
+          <>
             <div className="relative">
               <Search className="w-4 h-4 text-emerald-400/60 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search"
+                placeholder="Search friends or nicknames"
                 className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#081914] border border-emerald-500/20 text-xs text-white placeholder:text-emerald-300/45 focus:outline-none focus:border-emerald-400"
               />
             </div>
@@ -303,7 +349,12 @@ export default function FriendsHomeView({
                           <LeafstyAvatarWithStatus
                             name={u.name || u.id}
                             image={u.image}
-                            frameUrl={u.equippedAvatarDeco || u.custom?.equippedAvatarDeco}
+                            frameUrl={
+                              u.equippedAvatarDeco ||
+                              u.custom?.equippedAvatarDeco
+                            }
+                            status={resolveUserPresence(u)}
+                            dotRingColor="#081914"
                             sizeClass="w-10 h-10"
                             textClass="text-sm"
                           />
@@ -345,7 +396,12 @@ export default function FriendsHomeView({
                           <LeafstyAvatarWithStatus
                             name={u.name || u.id}
                             image={u.image}
-                            frameUrl={u.equippedAvatarDeco || u.custom?.equippedAvatarDeco}
+                            frameUrl={
+                              u.equippedAvatarDeco ||
+                              u.custom?.equippedAvatarDeco
+                            }
+                            status={resolveUserPresence(u)}
+                            dotRingColor="#081914"
                             sizeClass="w-10 h-10"
                             textClass="text-sm"
                           />
@@ -372,7 +428,8 @@ export default function FriendsHomeView({
                 )}
               </div>
             ) : (
-                <div className="space-y-2">
+
+              <div className="space-y-2">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400/80">
                   {tab === "online" ? "Online" : "All Friends"} —{" "}
                   {displayedFriends.length}
@@ -391,17 +448,15 @@ export default function FriendsHomeView({
                 ) : (
                   <div className="divide-y divide-emerald-500/10 rounded-2xl bg-[#081914] border border-emerald-500/15">
                     {displayedFriends.map((f: any) => {
-                      const fName = f.displayName || f.name || f.id;
-                      const isOnline =
-                        Boolean(f?.online) ||
-                        ["online", "idle", "dnd"].includes(
-                          String(f?.presence_status || f?.status || "").toLowerCase()
-                        );
+                      const baseName =
+                        f.custom?.displayName || f.name || f.id;
+                      const customNick = nicknames[f.id] || f.nickname || "";
+                      const presence = resolveUserPresence(f);
                       const statusLine =
                         f.statusText ||
                         f.custom?.statusText ||
                         f.status ||
-                        (isOnline ? "Online" : "Offline");
+                        (presence !== "offline" ? "Online" : "Offline");
 
                       return (
                         <div
@@ -409,34 +464,77 @@ export default function FriendsHomeView({
                           onClick={() => onOpenDm(f.id)}
                           className="relative px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#0d261e]/75 transition cursor-pointer first:rounded-t-2xl last:rounded-b-2xl"
                         >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative shrink-0">
-                              <LeafstyAvatarWithStatus
-                                name={fName}
-                                image={f.image}
-                                frameUrl={
-                                  f.equippedAvatarDeco ||
-                                  f.custom?.equippedAvatarDeco
-                                }
-                                sizeClass="w-10 h-10"
-                                textClass="text-sm"
-                              />
-                              <span
-                                className={`absolute bottom-0 right-0 w-3 h-3 rounded-full ring-2 ring-[#081914] ${
-                                  isOnline ? "bg-emerald-400" : "bg-zinc-500"
-                                }`}
-                              />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-sm font-extrabold text-white truncate">
-                                {fName}
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <LeafstyAvatarWithStatus
+                              name={customNick || baseName}
+                              image={f.image}
+                              frameUrl={
+                                f.equippedAvatarDeco ||
+                                f.custom?.equippedAvatarDeco
+                              }
+                              status={presence}
+                              dotRingColor="#081914"
+                              sizeClass="w-10 h-10"
+                              textClass="text-sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-sm font-extrabold text-white truncate">
+                                  {customNick || baseName}
+                                </span>
+                                {customNick && (
+                                  <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300 truncate">
+                                    @{f.id}
+                                  </span>
+                                )}
                               </div>
-                              <div className="text-xs text-emerald-300/65 truncate">
-                                {statusLine}
-                              </div>
+
+                              {editingNickId === f.id ? (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="mt-1.5 flex flex-wrap items-center gap-1.5"
+                                >
+                                  <input
+                                    type="text"
+                                    value={nickInput}
+                                    onChange={(e) =>
+                                      setNickInput(e.target.value)
+                                    }
+                                    placeholder={`Nickname for @${f.id} (blank to clear)`}
+                                    autoFocus
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        handleSaveNickname(f.id);
+                                      }
+                                      if (e.key === "Escape") {
+                                        setEditingNickId(null);
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-[#061410] border border-emerald-400/40 text-xs text-white focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveNickname(f.id)}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold cursor-pointer"
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingNickId(null)}
+                                    className="px-2 py-1 rounded-lg bg-[#061410] text-emerald-300 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="text-xs text-emerald-300/65 truncate">
+                                  {statusLine}
+                                </div>
+                              )}
                             </div>
                           </div>
-
                           <div
                             onClick={(e) => e.stopPropagation()}
                             className="flex items-center gap-2 shrink-0"
@@ -465,7 +563,7 @@ export default function FriendsHomeView({
                               </button>
 
                               {openMenuId === f.id && (
-                                <div className="absolute right-0 mt-1.5 w-40 rounded-xl bg-[#061410] border border-emerald-500/30 shadow-2xl p-1 text-xs font-bold z-30">
+                                <div className="absolute right-0 mt-1.5 w-44 rounded-xl bg-[#061410] border border-emerald-500/30 shadow-2xl p-1 text-xs font-bold z-30">
                                   {onSelectUser && (
                                     <button
                                       type="button"
@@ -478,6 +576,22 @@ export default function FriendsHomeView({
                                       View Profile
                                     </button>
                                   )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setEditingNickId(f.id);
+                                      setNickInput(customNick);
+                                    }}
+                                    className="w-full text-left px-3 py-2 rounded-lg hover:bg-emerald-500/15 text-emerald-200 flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span>
+                                      {customNick
+                                        ? "Edit Nickname"
+                                        : "Set Nickname"}
+                                    </span>
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() =>

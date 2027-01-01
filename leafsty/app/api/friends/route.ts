@@ -1,286 +1,321 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { StreamClient } from "@stream-io/node-sdk";
 
-function getServerClient() {
-  const apiKey =
-    process.env.NEXT_PUBLIC_STREAM_API_KEY || process.env.STREAM_API_KEY;
-  const apiSecret =
-    process.env.STREAM_API_SECRET || process.env.STREAM_SECRET_KEY;
-  if (!apiKey || !apiSecret) return null;
-  return new StreamClient(apiKey, apiSecret);
+const apiKey =
+  process.env.NEXT_PUBLIC_STREAM_API_KEY || process.env.STREAM_API_KEY || "";
+const apiSecret =
+  process.env.STREAM_API_SECRET || process.env.STREAM_SECRET_KEY || "";
+
+function readList(user: any, key: string): string[] {
+  const raw = user?.custom?.[key] ?? user?.[key];
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw.map((x: any) => String(x || "").trim().toLowerCase()).filter(Boolean)
+    )
+  );
 }
 
-async function getUserLists(serverClient: any, userId: string) {
-  const res = await serverClient.queryUsers({
-    payload: {
-      filter_conditions: { id: { $eq: userId } },
-      limit: 1,
-    },
-  });
-  const u = Array.isArray(res?.users) ? res.users.at(0) : null;
-  if (!u || String(u?.id || "").startsWith("deleted-user-")) return null;
-  const c = u.custom || {};
-  const friends = Array.isArray(u.friends)
-    ? u.friends
-    : Array.isArray(c.friends)
-    ? c.friends
-    : [];
-  const incoming = Array.isArray(u.incoming_requests)
-    ? u.incoming_requests
-    : Array.isArray(c.incoming_requests)
-    ? c.incoming_requests
-    : [];
-  const outgoing = Array.isArray(u.outgoing_requests)
-    ? u.outgoing_requests
-    : Array.isArray(c.outgoing_requests)
-    ? c.outgoing_requests
-    : [];
+function readNicknames(user: any): Record<string, string> {
+  const raw = user?.custom?.friendNicknames ?? user?.friendNicknames;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return { ...raw };
+}
+
+async function saveSocialState(
+  serverClient: StreamClient,
+  user: any,
+  patch: {
+    friends?: string[];
+    incomingRequests?: string[];
+    outgoingRequests?: string[];
+    friendNicknames?: Record<string, string>;
+  }
+) {
+  const uid = String(user.id);
+  const nextFriends = patch.friends ?? readList(user, "friends");
+  const nextIncoming =
+    patch.incomingRequests ?? readList(user, "incomingRequests");
+  const nextOutgoing =
+    patch.outgoingRequests ?? readList(user, "outgoingRequests");
+  const nextNicknames = patch.friendNicknames ?? readNicknames(user);
+
+  const nextCustom = {
+    ...(user.custom || {}),
+    friends: nextFriends,
+    incomingRequests: nextIncoming,
+    outgoingRequests: nextOutgoing,
+    friendNicknames: nextNicknames,
+  };
+
+  await serverClient
+    .updateUsersPartial({
+      users: [
+        {
+          id: uid,
+          set: {
+            friends: nextFriends,
+            incomingRequests: nextIncoming,
+            outgoingRequests: nextOutgoing,
+            friendNicknames: nextNicknames,
+            custom: nextCustom,
+          },
+        },
+      ],
+    })
+    .catch(async () => {
+      await serverClient.upsertUsers([
+        {
+          id: uid,
+          name: user.name || uid,
+          custom: nextCustom,
+        },
+      ]);
+    });
+
   return {
-    user: u,
-    friends: friends as string[],
-    incoming: incoming as string[],
-    outgoing: outgoing as string[],
+    ...user,
+    friends: nextFriends,
+    incomingRequests: nextIncoming,
+    outgoingRequests: nextOutgoing,
+    friendNicknames: nextNicknames,
+    custom: nextCustom,
   };
 }
 
-async function saveUserLists(
-  serverClient: any,
-  updates: Array<{
-    id: string;
-    friends: string[];
-    incoming_requests: string[];
-    outgoing_requests: string[];
-  }>
+async function buildHydratedFriendsPayload(
+  serverClient: StreamClient,
+  me: any
 ) {
-  await serverClient.updateUsersPartial({
-    users: updates.map((item) => ({
-      id: item.id,
-      set: {
-        friends: item.friends,
-        incoming_requests: item.incoming_requests,
-        outgoing_requests: item.outgoing_requests,
-        custom: {
-          friends: item.friends,
-          incoming_requests: item.incoming_requests,
-          outgoing_requests: item.outgoing_requests,
+  const friendIds = readList(me, "friends");
+  const incomingIds = readList(me, "incomingRequests");
+  const outgoingIds = readList(me, "outgoingRequests");
+  const friendNicknames = readNicknames(me);
+
+  const allIds = Array.from(
+    new Set([...friendIds, ...incomingIds, ...outgoingIds])
+  );
+  const profilesMap = new Map<string, any>();
+
+  if (allIds.length > 0) {
+    const rq = await serverClient
+      .queryUsers({
+        payload: {
+          filter_conditions: { id: { $in: allIds } },
+          limit: 100,
         },
-      },
-    })),
-  });
+      })
+      .catch(() => ({ users: [] }));
+    for (const u of rq?.users || []) {
+      if (u?.id) profilesMap.set(String(u.id).toLowerCase(), u);
+    }
+  }
+
+  const hydrate = (ids: string[]) =>
+    ids.map((id) => {
+      const u = profilesMap.get(id) || { id, name: id };
+      const nick = friendNicknames[id] || "";
+      return {
+        ...u,
+        id,
+        nickname: nick,
+        displayName:
+          nick || u?.custom?.displayName || u?.displayName || u?.name || id,
+      };
+    });
+
+  return {
+    ok: true,
+    friends: hydrate(friendIds),
+    incoming: hydrate(incomingIds),
+    outgoing: hydrate(outgoingIds),
+    friendNicknames,
+  };
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(req: Request) {
   try {
+    if (!apiKey || !apiSecret) {
+      return NextResponse.json(
+        { error: "Missing Stream API credentials" },
+        { status: 500 }
+      );
+    }
+
     const body = await req.json();
-    const action = String(body?.action || "list");
+    const action = String(body?.action || "list").toLowerCase();
     const userId = String(body?.userId || "").trim().toLowerCase();
-    const targetId = String(body?.targetId || "")
+    const targetId = String(body?.targetUserId || body?.targetId || "")
+      .replace(/^@+/, "")
       .trim()
-      .toLowerCase()
-      .replace(/^@/, "");
+      .toLowerCase();
 
     if (!userId) {
       return NextResponse.json({ error: "Missing userId" }, { status: 400 });
     }
 
-    const serverClient = getServerClient();
-    if (!serverClient) {
+    const serverClient = new StreamClient(apiKey, apiSecret);
+
+    const queryIds = targetId ? [userId, targetId] : [userId];
+    const q = await serverClient.queryUsers({
+      payload: {
+        filter_conditions: { id: { $in: queryIds } },
+        limit: 5,
+      },
+    });
+
+    const usersMap = new Map<string, any>();
+    for (const u of q?.users || []) {
+      if (u?.id) usersMap.set(String(u.id).toLowerCase(), u);
+    }
+
+    const me = usersMap.get(userId);
+    if (!me) {
       return NextResponse.json(
-        { error: "Stream credentials not configured" },
-        { status: 500 }
+        { error: "Current user not found" },
+        { status: 404 }
       );
     }
 
-    const me = await getUserLists(serverClient, userId);
-    if (!me) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    if (action === "list") {
+      const payload = await buildHydratedFriendsPayload(serverClient, me);
+      return NextResponse.json(payload);
     }
 
-    if (action === "send") {
-      if (!targetId) {
-        return NextResponse.json(
-          { error: "Enter a username to add." },
-          { status: 400 }
-        );
-      }
-      if (targetId === userId) {
-        return NextResponse.json(
-          { error: "You cannot add yourself as a friend." },
-          { status: 400 }
-        );
-      }
+    if (!targetId || targetId === userId) {
+      return NextResponse.json(
+        { error: "Enter a valid username." },
+        { status: 400 }
+      );
+    }
 
-      const target = await getUserLists(serverClient, targetId);
-      if (!target) {
-        return NextResponse.json(
-          { error: `User "@${targetId}" does not exist on Leafsty.` },
-          { status: 404 }
-        );
-      }
+    const target = usersMap.get(targetId);
+    if (!target) {
+      return NextResponse.json(
+        { error: `User "@${targetId}" does not exist.` },
+        { status: 404 }
+      );
+    }
 
-      if (me.friends.includes(targetId)) {
+    const myFriends = readList(me, "friends");
+    const myIncoming = readList(me, "incomingRequests");
+    const myOutgoing = readList(me, "outgoingRequests");
+
+    const theirFriends = readList(target, "friends");
+    const theirIncoming = readList(target, "incomingRequests");
+    const theirOutgoing = readList(target, "outgoingRequests");
+
+    if (action === "request" || action === "send" || action === "add") {
+      if (myFriends.includes(targetId)) {
         return NextResponse.json(
           { error: `You are already friends with @${targetId}.` },
           { status: 400 }
         );
       }
 
-      // If they already sent us a request, auto-accept both!
-      if (me.incoming.includes(targetId)) {
-        await (serverClient as any).updateUsersPartial({
-          users: [
-            {
-              id: userId,
-              set: {
-                friends: Array.from(new Set([...me.friends, targetId])),
-                incoming_requests: me.incoming.filter((id) => id !== targetId),
-                outgoing_requests: me.outgoing.filter((id) => id !== targetId),
-              },
-            },
-            {
-              id: targetId,
-              set: {
-                friends: Array.from(new Set([...target.friends, userId])),
-                incoming_requests: target.incoming.filter((id) => id !== userId),
-                outgoing_requests: target.outgoing.filter((id) => id !== userId),
-              },
-            },
-          ],
+      if (myIncoming.includes(targetId) || theirOutgoing.includes(userId)) {
+        const updatedMe = await saveSocialState(serverClient, me, {
+          friends: Array.from(new Set([...myFriends, targetId])),
+          incomingRequests: myIncoming.filter((id) => id !== targetId),
+          outgoingRequests: myOutgoing.filter((id) => id !== targetId),
         });
-        return NextResponse.json({ ok: true, autoAccepted: true });
+        await saveSocialState(serverClient, target, {
+          friends: Array.from(new Set([...theirFriends, userId])),
+          incomingRequests: theirIncoming.filter((id) => id !== userId),
+          outgoingRequests: theirOutgoing.filter((id) => id !== userId),
+        });
+        const payload = await buildHydratedFriendsPayload(
+          serverClient,
+          updatedMe
+        );
+        return NextResponse.json({ ...payload, accepted: true });
       }
 
-      await (serverClient as any).updateUsersPartial({
-        users: [
-          {
-            id: userId,
-            set: {
-              outgoing_requests: Array.from(new Set([...me.outgoing, targetId])),
-            },
-          },
-          {
-            id: targetId,
-            set: {
-              incoming_requests: Array.from(
-                new Set([...target.incoming, userId])
-              ),
-            },
-          },
-        ],
+      const updatedMe = await saveSocialState(serverClient, me, {
+        outgoingRequests: Array.from(new Set([...myOutgoing, targetId])),
+      });
+      await saveSocialState(serverClient, target, {
+        incomingRequests: Array.from(new Set([...theirIncoming, userId])),
       });
 
-      return NextResponse.json({ ok: true });
+      const payload = await buildHydratedFriendsPayload(
+        serverClient,
+        updatedMe
+      );
+      return NextResponse.json({ ...payload, pending: true });
     }
 
-    if (action === "accept" && targetId) {
-      const target = await getUserLists(serverClient, targetId);
-      await (serverClient as any).updateUsersPartial({
-        users: [
-          {
-            id: userId,
-            set: {
-              friends: Array.from(new Set([...me.friends, targetId])),
-              incoming_requests: me.incoming.filter((id) => id !== targetId),
-              outgoing_requests: me.outgoing.filter((id) => id !== targetId),
-            },
-          },
-          ...(target
-            ? [
-                {
-                  id: targetId,
-                  set: {
-                    friends: Array.from(new Set([...target.friends, userId])),
-                    incoming_requests: target.incoming.filter(
-                      (id) => id !== userId
-                    ),
-                    outgoing_requests: target.outgoing.filter(
-                      (id) => id !== userId
-                    ),
-                  },
-                },
-              ]
-            : []),
-        ],
+    if (action === "accept") {
+      const updatedMe = await saveSocialState(serverClient, me, {
+        friends: Array.from(new Set([...myFriends, targetId])),
+        incomingRequests: myIncoming.filter((id) => id !== targetId),
+        outgoingRequests: myOutgoing.filter((id) => id !== targetId),
       });
-      return NextResponse.json({ ok: true });
-    }
-
-    if ((action === "decline" || action === "remove") && targetId) {
-      const target = await getUserLists(serverClient, targetId);
-      await (serverClient as any).updateUsersPartial({
-        users: [
-          {
-            id: userId,
-            set: {
-              friends: me.friends.filter((id) => id !== targetId),
-              incoming_requests: me.incoming.filter((id) => id !== targetId),
-              outgoing_requests: me.outgoing.filter((id) => id !== targetId),
-            },
-          },
-          ...(target
-            ? [
-                {
-                  id: targetId,
-                  set: {
-                    friends: target.friends.filter((id) => id !== userId),
-                    incoming_requests: target.incoming.filter(
-                      (id) => id !== userId
-                    ),
-                    outgoing_requests: target.outgoing.filter(
-                      (id) => id !== userId
-                    ),
-                  },
-                },
-              ]
-            : []),
-        ],
+      await saveSocialState(serverClient, target, {
+        friends: Array.from(new Set([...theirFriends, userId])),
+        incomingRequests: theirIncoming.filter((id) => id !== userId),
+        outgoingRequests: theirOutgoing.filter((id) => id !== userId),
       });
-      return NextResponse.json({ ok: true });
+      const payload = await buildHydratedFriendsPayload(
+        serverClient,
+        updatedMe
+      );
+      return NextResponse.json(payload);
     }
 
-    // Default: "list" — hydrate user details for friends & pending requests
-    const allIds = Array.from(
-      new Set([...me.friends, ...me.incoming, ...me.outgoing])
+    if (action === "decline" || action === "cancel") {
+      const updatedMe = await saveSocialState(serverClient, me, {
+        incomingRequests: myIncoming.filter((id) => id !== targetId),
+        outgoingRequests: myOutgoing.filter((id) => id !== targetId),
+      });
+      await saveSocialState(serverClient, target, {
+        incomingRequests: theirIncoming.filter((id) => id !== userId),
+        outgoingRequests: theirOutgoing.filter((id) => id !== userId),
+      });
+      const payload = await buildHydratedFriendsPayload(
+        serverClient,
+        updatedMe
+      );
+      return NextResponse.json(payload);
+    }
+
+    if (action === "remove" || action === "unfriend") {
+      const updatedMe = await saveSocialState(serverClient, me, {
+        friends: myFriends.filter((id) => id !== targetId),
+      });
+      await saveSocialState(serverClient, target, {
+        friends: theirFriends.filter((id) => id !== userId),
+      });
+      const payload = await buildHydratedFriendsPayload(
+        serverClient,
+        updatedMe
+      );
+      return NextResponse.json(payload);
+    }
+
+    if (action === "nickname") {
+      const nickname = String(body?.nickname || "").trim().slice(0, 32);
+      const nextNicknames = readNicknames(me);
+      if (nickname) {
+        nextNicknames[targetId] = nickname;
+      } else {
+        delete nextNicknames[targetId];
+      }
+      const updatedMe = await saveSocialState(serverClient, me, {
+        friendNicknames: nextNicknames,
+      });
+      const payload = await buildHydratedFriendsPayload(
+        serverClient,
+        updatedMe
+      );
+      return NextResponse.json(payload);
+    }
+
+    return NextResponse.json(
+      { error: "Unknown friends action" },
+      { status: 400 }
     );
-    let userProfiles: Record<string, any> = {};
-    if (allIds.length > 0) {
-      const hydrated = await (serverClient as any).queryUsers({
-        payload: {
-          filter_conditions: { id: { $in: allIds } },
-          limit: 100,
-        },
-      });
-
-      for (const u of hydrated?.users || []) {
-        const uid = String(u.id || "");
-        if (!uid || uid.startsWith("deleted-user-")) continue;
-        userProfiles[uid] = {
-          id: uid,
-          name: String(u.name || uid),
-          image: String(u.image || ""),
-          online: Boolean(u.online) && !u.invisible,
-          presence: u.invisible
-            ? "offline"
-            : u.presence_status || (u.online ? "online" : "offline"),
-        };
-      }
-    }
-
-    const activeIds = new Set(Object.keys(userProfiles));
-
-    return NextResponse.json({
-      friends: me.friends
-        .filter((id) => activeIds.has(id))
-        .map((id) => userProfiles[id]),
-      incoming: me.incoming
-        .filter((id) => activeIds.has(id))
-        .map((id) => userProfiles[id]),
-      outgoing: me.outgoing
-        .filter((id) => activeIds.has(id))
-        .map((id) => userProfiles[id]),
-    });
   } catch (err: any) {
-    console.error("POST /api/friends error:", err);
     return NextResponse.json(
       { error: err?.message || "Friends request failed" },
       { status: 500 }
