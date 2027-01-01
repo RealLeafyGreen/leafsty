@@ -1259,7 +1259,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
   const shortcodeMatches = useMemo(() => {
     if (!emojiShortcodeQuery || emojiShortcodeQuery.length < 2) return [];
     const q = emojiShortcodeQuery.toLowerCase();
-    const list: any[] = Array.isArray(allEmojis) ? allEmojis : [];
+    const list: any[] = Array.isArray(unicodeEmojis) ? unicodeEmojis : [];
     const exactOrPrefix = list.filter(
       (e) =>
         String(e.shortcode || "").toLowerCase().startsWith(q) ||
@@ -1272,10 +1272,10 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
           String(e.name || "").toLowerCase().includes(q))
     );
     return [...exactOrPrefix, ...partial].slice(0, 8);
-  }, [emojiShortcodeQuery, allEmojis]);
+  }, [emojiShortcodeQuery, unicodeEmojis]);
 
   const replaceShortcodesInText = (raw: string): string => {
-    const list: any[] = Array.isArray(allEmojis) ? allEmojis : [];
+    const list: any[] = Array.isArray(unicodeEmojis) ? unicodeEmojis : [];
     if (list.length === 0 || !raw.includes(":")) return raw;
     const byCode = new Map<string, string>();
     for (const item of list) {
@@ -1354,7 +1354,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
           onChange={(e) => {
             if (e.target.files) addFiles(e.target.files);
             e.target.value = "";
-            const scMatch = nextVal.match(/(?:^|\s):([a-z0-9_+-]{2,24})$/i);
+            const scMatch = e.target.value.match(/(?:^|\s):([a-z0-9_+-]{2,24})$/i);
             if (scMatch) {
               setEmojiShortcodeQuery(scMatch[1].toLowerCase());
               setEmojiAcIndex(0);
