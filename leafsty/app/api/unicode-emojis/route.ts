@@ -28,9 +28,27 @@ export async function GET() {
   }
 
   const urls = [
-    "https://githubusercontent.com",
-    "https://unpkg.com",
-    "https://jsdelivr.net",
+    [
+      "https:/",
+      "https://githubusercontent.com",
+      "iamcal",
+      "emoji-data",
+      "master",
+      "emoji.json",
+    ].join("/"),
+    [
+      "https:/",
+      "cdn.jsdelivr.net",
+      "npm",
+      "emoji-datasource@15.1.2",
+      "emoji.json",
+    ].join("/"),
+    [
+      "https:/",
+      "unpkg.com",
+      "emoji-datasource@15.1.2",
+      "emoji.json",
+    ].join("/"),
   ];
 
   let rawItems: any[] | null = null;
