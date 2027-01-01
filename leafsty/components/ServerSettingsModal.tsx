@@ -400,14 +400,13 @@ export default function ServerSettingsModal({
       const cleanName = isDefaultServer ? server.name : name.trim() || server.name;
       const cleanImage = avatarImage.trim();
       const cleanDesc = description.trim().slice(0, 220);
+      const [newRoleAnnounce, setNewRoleAnnounce] = useState(false);
       const [newRoleName, setNewRoleName] = useState("");
       const [newRoleColor, setNewRoleColor] = useState("#10b981");
       const [newRoleIcon, setNewRoleIcon] = useState("");
       const [newRoleHoist, setNewRoleHoist] = useState(true);
-      const [newRoleAnnounce, setNewRoleAnnounce] = useState(false);
       const [newRoleManageCh, setNewRoleManageCh] = useState(false);
       const [newRoleModerate, setNewRoleModerate] = useState(false);
-  
       persistServerPatch({
         name: cleanName,
         image: cleanImage,
