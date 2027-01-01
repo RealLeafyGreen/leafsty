@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { emojiToTwemojiUrl } from "./Twemoji";
 
 const EMOJI_SPLIT_RE =
-  /(\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)/gu;
+  /(\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}|[\u{1FA70}-\u{1FAFF}])(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D(?:\p{Extended_Pictographic}|[\u{1FA70}-\u{1FAFF}])(?:\uFE0F|\p{Emoji_Modifier})?)*)/gu;
 
   function replaceTextNodeWithTwemoji(node: Text) {
     const parent = node.parentElement;

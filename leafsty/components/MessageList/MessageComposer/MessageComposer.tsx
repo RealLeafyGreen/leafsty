@@ -53,6 +53,19 @@ interface PendingAttachment {
   previewUrl?: string;
 }
 
+const EXTRA_NEW_EMOJIS: EmojiEntry[] = [
+  { char: "\u{1FAEA}", name: "distorted face shocked bulging eyes", shortcode: "distorted_face", cat: "Smileys" },
+  { char: "\u{1FAE9}", name: "face with bags under eyes exhausted tired", shortcode: "face_with_bags_under_eyes", cat: "Smileys" },
+  { char: "\u{1FAC6}", name: "fingerprint biometric", shortcode: "fingerprint", cat: "Hands" },
+  { char: "\u{1FABE}", name: "leafless tree bare dead tree", shortcode: "leafless_tree", cat: "Nature" },
+  { char: "\u{1FADC}", name: "root vegetable turnip radish", shortcode: "root_vegetable", cat: "Food" },
+  { char: "\u{1FA89}", name: "harp musical instrument", shortcode: "harp", cat: "Objects" },
+  { char: "\u{1FA8F}", name: "shovel dig spade", shortcode: "shovel", cat: "Objects" },
+  { char: "\u{1FADF}", name: "splatter paint stain", shortcode: "splatter", cat: "Symbols" },
+  { char: "\u{1FAC8}", name: "hairy creature sasquatch bigfoot", shortcode: "hairy_creature", cat: "Nature" },
+  { char: "\u{1F6D8}", name: "landslide rockfall", shortcode: "landslide", cat: "Nature" },
+];
+
 const EMOJI_SET: EmojiEntry[] = [
   { char: "😀", name: "grinning face smile happy", shortcode: "grinning", cat: "Smileys" },
   { char: "😂", name: "joy laugh tears lol", shortcode: "joy", cat: "Smileys" },
@@ -297,7 +310,8 @@ export default function CustomMessageComposer({
   >("Smileys");
   const [skinIdx, setSkinIdx] = useState(0);
   const [hoveredEmoji, setHoveredEmoji] = useState<EmojiEntry | null>(null);
-  const [fullCatalog, setFullCatalog] = useState<EmojiEntry[]>(EMOJI_SET);
+  const [fullCatalog, setFullCatalog] = useState<EmojiEntry[]>(() => mergeWithExtraEmojis(EMOJI_SET)).
+
   const [recentEmojis, setRecentEmojis] = useState<string[]>([
     "🌿",
     "😂",
@@ -308,6 +322,11 @@ export default function CustomMessageComposer({
     "👀",
     "🥳",
   ]);
+  const mergeWithExtraEmojis = (base: EmojiEntry[]): EmojiEntry[] => {
+    const seen = new Set(base.map((e) => e.char));
+    const extras = EXTRA_NEW_EMOJIS.filter((e) => !seen.has(e.char));
+    return [...extras, ...base];
+  };
   const [pendingFiles, setPendingFiles] = useState<PendingAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -362,7 +381,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
         localStorage.getItem(CATALOG_CACHE_KEY) || "null"
       );
       if (Array.isArray(cached) && cached.length > 500) {
-        setFullCatalog(cached);
+        setFullCatalog(mergeWithExtraEmojis(cached));
         return;
       }
     } catch {}
@@ -373,7 +392,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
       .then((data) => {
         if (cancelled || !Array.isArray(data?.emojis)) return;
         if (data.emojis.length > 500) {
-          setFullCatalog(data.emojis);
+          setFullCatalog(mergeWithExtraEmojis(data.emojis));
           try {
             localStorage.setItem(
               CATALOG_CACHE_KEY,
