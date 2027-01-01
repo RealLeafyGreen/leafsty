@@ -388,6 +388,8 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
   }, []);
 
   const skinMod = SKIN_TONES.at(skinIdx)?.mod || "";
+  const [emojiShortcodeQuery, setEmojiShortcodeQuery] = useState<string | null>(null);
+  const [emojiAcIndex, setEmojiAcIndex] = useState(0);
 
   const applyTone = (item: EmojiEntry) =>
     item.skinTones && skinMod
@@ -648,6 +650,7 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
   };
   const sendPayload = async (rawText: string, attachments: any[] = []) => {
     const trimmed = rawText.trim();
+    const expandedText = replaceShortcodesInText(trimmed);
     if ((!trimmed && attachments.length === 0) || !channel) return;
     if (sendingRef.current) return;
     sendingRef.current = true;
@@ -1253,6 +1256,37 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
     }
     return allCommands.filter((c) => c.cmd.startsWith(cmdToken));
   }, [text, canAdmin, showSlashMenu]);
+  const shortcodeMatches = useMemo(() => {
+    if (!emojiShortcodeQuery || emojiShortcodeQuery.length < 2) return [];
+    const q = emojiShortcodeQuery.toLowerCase();
+    const list: any[] = Array.isArray(allEmojis) ? allEmojis : [];
+    const exactOrPrefix = list.filter(
+      (e) =>
+        String(e.shortcode || "").toLowerCase().startsWith(q) ||
+        String(e.name || "").toLowerCase().startsWith(q)
+    );
+    const partial = list.filter(
+      (e) =>
+        !exactOrPrefix.includes(e) &&
+        (String(e.shortcode || "").toLowerCase().includes(q) ||
+          String(e.name || "").toLowerCase().includes(q))
+    );
+    return [...exactOrPrefix, ...partial].slice(0, 8);
+  }, [emojiShortcodeQuery, allEmojis]);
+
+  const replaceShortcodesInText = (raw: string): string => {
+    const list: any[] = Array.isArray(allEmojis) ? allEmojis : [];
+    if (list.length === 0 || !raw.includes(":")) return raw;
+    const byCode = new Map<string, string>();
+    for (const item of list) {
+      if (item?.shortcode && item?.char) {
+        byCode.set(String(item.shortcode).toLowerCase(), String(item.char));
+      }
+    }
+    return raw.replace(/:([a-z0-9_+-]{2,32}):/gi, (full, code) => {
+      return byCode.get(String(code).toLowerCase()) || full;
+    });
+  };
 
   const handleSelectMention = (tag: string) => {
     setText((prev) => prev.replace(/(^|\s)@[a-zA-Z0-9_.-]*$/, `$1${tag} `));
@@ -1320,6 +1354,13 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
           onChange={(e) => {
             if (e.target.files) addFiles(e.target.files);
             e.target.value = "";
+            const scMatch = nextVal.match(/(?:^|\s):([a-z0-9_+-]{2,24})$/i);
+            if (scMatch) {
+              setEmojiShortcodeQuery(scMatch[1].toLowerCase());
+              setEmojiAcIndex(0);
+            } else {
+              setEmojiShortcodeQuery(null);
+            }          
           }}
           className="hidden"
         />
@@ -1581,6 +1622,50 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
             <span className="text-[10px] text-emerald-400/55 shrink-0 font-mono">
               {fullCatalog.length.toLocaleString()}
             </span>
+          </div>
+        </div>
+      )}
+            {shortcodeMatches.length > 0 && (
+        <div className="absolute bottom-full left-2.5 right-2.5 mb-2 z-40 rounded-2xl bg-[#061410]/95 backdrop-blur-md border border-emerald-500/35 shadow-2xl overflow-hidden">
+          <div className="px-3 py-1 bg-[#04120e] border-b border-emerald-500/15 flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-emerald-400/85">
+            <span>Emoji Matching :{emojiShortcodeQuery}</span>
+            <span className="text-emerald-300/60">Tab / Enter</span>
+          </div>
+          <div className="p-1.5 max-h-48 overflow-y-auto space-y-0.5">
+            {shortcodeMatches.map((item, idx) => (
+              <button
+                key={`${item.shortcode}-${idx}`}
+                type="button"
+                onMouseEnter={() => setEmojiAcIndex(idx)}
+                onClick={() => {
+                  setText((prev) =>
+                    prev.replace(/(?:^|\s):([a-z0-9_+-]{2,24})$/i, (m) =>
+                      m.startsWith(" ") ? ` ${item.char} ` : `${item.char} `
+                    )
+                  );
+                  setEmojiShortcodeQuery(null);
+                  inputRef.current?.focus();
+                }}
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left text-xs transition cursor-pointer ${
+                  idx === emojiAcIndex
+                    ? "bg-emerald-500/25 text-white"
+                    : "text-emerald-100/85 hover:bg-emerald-500/15"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <TwemojiImg
+                    emoji={item.char}
+                    className="w-5 h-5 object-contain shrink-0"
+                  />
+                  <span className="font-mono font-bold text-emerald-300 truncate">
+                    :{item.shortcode}:
+                  </span>
+                </div>
+                <span className="text-[10px] text-emerald-300/55 truncate">
+                  {item.name}
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -2078,6 +2163,38 @@ const handleSelectSticker = async (sticker: LeafstyStickerItem) => {
                 }
               }}
               onKeyDown={(e) => {
+                if (shortcodeMatches.length > 0) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setEmojiAcIndex((i) => (i + 1) % shortcodeMatches.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setEmojiAcIndex(
+                      (i) => (i - 1 + shortcodeMatches.length) % shortcodeMatches.length
+                    );
+                    return;
+                  }
+                  if (e.key === "Tab" || e.key === "Enter") {
+                    e.preventDefault();
+                    const picked = shortcodeMatches[emojiAcIndex] || shortcodeMatches[0];
+                    if (picked?.char) {
+                      setText((prev) =>
+                        prev.replace(/(?:^|\s):([a-z0-9_+-]{2,24})$/i, (m) =>
+                          m.startsWith(" ") ? ` ${picked.char} ` : `${picked.char} `
+                        )
+                      );
+                      setEmojiShortcodeQuery(null);
+                    }
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setEmojiShortcodeQuery(null);
+                    return;
+                  }
+                }              
                 if (e.key === "Escape") {
                   setShowPlusMenu(false);
                   setShowSlashMenu(false);
