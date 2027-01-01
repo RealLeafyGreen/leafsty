@@ -288,6 +288,12 @@ function optimizeLargeImage(file: File): Promise<File> {
   });
 }
 
+function mergeWithExtraEmojis(base: EmojiEntry[]): EmojiEntry[] {
+  const seen = new Set(base.map((e) => e.char));
+  const extras = EXTRA_NEW_EMOJIS.filter((e) => !seen.has(e.char));
+  return [...extras, ...base];
+}
+
 export default function CustomMessageComposer({
   replyTarget,
   onCancelReply,
@@ -323,11 +329,6 @@ const [recentEmojis, setRecentEmojis] = useState<string[]>([
   "👀",
   "🥳",
 ]);
-  const mergeWithExtraEmojis = (base: EmojiEntry[]): EmojiEntry[] => {
-    const seen = new Set(base.map((e) => e.char));
-    const extras = EXTRA_NEW_EMOJIS.filter((e) => !seen.has(e.char));
-    return [...extras, ...base];
-  };
   const [pendingFiles, setPendingFiles] = useState<PendingAttachment[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
