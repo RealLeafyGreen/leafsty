@@ -268,7 +268,6 @@ export default function CustomMessage(
   onSelectUser, 
   readBy = []}: CustomMessageProps) {
   const { client } = useChatContext() as any;
-  const discordCtx = useDiscordContext() as any;
   const activeChannel = discordCtx?.activeChannel || null;
 
   const [decryptedText, setDecryptedText] = useState<string>("");
