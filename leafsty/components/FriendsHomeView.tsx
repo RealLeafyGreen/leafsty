@@ -17,6 +17,7 @@ import {
   LeafstyAvatarWithStatus,
   resolveUserPresence,
 } from "./LeafstyStatusBadge";
+import { setCachedFriendNicknames } from "@/lib/friendNicknames";
 
 type FriendsTab = "online" | "all" | "pending" | "add";
 

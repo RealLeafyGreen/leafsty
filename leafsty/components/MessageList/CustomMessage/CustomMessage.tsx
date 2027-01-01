@@ -267,14 +267,6 @@ export default function CustomMessage(
   onSelectUser, 
   readBy = []}: CustomMessageProps) {
   const { client } = useChatContext() as any;
-  const myUserId = String(
-    client?.userID || (client?.user as any)?.id || ""
-  ).toLowerCase();
-  const friendNicknames = useFriendNicknames(myUserId);
-  const customFriendNick = senderId
-    ? friendNicknames[senderId.toLowerCase()] || ""
-    : "";
-  const effectiveSenderName = customFriendNick || senderName;
   const discordCtx = useDiscordContext() as any;
   const activeChannel = discordCtx?.activeChannel || null;
 
@@ -352,7 +344,14 @@ export default function CustomMessage(
   const [reportReason, setReportReason] = useState("Harassment or bullying");
   const [reportDetails, setReportDetails] = useState("");
   const [reportSubmitting, setReportSubmitting] = useState(false);
-
+  const myUserId = String(
+    client?.userID || (client?.user as any)?.id || ""
+  ).toLowerCase();
+  const friendNicknames = useFriendNicknames(myUserId);
+  const customFriendNick = senderId
+    ? friendNicknames[senderId.toLowerCase()] || ""
+    : "";
+  const effectiveSenderName = customFriendNick || senderName;
   useEffect(() => {
     const syncBlocked = () => {
       try {

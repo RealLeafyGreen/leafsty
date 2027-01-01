@@ -767,7 +767,6 @@ export default function MyChat() {
           peerImage: isDm && !isGroupDm ? other?.user?.image : undefined,
         };
       }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm, isGroupDm]);
-      const nickOverride = peerId ? friendNicknames[peerId.toLowerCase()] : "";
       const [serverMembers, setServerMembers] = useState<any[]>([]);
     
       useEffect(() => {
