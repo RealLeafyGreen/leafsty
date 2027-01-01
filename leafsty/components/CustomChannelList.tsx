@@ -9,6 +9,7 @@ import { leafstyConfirm } from "./LeafstyDialog";
 import LeafstyGamesModal from "./LeafstyGamesModal";
 import LeafstyShopModal from "./LeafstyShopModal";
 import LeafsWalletButton from "./LeafsWalletButton";
+import { useFriendNicknames } from "@/lib/friendNicknames";
 import {
   LeafstyAvatarWithStatus,
   LeafstyStatusPicker,
@@ -217,6 +218,7 @@ const [vcMembersByChannel, setVcMembersByChannel] = useState<
     Record<string, { id: string; name: string; image?: string; seenAt: number }>
   >
 >({});
+const friendNicknames = useFriendNicknames(currentUserId);
 
 useEffect(() => {
   const applyVcUpdate = (detail: any) => {
@@ -877,16 +879,17 @@ const handleChangePresence = async (
 
       const dir = userDir[peerId] || {};
       return String(
-        peer?.user?.displayName ||
+        friendNicknames[peerId] ||
+          peer?.user?.displayName ||
           peer?.user?.name ||
           dir.displayName ||
           dir.name ||
           peerId ||
           (d.name && !String(d.name).startsWith("dm-") ? d.name : "") ||
           "Direct Message"
-      );
+      );   
     },
-    [currentUserId, userDir, activeServer]
+    [currentUserId, userDir, activeServer, friendNicknames]
   );
 
   const { activeList, pendingRequests } = useMemo(() => {

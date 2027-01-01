@@ -65,6 +65,7 @@ import {
   UploadCloud,
   ShieldAlert,
 } from "lucide-react";
+import { useFriendNicknames } from "@/lib/friendNicknames";
 
 function parseLeafstyDate(rawDate: any): Date | null {
   if (rawDate === undefined || rawDate === null || rawDate === "") return null;
@@ -224,6 +225,7 @@ export default function MyChat() {
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const currentUserId = String(client?.user?.id || client?.userID || "");
+  const friendNicknames = useFriendNicknames(currentUserId);
   const scrollToLatestMessage = useCallback((smooth = true) => {
     const el = feedScrollRef.current;
     if (el) {
@@ -765,7 +767,7 @@ export default function MyChat() {
           peerImage: isDm && !isGroupDm ? other?.user?.image : undefined,
         };
       }, [activeChannel, activeServer?.id, activeServer?.name, currentUserId, isDm, isGroupDm]);
-    
+      const nickOverride = peerId ? friendNicknames[peerId.toLowerCase()] : "";
       const [serverMembers, setServerMembers] = useState<any[]>([]);
     
       useEffect(() => {

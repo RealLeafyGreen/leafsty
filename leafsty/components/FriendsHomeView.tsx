@@ -59,6 +59,7 @@ export default function FriendsHomeView({
     if (Array.isArray(data?.outgoing)) setOutgoing(data.outgoing);
     if (data?.friendNicknames && typeof data.friendNicknames === "object") {
       setNicknames(data.friendNicknames);
+      setCachedFriendNicknames(data.friendNicknames);
     }
   };
 

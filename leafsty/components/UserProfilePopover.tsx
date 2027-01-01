@@ -3,6 +3,10 @@
 import React, { useEffect, useState } from "react";
 import { useChatContext } from "stream-chat-react";
 import {
+  useFriendNicknames,
+  setCachedFriendNicknames,
+} from "@/lib/friendNicknames";
+import {
   X,
   MessageSquare,
   Sparkles,
@@ -234,6 +238,42 @@ export default function UserProfilePopover({
     const profilePresence = isMe
     ? getStoredPresence()
     : user?.presenceStatus || resolveUserPresence(user);
+    const meId = String(
+      client?.userID || (client?.user as any)?.id || ""
+    ).toLowerCase();
+    const targetCleanId = String(user?.id || "").toLowerCase();
+    const friendNicknames = useFriendNicknames(meId);
+    const activeFriendNick =
+      !isMe && targetCleanId ? friendNicknames[targetCleanId] || "" : "";
+  
+    const [editingFriendNick, setEditingFriendNick] = useState(false);
+    const [friendNickDraft, setFriendNickDraft] = useState("");
+    const [savingFriendNick, setSavingFriendNick] = useState(false);
+  
+    const handleSaveProfileNickname = async () => {
+      if (!meId || !targetCleanId || savingFriendNick) return;
+      setSavingFriendNick(true);
+      try {
+        const res = await fetch("/api/friends", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "nickname",
+            userId: meId,
+            targetUserId: targetCleanId,
+            nickname: friendNickDraft.trim(),
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.friendNicknames) {
+          setCachedFriendNicknames(data.friendNicknames);
+          window.dispatchEvent(new Event("leafsty:friends-updated"));
+        }
+        setEditingFriendNick(false);
+      } finally {
+        setSavingFriendNick(false);
+      }
+    };  
   const pronouns = hydrated.pronouns ?? c.pronouns ?? "";
   const statusText =
     hydrated.statusText ?? hydrated.status ?? c.statusText ?? c.status ?? "";
@@ -510,6 +550,59 @@ export default function UserProfilePopover({
                   );
                 })}
               </div>
+            </div>
+          )}
+
+<div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h3 className="text-lg font-black text-white truncate">
+                {activeFriendNick || displayName}
+              </h3>
+              <div className="text-xs text-emerald-300/75 truncate">
+                {activeFriendNick ? `${displayName} · ` : ""}@{targetCleanId}
+              </div>
+            </div>
+
+            {!isMe && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFriendNickDraft(activeFriendNick);
+                  setEditingFriendNick((v) => !v);
+                }}
+                className="px-2.5 py-1.5 rounded-xl bg-[#0d261e] hover:bg-emerald-500/20 border border-emerald-500/25 text-[11px] font-bold text-emerald-200 inline-flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>{activeFriendNick ? "Edit Nickname" : "Set Nickname"}</span>
+              </button>
+            )}
+          </div>
+
+          {!isMe && editingFriendNick && (
+            <div className="flex items-center gap-1.5 pt-1">
+              <input
+                type="text"
+                value={friendNickDraft}
+                onChange={(e) => setFriendNickDraft(e.target.value)}
+                placeholder={`Custom nickname for @${targetCleanId} (blank to clear)`}
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleSaveProfileNickname();
+                  }
+                  if (e.key === "Escape") setEditingFriendNick(false);
+                }}
+                className="flex-1 px-3 py-1.5 rounded-xl bg-[#0d261e] border border-emerald-400/40 text-xs text-white focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={savingFriendNick}
+                onClick={handleSaveProfileNickname}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Save
+              </button>
             </div>
           )}
 

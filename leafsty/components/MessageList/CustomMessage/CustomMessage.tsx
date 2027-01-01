@@ -29,6 +29,7 @@ import {
   Flag,
   Trash2,
 } from "lucide-react";
+import { useFriendNicknames } from "@/lib/friendNicknames";
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "👀", "💀"];
 
@@ -266,6 +267,14 @@ export default function CustomMessage(
   onSelectUser, 
   readBy = []}: CustomMessageProps) {
   const { client } = useChatContext() as any;
+  const myUserId = String(
+    client?.userID || (client?.user as any)?.id || ""
+  ).toLowerCase();
+  const friendNicknames = useFriendNicknames(myUserId);
+  const customFriendNick = senderId
+    ? friendNicknames[senderId.toLowerCase()] || ""
+    : "";
+  const effectiveSenderName = customFriendNick || senderName;
   const discordCtx = useDiscordContext() as any;
   const activeChannel = discordCtx?.activeChannel || null;
 
@@ -834,7 +843,7 @@ export default function CustomMessage(
               isOwn ? "text-emerald-300" : "text-emerald-50"
             }`}
           >
-            {senderName}
+              {effectiveSenderName}
           </button>
           <span
             style={{ display: "inline-flex" }}
