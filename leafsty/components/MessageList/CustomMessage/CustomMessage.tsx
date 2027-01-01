@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo} from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { useChatContext } from "stream-chat-react";
 import { useDiscordContext } from "../../../types/DiscordContext";
 import * as e2ee from "../../../lib/e2ee";
@@ -110,7 +110,6 @@ function formatMessageDateTime(rawDate: any): string {
   });
   return `${dateStr} ${timeStr}`;
 }
-
 function ChunkedVideoPlayer({
   chunkUrls,
   mimeType,
@@ -260,15 +259,16 @@ function ChunkedFileDownloadCard({
     </div>
   );
 }
-
-export default function CustomMessage(
-{ 
-  message, 
-  onReply, 
-  onSelectUser, 
-  readBy = []}: CustomMessageProps) {
+export default function CustomMessage({
+  message,
+  onReply,
+  onSelectUser,
+  readBy = [],
+}: CustomMessageProps) {
   const { client } = useChatContext() as any;
+  const discordCtx = useDiscordContext() as any;
   const activeChannel = discordCtx?.activeChannel || null;
+  const activeServer = discordCtx?.activeServer || null;
 
   const [decryptedText, setDecryptedText] = useState<string>("");
   const [isEditing, setIsEditing] = useState(false);
@@ -344,6 +344,7 @@ export default function CustomMessage(
   const [reportReason, setReportReason] = useState("Harassment or bullying");
   const [reportDetails, setReportDetails] = useState("");
   const [reportSubmitting, setReportSubmitting] = useState(false);
+
   const myUserId = String(
     client?.userID || (client?.user as any)?.id || ""
   ).toLowerCase();
@@ -352,18 +353,18 @@ export default function CustomMessage(
     ? friendNicknames[senderId.toLowerCase()] || ""
     : "";
   const effectiveSenderName = customFriendNick || senderName;
-  const discordCtx = useDiscordContext() as any;
-  const activeServer = discordCtx?.activeServer || null;
+
   const senderTopRole = useMemo(
-  () => getMemberTopRole(activeServer, senderId),
-  [activeServer, senderId]
+    () => getMemberTopRole(activeServer, senderId),
+    [activeServer, senderId]
   );
   const isServerOwner = Boolean(
-  activeServer &&
-    senderId &&
-    String(activeServer.ownerId || "").toLowerCase() ===
-      senderId.toLowerCase()
-);
+    activeServer &&
+      senderId &&
+      String(activeServer.ownerId || "").toLowerCase() ===
+        senderId.toLowerCase()
+  );
+
   useEffect(() => {
     const syncBlocked = () => {
       try {
@@ -620,12 +621,11 @@ export default function CustomMessage(
     }
     return readers;
   })();
-
   const attachments = Array.isArray(message.attachments)
     ? message.attachments
     : [];
 
-    const hasMediaAttachment = attachments.some((att: any) =>
+  const hasMediaAttachment = attachments.some((att: any) =>
     Boolean(
       att?.image_url ||
         att?.thumb_url ||
@@ -745,7 +745,7 @@ export default function CustomMessage(
       if (part.startsWith("***") && part.endsWith("***") && part.length > 6) {
         return (
           <strong key={i} className="font-extrabold italic text-white">
-            {part.slice(3, -3)}
+            <TwemojiText text={part.slice(3, -3)} />
           </strong>
         );
       }
@@ -753,7 +753,7 @@ export default function CustomMessage(
       if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
         return (
           <strong key={i} className="font-extrabold text-white">
-            {part.slice(2, -2)}
+            <TwemojiText text={part.slice(2, -2)} />
           </strong>
         );
       }
@@ -761,7 +761,7 @@ export default function CustomMessage(
       if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
         return (
           <em key={i} className="italic text-emerald-100">
-            {part.slice(1, -1)}
+            <TwemojiText text={part.slice(1, -1)} />
           </em>
         );
       }
@@ -769,7 +769,7 @@ export default function CustomMessage(
       if (part.startsWith("~~") && part.endsWith("~~") && part.length > 4) {
         return (
           <del key={i} className="line-through text-emerald-300/60">
-            {part.slice(2, -2)}
+            <TwemojiText text={part.slice(2, -2)} />
           </del>
         );
       }
@@ -807,7 +807,7 @@ export default function CustomMessage(
         );
       }
 
-      return <React.Fragment key={i}>{part}</React.Fragment>;
+      return <TwemojiText key={i} text={part} />;
     });
   };
   return (
@@ -839,7 +839,7 @@ export default function CustomMessage(
       </button>
 
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() =>
@@ -850,12 +850,38 @@ export default function CustomMessage(
                 image: senderImage || undefined,
               })
             }
+            style={{ color: senderTopRole?.color || undefined }}
             className={`text-xs font-extrabold hover:underline cursor-pointer ${
-              isOwn ? "text-emerald-300" : "text-emerald-50"
+              senderTopRole?.color
+                ? ""
+                : isOwn
+                ? "text-emerald-300"
+                : "text-emerald-50"
             }`}
           >
-              {effectiveSenderName}
+            {effectiveSenderName}
           </button>
+
+          {isServerOwner && (
+            <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider text-amber-300 leading-none shrink-0">
+              👑 Owner
+            </span>
+          )}
+
+          {senderTopRole && (
+            <span
+              style={{
+                color: senderTopRole.color || "#6ee7b7",
+                borderColor: `${senderTopRole.color || "#34d399"}55`,
+                backgroundColor: `${senderTopRole.color || "#10b981"}18`,
+              }}
+              className="px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider leading-none shrink-0 inline-flex items-center gap-1"
+            >
+              {senderTopRole.icon && <span>{senderTopRole.icon}</span>}
+              <span>{senderTopRole.name}</span>
+            </span>
+          )}
+
           <span
             style={{ display: "inline-flex" }}
             className="items-center gap-1.5 shrink-0 min-w-fit text-[10px] text-emerald-300/75 font-medium whitespace-nowrap"
@@ -863,6 +889,7 @@ export default function CustomMessage(
             <span>{formattedDateTime}</span>
             <Lock className="w-2.5 h-2.5 text-emerald-400/50 shrink-0" />
           </span>
+
           {isOwn && seenByUsers.length > 0 && (
             <span
               title={`Seen by ${seenByUsers.map((u) => u.name).join(", ")}`}
@@ -872,6 +899,7 @@ export default function CustomMessage(
               <span>Seen</span>
             </span>
           )}
+
           <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 ml-auto bg-[#081914] border border-emerald-500/20 rounded-lg px-1 py-0.5 transition">
             <button
               type="button"
@@ -916,12 +944,15 @@ export default function CustomMessage(
                 <Pencil className="w-3.5 h-3.5" />
               </button>
             )}
+
             {!isOwn && senderId && (
               <>
                 <button
                   type="button"
                   onClick={handleToggleBlockUser}
-                  title={isBlocked ? `Unblock ${senderName}` : `Block ${senderName}`}
+                  title={
+                    isBlocked ? `Unblock ${senderName}` : `Block ${senderName}`
+                  }
                   className={`p-1 rounded cursor-pointer ${
                     isBlocked
                       ? "text-amber-300 bg-amber-500/15"
@@ -963,27 +994,8 @@ export default function CustomMessage(
                 Ban/Del
               </button>
             )}
-            {isServerOwner && (
-  <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider text-amber-300 leading-none shrink-0">
-    👑 Owner
-  </span>
-)}
-{senderTopRole && (
-  <span
-    style={{
-      color: senderTopRole.color || "#6ee7b7",
-      borderColor: `${senderTopRole.color || "#34d399"}55`,
-      backgroundColor: `${senderTopRole.color || "#10b981"}18`,
-    }}
-    className="px-1.5 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider leading-none shrink-0 inline-flex items-center gap-1"
-  >
-    {senderTopRole.icon && <span>{senderTopRole.icon}</span>}
-    <span>{senderTopRole.name}</span>
-  </span>
-)}
           </div>
         </div>
-
         {showReactBar && (
           <div className="mt-1 inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#061410] border border-emerald-500/30 shadow-lg">
             {QUICK_REACTIONS.map((emoji) => (
@@ -993,7 +1005,10 @@ export default function CustomMessage(
                 onClick={() => handleToggleReaction(emoji)}
                 className="text-base hover:scale-125 transition-transform px-1 cursor-pointer"
               >
-                <TwemojiImg emoji={emoji} className="w-4 h-4 inline-block select-none" />
+                <TwemojiImg
+                  emoji={emoji}
+                  className="w-4 h-4 inline-block select-none"
+                />
               </button>
             ))}
           </div>
@@ -1165,7 +1180,7 @@ export default function CustomMessage(
                     />
                   </div>
                 );
-              }                
+              }
 
               if (att?.type === "leafsty_call") {
                 return (
@@ -1231,7 +1246,7 @@ export default function CustomMessage(
                       />
                     );
                   }
-   
+
                   const sizeBytes = Number(att?.file_size || 0);
                   const sizeLabel =
                     sizeBytes >= 1024 * 1024 * 1024
@@ -1241,7 +1256,7 @@ export default function CustomMessage(
                       : sizeBytes > 0
                       ? `${(sizeBytes / 1024).toFixed(1)} KB`
                       : "Large File";
-   
+
                   return (
                     <ChunkedFileDownloadCard
                       key={idx}
@@ -1251,9 +1266,8 @@ export default function CustomMessage(
                       sizeLabel={sizeLabel}
                     />
                   );
-                }   
+                }
               }
-
               if (isVideo) {
                 return (
                   <div
@@ -1361,282 +1375,72 @@ export default function CustomMessage(
                     ? `${(sizeBytes / 1024).toFixed(1)} KB`
                     : "Attachment";
 
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-[#0d261e] border border-emerald-500/25 hover:border-emerald-400/60 transition max-w-xs sm:max-w-sm"
-                      >
-                        <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
-                          <FileText className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-emerald-100 truncate">
-                            {att?.title || "File Attachment"}
-                          </div>
-                          <div className="text-[10px] text-emerald-400/70">
-                            {sizeLabel}
-                          </div>
-                        </div>
-                        {isPdf && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPreviewMedia({
-                                kind: "pdf",
-                                url: fileHref,
-                                title: att?.title || "Document.pdf",
-                              })
-                            }
-                            className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold cursor-pointer shrink-0"
-                          >
-                            View
-                          </button>
-                        )}
-                        <a
-                          href={fileHref}
-                          download={att?.title || "attachment"}
-                          title="Download"
-                          className="p-1.5 rounded-lg hover:bg-emerald-500/20 text-emerald-300/75 hover:text-white shrink-0"
-                        >
-                          <Download className="w-4 h-4" />
-                        </a>
-                      </div>
-                    );
-                  }
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() =>
-                        setPreviewMedia({
-                          kind: "image",
-                          url: imgSrc,
-                          title: att?.title || "Image",
-                        })
-                      }
-                      className="block rounded-2xl overflow-hidden border border-emerald-500/20 hover:border-emerald-400/60 transition bg-[#061410] cursor-zoom-in"
-                    >
-                      <img
-                        src={imgSrc}
-                        alt={att?.title || "Attachment"}
-                        loading="lazy"
-                        className="max-w-xs sm:max-w-sm max-h-72 object-contain"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-    
-            {Object.keys(localReactions).length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {Object.entries(localReactions).map(([emoji, count]) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => handleToggleReaction(emoji)}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                      myReactions[emoji]
-                        ? "bg-emerald-500/25 border-emerald-400/50 text-emerald-100"
-                        : "bg-[#0d261e] border-emerald-500/20 text-emerald-200/80 hover:border-emerald-400/40"
-                    }`}
-                  >
-                    <span><TwemojiImg emoji={emoji} className="w-4 h-4 inline-block select-none" /></span>
-                    <span className="text-[11px]">{count}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-    
-            {isOwn && seenByUsers.length > 0 && (
-              <div className="mt-1 flex items-center justify-end gap-1">
-                {seenByUsers.map((reader) => (
+                return (
                   <div
-                    key={reader.id}
-                    title={`Seen by ${reader.name}`}
-                    className="w-4 h-4 rounded-full bg-emerald-600 text-white text-[8px] font-extrabold flex items-center justify-center overflow-hidden ring-1 ring-[#0a1d17]"
+                    key={idx}
+                    className="flex items-center gap-3 px-3.5 py-2.5 rounded-2xl bg-[#0d261e] border border-emerald-500/25 hover:border-emerald-400/60 transition max-w-xs sm:max-w-sm"
                   >
-                    {reader.image ? (
-                      <img
-                        src={reader.image}
-                        alt={reader.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      reader.name.charAt(0).toUpperCase()
+                    <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-emerald-100 truncate">
+                        {att?.title || "File Attachment"}
+                      </div>
+                      <div className="text-[10px] text-emerald-400/70">
+                        {sizeLabel}
+                      </div>
+                    </div>
+                    {isPdf && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewMedia({
+                            kind: "pdf",
+                            url: fileHref,
+                            title: att?.title || "Document.pdf",
+                          })
+                        }
+                        className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-extrabold cursor-pointer shrink-0"
+                      >
+                        View
+                      </button>
                     )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-    
-          {previewMedia && (
-            <div
-              onClick={() => setPreviewMedia(null)}
-              className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="relative max-w-4xl w-full max-h-[90vh] rounded-2xl bg-[#081914] border border-emerald-500/30 p-3 flex flex-col gap-2.5 shadow-2xl"
-              >
-                <div className="flex items-center justify-between px-2">
-                  <span className="text-xs font-extrabold text-emerald-100 truncate">
-                    {previewMedia.title}
-                  </span>
-                  <div className="flex items-center gap-2">
                     <a
-                      href={previewMedia.url}
-                      download={previewMedia.title}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1"
+                      href={fileHref}
+                      download={att?.title || "attachment"}
+                      title="Download"
+                      className="p-1.5 rounded-lg hover:bg-emerald-500/20 text-emerald-300/75 hover:text-white shrink-0"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Save</span>
+                      <Download className="w-4 h-4" />
                     </a>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewMedia(null)}
-                      className="p-1.5 rounded-lg bg-[#0d261e] text-emerald-200 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
                   </div>
-                </div>
-    
-                <div className="flex-1 min-h-0 flex items-center justify-center overflow-auto rounded-xl bg-black/60">
-                  {previewMedia.kind === "image" && (
-                    <img
-                      src={previewMedia.url}
-                      alt={previewMedia.title}
-                      className="max-h-[78vh] max-w-full object-contain"
-                    />
-                  )}
-                  {previewMedia.kind === "video" && (
-                    <video
-                      src={previewMedia.url}
-                      controls
-                      autoPlay
-                      className="max-h-[78vh] max-w-full"
-                    />
-                  )}
-                  {previewMedia.kind === "pdf" && (
-                    <iframe
-                      src={previewMedia.url}
-                      title={previewMedia.title}
-                      className="w-full h-[78vh] rounded-xl bg-white"
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-    
-          {showReportModal && (
-            <div
-              onClick={() => setShowReportModal(false)}
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-            >
-              <form
-                onClick={(e) => e.stopPropagation()}
-                onSubmit={handleSubmitReport}
-                className="w-full max-w-sm rounded-2xl bg-[#081914] border border-emerald-500/30 p-5 text-emerald-50 shadow-2xl space-y-3.5"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Flag className="w-4 h-4 text-orange-400" />
-                    <h3 className="text-sm font-extrabold text-white">
-                      Report @{senderName}
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowReportModal(false)}
-                    className="p-1 rounded-lg text-emerald-300/70 hover:text-white cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-    
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
-                    Reason
-                  </label>
-                  <select
-                    value={reportReason}
-                    onChange={(e) => setReportReason(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 focus:outline-none focus:border-emerald-400"
-                  >
-                    <option value="Harassment or bullying">Harassment or bullying</option>
-                    <option value="Spam or scam links">Spam or scam links</option>
-                    <option value="Inappropriate or NSFW content">Inappropriate or NSFW content</option>
-                    <option value="Hate speech or threats">Hate speech or threats</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
-    
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-emerald-300/75 mb-1">
-                    Additional Details (Optional)
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={reportDetails}
-                    onChange={(e) => setReportDetails(e.target.value)}
-                    placeholder="Describe what happened..."
-                    className="w-full px-3 py-2 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs text-emerald-50 placeholder:text-emerald-300/40 focus:outline-none focus:border-emerald-400 resize-none"
-                  />
-                </div>
-    
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowReportModal(false)}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#0d261e] border border-emerald-500/25 text-xs font-bold text-emerald-200 cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={reportSubmitting}
-                    className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer"
-                  >
-                    {reportSubmitting ? "Submitting..." : "Submit Report"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
+                );
+              }
 
-{readBy.length > 0 && (
-        <div
-          title={`Seen by ${readBy.map((u) => u.name).join(", ")}`}
-          className="absolute bottom-1 right-2.5 flex items-center -space-x-1.5 pointer-events-auto select-none z-10"
-        >
-          {readBy.slice(0, 5).map((reader) => (
-            <div
-              key={reader.id}
-              title={`Seen by ${reader.name}`}
-              className="w-4 h-4 rounded-full ring-2 ring-[#0a1d17] bg-emerald-600 text-white text-[8px] font-black flex items-center justify-center overflow-hidden shadow-sm transition-transform hover:scale-125"
-            >
-              {reader.image ? (
-                <img
-                  src={reader.image}
-                  alt={reader.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                reader.name.charAt(0).toUpperCase()
-              )}
-            </div>
-          ))}
-          {readBy.length > 5 && (
-            <span className="px-1 h-4 rounded-full ring-2 ring-[#0a1d17] bg-[#0d261e] text-[8px] font-extrabold text-emerald-200 flex items-center justify-center">
-              +{readBy.length - 5}
-            </span>
-          )}
-        </div>
-      )}
-        </div>
-      );
-    }
-        
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() =>
+                    setPreviewMedia({
+                      kind: "image",
+                      url: imgSrc,
+                      title: att?.title || "Image",
+                    })
+                  }
+                  className="block rounded-2xl overflow-hidden border border-emerald-500/20 hover:border-emerald-400/60 transition bg-[#061410] cursor-zoom-in"
+                >
+                  <img
+                    src={imgSrc}
+                    alt={att?.title || "Attachment"}
+                    loading="lazy"
+                    className="max-w-xs sm:max-w-sm max-h-72 object-contain"
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+</div>
+</div>)}
