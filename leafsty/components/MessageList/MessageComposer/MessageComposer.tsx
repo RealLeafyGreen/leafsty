@@ -310,18 +310,19 @@ export default function CustomMessageComposer({
   >("Smileys");
   const [skinIdx, setSkinIdx] = useState(0);
   const [hoveredEmoji, setHoveredEmoji] = useState<EmojiEntry | null>(null);
-  const [fullCatalog, setFullCatalog] = useState<EmojiEntry[]>(() => mergeWithExtraEmojis(EMOJI_SET)).
-
-  const [recentEmojis, setRecentEmojis] = useState<string[]>([
-    "🌿",
-    "😂",
-    "🔥",
-    "👍",
-    "💚",
-    "💀",
-    "👀",
-    "🥳",
-  ]);
+  const [fullCatalog, setFullCatalog] = useState<EmojiEntry[]>(() =>
+  mergeWithExtraEmojis(EMOJI_SET)
+);
+const [recentEmojis, setRecentEmojis] = useState<string[]>([
+  "🌿",
+  "😂",
+  "🔥",
+  "👍",
+  "💚",
+  "💀",
+  "👀",
+  "🥳",
+]);
   const mergeWithExtraEmojis = (base: EmojiEntry[]): EmojiEntry[] => {
     const seen = new Set(base.map((e) => e.char));
     const extras = EXTRA_NEW_EMOJIS.filter((e) => !seen.has(e.char));
