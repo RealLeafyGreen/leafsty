@@ -297,10 +297,10 @@ export async function POST(req: Request) {
           .catch(() => {});
       }
       const targetMsgId = String(body?.messageId || "").trim();
-      if (targetMsgId && apiKey && apiSecret) {
-        const chatServer = StreamChat.getInstance(apiKey, apiSecret);
-        await chatServer.deleteMessage(targetMsgId, true);
-      }      
+if (targetMsgId && apiKey && apiSecret) {
+  const chatServer = new StreamChat(apiKey, apiSecret);
+  await (chatServer as any).deleteMessage(targetMsgId, true);
+} 
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
