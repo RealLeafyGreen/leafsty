@@ -297,6 +297,7 @@ export async function POST(req: Request) {
       }
 
       return NextResponse.json({ ok: true, deletedUserId: targetUserId });
+      await serverClient.deleteMessage(messageId, true);
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });

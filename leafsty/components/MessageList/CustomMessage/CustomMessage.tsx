@@ -436,16 +436,25 @@ export default function CustomMessage({
       message: "Are you sure you want to permanently delete this message?",
     });
     if (!ok) return;
-
+  
     const msgId = String(message.id || "");
     window.dispatchEvent(
       new CustomEvent("leafsty:message-deleted", { detail: { id: msgId } })
     );
-
+  
+    // Remove from Stream's in-memory channel state so sending a new message won't resurrect it
+    try {
+      if (Array.isArray(activeChannel?.state?.messages)) {
+        activeChannel.state.messages = activeChannel.state.messages.filter(
+          (m: any) => String(m?.id || "") !== msgId
+        );
+      }
+    } catch {}
+  
     try {
       await client?.deleteMessage?.(msgId);
     } catch {}
-
+  
     await fetch("/api/moderation", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -457,7 +466,7 @@ export default function CustomMessage({
         messageId: msgId,
       }),
     }).catch(() => {});
-  };
+  };  
 
   const handleAdminDeleteUser = async () => {
     if (!senderId || !isAdmin) return;
