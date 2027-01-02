@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { StreamClient } from "@stream-io/node-sdk";
 import { isLeafstyAdmin, LEAFSTY_ADMIN_IDS } from "../../../lib/admins";
+import { StreamChat } from "stream-chat";
 
 const apiKey = process.env.NEXT_PUBLIC_STREAM_API_KEY || "";
 const apiSecret = process.env.STREAM_API_SECRET || "";
@@ -295,9 +296,11 @@ export async function POST(req: Request) {
           })
           .catch(() => {});
       }
-
-      return NextResponse.json({ ok: true, deletedUserId: targetUserId });
-      await serverClient.deleteMessage(messageId, true);
+      const targetMsgId = String(body?.messageId || "").trim();
+      if (targetMsgId && apiKey && apiSecret) {
+        const chatServer = StreamChat.getInstance(apiKey, apiSecret);
+        await chatServer.deleteMessage(targetMsgId, true);
+      }      
     }
 
     return NextResponse.json({ error: "Invalid action" }, { status: 400 });
